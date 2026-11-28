@@ -1,0 +1,7 @@
+# Carregamento modular v99.06
+Base bc97947a7ab0c4df0591f8aeee490d1961bc9bcf. Retira da abertura inicial três motores puros: RH (férias, provisões, aviso), ponto/passagem e cadastro complementar. Mantém a ordem dos demais scripts e o manifesto. As views pequenas e permissões continuam na abertura; os motores só carregam na Folha ativa e autorizada. Reutiliza a URL da versão, compartilha requisição em curso, oferece retry somente após erro, informa demora e mantém funções originais disponíveis. Logout limpa indicadores sem alterar WAL; motores puros não contêm dados de sessão.
+Teste de boot isolado: nenhuma carga antes de autenticação, falha e retry, sem duplicidade; testes existentes das views e boot real continuam. Não representa modularização integral nem redução comprovada de segundos em produção. Não altera banco, funções financeiras ou autenticação.
+
+Também conserva o formulário de ponto importado e o cadastro complementar ao alternar páginas/abas na mesma identidade; bloqueia ações fora da tela ativa e limpa no logout/troca de usuário. O teste de tentativa pendente verifica que a mesma chave de operação é mantida ao navegar, sem duplicar a revisão no fixture. Não recupera após recarregar o navegador.
+
+Correção adicional v99.07: checklist com barra de fechamento fixa, Escape e invalidação ao mudar grade/ficha ou identidade; teste de fechamento e acesso ao Ajustar grade. Prévia de impressão de acerto dentro da página quando pop-up falha, sem baixa, com revalidação de saldos e remoção no logout.

@@ -33,6 +33,24 @@ async function setup(browser){
    assert.ok(Math.abs(phase.metric.totalMs-phase.metric.baseFetchMs-phase.metric.patchMs-phase.metric.scriptsAndDocumentMs)<1);
    assert.ok(phase.metric.baseFetchMs>=450,'retry delay included in fetch phase');
    console.log('BOOT_PHASES_9844 '+JSON.stringify(phase.metric));
+   // The three personnel engines must not be requested before a permitted active page.
+   const names=['rh-planning-v9636.js','attendance-transport-preview-v9658.js','worker-registry-v9659.js'];
+   assert.ok(phase.scripts.every(s=>names.every(n=>!s.includes(n))));
+   assert.deepEqual(await page.evaluate(()=>window.hlgbLazyPersonnel9906.status()),{rh:'deferred',attendance:'deferred',worker:'deferred'});
+   let lazyRequests=0;
+   await page.route('**/rh-planning-v9636.js*',route=>{lazyRequests++;if(lazyRequests===1)return route.abort('failed');return route.fulfill({status:200,contentType:'application/javascript',body:'window.HLGBRHPlanning9636={roster:function(){return []}};'})});
+   await page.evaluate(()=>{const area=document.createElement('section');area.id='folhaPagamento';area.className='active';document.body.appendChild(area);window.__lazyRendered=0;window.__lazyActive=true;window.__lazyMount=()=>window.hlgbLazyPersonnel9906.mount('rh',area,()=>window.__lazyActive,()=>window.__lazyRendered++);window.__lazyMount()});
+   assert.equal(lazyRequests,0,'no pre-auth load');
+   await page.evaluate(()=>{window.__HLGB_AUTH_READY=true;window.__lazyMount();window.__lazyMount()});
+   await page.getByText('Não foi possível carregar este módulo.',{exact:false}).waitFor();
+   assert.equal(lazyRequests,1,'duplicate mount shares a single request');
+   await page.getByRole('button',{name:'Tentar carregar novamente'}).click();
+   await page.waitForFunction(()=>window.__lazyRendered===1);
+   assert.equal(lazyRequests,2,'retry after error');
+   assert.equal(await page.evaluate(()=>window.hlgbLazyPersonnel9906.status().rh),'ready');
+   assert.equal(await page.locator('script[data-hlgb-lazy-personnel9906="rh"]').count(),1);
+   await page.evaluate(()=>{window.__HLGB_AUTH_READY=false;window.dispatchEvent(new Event('hlgb:logout'));});
+
    assert.deepEqual(errors,[],'boot must not generate JavaScript page errors');
    await context.close();
   }

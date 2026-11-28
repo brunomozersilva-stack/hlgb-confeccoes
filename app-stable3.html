@@ -110,9 +110,65 @@ window.HLGB_LOGIN_CONFIRM_GATE='94.07';window.HLGB_HUB_MASTER_9258=true;window.H
 const payrollGuardInBase=/<script\b[^>]*\bsrc\s*=\s*["'][^"']*release-payroll-reliable-save-guard-v9344\.js(?:\?[^"']*)?["']/i.test(h);
 /* v98.93: pilot, only the pure ZIP encoder is deferred. Keep the manifest intact. */
 const lazyDossier9893='hlgb-modules/producao/cut-dossier-export-v9661.js';
-const appendFiles=files.filter(f=>f!==lazyDossier9893&&(f!=='release-payroll-reliable-save-guard-v9344.js'||!payrollGuardInBase));
+/* v99.06: defer pure personnel engines, not the permission-aware views or save guards. */
+const personnel9906={rh:'hlgb-modules/financeiro/rh-planning-v9636.js',attendance:'hlgb-modules/financeiro/attendance-transport-preview-v9658.js',worker:'hlgb-modules/financeiro/worker-registry-v9659.js'};
+const personnelFiles9906=new Set(Object.values(personnel9906));
+const appendFiles=files.filter(f=>f!==lazyDossier9893&&!personnelFiles9906.has(f)&&(f!=='release-payroll-reliable-save-guard-v9344.js'||!payrollGuardInBase));
+function lazyPersonnel9906(config){
+ const root=window,flights=new Map(),states=new Map(),callbacks=new Set();
+ const catalog={rh:['HLGBRHPlanning9636','roster'],attendance:['HLGBAttendance9658','parse'],worker:['HLGBWorkerRegistry9659','profile']};
+ const validKey=k=>Object.prototype.hasOwnProperty.call(catalog,k)&&typeof config[k]==='string'&&/^\.\/hlgb-modules\/financeiro\/[a-z0-9-]+\.js\?fresh=\d+$/.test(config[k]);
+ const ready=k=>validKey(k)&&typeof root[catalog[k][0]]?.[catalog[k][1]]==='function';
+ const auth=()=>root.__HLGB_AUTH_READY===true;
+ function ensure(k){
+  if(!auth()||!validKey(k))return Promise.resolve(false);
+  if(ready(k))return Promise.resolve(true);
+  if(flights.has(k))return flights.get(k);
+  const script=document.createElement('script');script.src=config[k];script.async=true;script.dataset.hlgbLazyPersonnel9906=k;
+  let resolve;const flight=new Promise(r=>{resolve=r});flights.set(k,flight);states.set(k,'loading');
+  let settled=false;
+  function finish(ok){if(settled)return;settled=true;flights.delete(k);states.set(k,ok?'ready':'failed');if(!ok)script.remove();resolve(ok)}
+  script.addEventListener('load',()=>finish(ready(k)),{once:true});script.addEventListener('error',()=>finish(false),{once:true});
+  try{document.head.appendChild(script)}catch(_){finish(false)}
+  return flight;
+ }
+ function mount(k,area,active,render){
+  if(!validKey(k)||!auth()||!area?.isConnected||!active())return;
+  const selector='[data-hlgb-lazy-personnel-status="'+k+'"]',old=area.querySelector(selector);
+  if(ready(k)){old?.remove();render();return}
+  if(old)return;
+  const box=document.createElement('section');box.className='panel';box.dataset.hlgbLazyPersonnelStatus=k;
+  const info=document.createElement('p');info.setAttribute('role','status');const retry=document.createElement('button');retry.type='button';retry.className='secondary';retry.textContent='Tentar carregar novamente';
+  box.append(info,retry);area.appendChild(box);let busy=false;
+  async function start(){
+   if(busy||!box.isConnected||!auth()||!active())return;
+   busy=true;retry.disabled=true;info.textContent='Carregando módulo de '+({rh:'planejamento de RH',attendance:'ponto e passagem',worker:'cadastro complementar'}[k])+'…';
+   let timer;const wait=await Promise.race([ensure(k),new Promise(r=>{timer=setTimeout(()=>r(null),12000)})]);clearTimeout(timer);busy=false;
+   if(!box.isConnected)return;
+   if(!auth()||!active()){box.remove();return}
+   if(wait===true||ready(k)){box.remove();render();return}
+   if(wait===null){
+    info.textContent='O módulo ainda está carregando. Você pode continuar nas funções originais da Folha ou tentar novamente sem duplicar o carregamento.';
+    // An eventual success should mount without requiring another click.
+    flights.get(k)?.then(ok=>{if(ok&&box.isConnected&&auth()&&active()){box.remove();render()}});
+   }else info.textContent='Não foi possível carregar este módulo. As funções originais continuam disponíveis.';
+   retry.disabled=false;
+  }
+  retry.onclick=start;start();
+ }
+ let observer=null,watched=null;
+ function watch(){
+  const area=document.getElementById('folhaPagamento');if(!area||area===watched||typeof MutationObserver!=='function')return;
+  observer?.disconnect();watched=area;
+  observer=new MutationObserver(records=>{if(records.some(r=>r.target.classList.contains('active')&&!String(r.oldValue||'').split(/\s+/).includes('active')))for(const cb of callbacks)cb()});
+  observer.observe(area,{attributes:true,attributeFilter:['class'],attributeOldValue:true});
+ }
+ root.hlgbLazyPersonnel9906=Object.freeze({mount,register(cb){if(typeof cb==='function')callbacks.add(cb);watch()},status:()=>Object.fromEntries(Object.keys(catalog).map(k=>[k,ready(k)?'ready':states.get(k)||'deferred']))});
+ root.addEventListener('hlgb:authenticated',watch);root.addEventListener('hlgb:logout',()=>document.querySelectorAll('[data-hlgb-lazy-personnel-status]').forEach(x=>x.remove()));
+}
+const personnelConfig9906='<script>('+lazyPersonnel9906.toString()+')('+JSON.stringify(Object.fromEntries(Object.entries(personnel9906).map(([k,f])=>[k,'./'+f+'?fresh='+ts])))+');<\/script>';
 const dossierConfig9893='<script>window.__HLGB_LAZY_DOSSIER_9893='+JSON.stringify({url:'./'+lazyDossier9893+'?fresh='+ts})+';<\/script>';
-/* P0: protecao inline mesmo se arquivo opcional nao carregar no Safari. */const hlgbInlineSafety9597="<script>(function(){\n var cleanup=window.cleanupOrphanOrderRecords;\n if(typeof cleanup==='function'&&!cleanup.__hlgbGuard9597){\n  var guarded=function(){return {total:0,removed:{},blocked:true}};\n  guarded.__hlgbGuard9597=true;guarded.__original=cleanup;\n  window.cleanupOrphanOrderRecords=guarded;\n }\n function readonlyOnRefresh(key,marker){\n  var old=window[key];if(typeof old!=='function'||old[marker])return;\n  var wrapped=function(){\n   var sync=window.syncFactionPayments,had=typeof sync==='function';\n   if(had)window.syncFactionPayments=function(){return false};\n   try{return old.apply(this,arguments)}finally{if(had)window.syncFactionPayments=sync}\n  };\n  wrapped[marker]=true;wrapped.__original=old;window[key]=wrapped;\n }\n readonlyOnRefresh('renderFactionPayments','__hlgbReadonlyRender9597');\n readonlyOnRefresh('syncAllData','__hlgbNoImplicitPayment9597');\n window.__HLGB_AUTOCLEANUP_BLOCKED_9597=true;\n})();<\/script>";const inj=hlgbInlineSafety9597+dossierConfig9893+appendFiles.map(f=>'<script src="./'+f+'?fresh='+ts+'"><\/script>').join('');const bootCompleted="<script>\n(function(){\n const ok=typeof window.doLogin==='function'&&typeof window.hlgbLoginConfirmGate9407?.confirm==='function';\n const failed=Array.isArray(window.__HLGB_BOOT_FAILED_FILES_9477)?window.__HLGB_BOOT_FAILED_FILES_9477.slice(0,30):[];\nconst critical=['release-login-confirm-gate-v9407.js','release-save-transport-v9320.js','release-wal-idb-convergence-v9536.js','release-record-integrity.js','release-sync-recovery-v9301.js'];\n const criticalFailed=failed.filter(x=>critical.includes(x));\n if(!ok||criticalFailed.length){\n window.__HLGB_BOOT_ERROR_9477=criticalFailed.length?'Falha em '+criticalFailed.length+' arquivo(s) essenciais':'Componentes de autenticação não terminaram de carregar';\n try{sessionStorage.setItem('hlgb_boot_failure_v9478',JSON.stringify({at:new Date().toISOString(),failedFiles:failed,reason:window.__HLGB_BOOT_ERROR_9477}))}catch(e){}\n window.hlgbBootWarn9477?.();return\n}\n if(failed.length){window.__HLGB_BOOT_WARNING_9478='Alguns módulos opcionais falharam: '+failed.join(', ');try{sessionStorage.setItem('hlgb_boot_failure_v9478',JSON.stringify({at:new Date().toISOString(),failedFiles:failed,reason:window.__HLGB_BOOT_WARNING_9478.slice(0,160)}))}catch(e){}}\n window.__HLGB_BOOT_READY_9477=true;\n window.__HLGB_BOOT_COMPLETED_AT_9477=new Date().toISOString();\n document.documentElement.classList.remove('hlgb-boot-loading-9477');\n document.getElementById('hlgbBootRescue9477')?.remove();\n})();\n<\/script>";/* v98.44: bounded parallel fetch hints, not parallel execution. Preserve exact URLs and script order. */
+/* P0: protecao inline mesmo se arquivo opcional nao carregar no Safari. */const hlgbInlineSafety9597="<script>(function(){\n var cleanup=window.cleanupOrphanOrderRecords;\n if(typeof cleanup==='function'&&!cleanup.__hlgbGuard9597){\n  var guarded=function(){return {total:0,removed:{},blocked:true}};\n  guarded.__hlgbGuard9597=true;guarded.__original=cleanup;\n  window.cleanupOrphanOrderRecords=guarded;\n }\n function readonlyOnRefresh(key,marker){\n  var old=window[key];if(typeof old!=='function'||old[marker])return;\n  var wrapped=function(){\n   var sync=window.syncFactionPayments,had=typeof sync==='function';\n   if(had)window.syncFactionPayments=function(){return false};\n   try{return old.apply(this,arguments)}finally{if(had)window.syncFactionPayments=sync}\n  };\n  wrapped[marker]=true;wrapped.__original=old;window[key]=wrapped;\n }\n readonlyOnRefresh('renderFactionPayments','__hlgbReadonlyRender9597');\n readonlyOnRefresh('syncAllData','__hlgbNoImplicitPayment9597');\n window.__HLGB_AUTOCLEANUP_BLOCKED_9597=true;\n})();<\/script>";const inj=hlgbInlineSafety9597+dossierConfig9893+personnelConfig9906+appendFiles.map(f=>'<script src="./'+f+'?fresh='+ts+'"><\/script>').join('');const bootCompleted="<script>\n(function(){\n const ok=typeof window.doLogin==='function'&&typeof window.hlgbLoginConfirmGate9407?.confirm==='function';\n const failed=Array.isArray(window.__HLGB_BOOT_FAILED_FILES_9477)?window.__HLGB_BOOT_FAILED_FILES_9477.slice(0,30):[];\nconst critical=['release-login-confirm-gate-v9407.js','release-save-transport-v9320.js','release-wal-idb-convergence-v9536.js','release-record-integrity.js','release-sync-recovery-v9301.js'];\n const criticalFailed=failed.filter(x=>critical.includes(x));\n if(!ok||criticalFailed.length){\n window.__HLGB_BOOT_ERROR_9477=criticalFailed.length?'Falha em '+criticalFailed.length+' arquivo(s) essenciais':'Componentes de autenticação não terminaram de carregar';\n try{sessionStorage.setItem('hlgb_boot_failure_v9478',JSON.stringify({at:new Date().toISOString(),failedFiles:failed,reason:window.__HLGB_BOOT_ERROR_9477}))}catch(e){}\n window.hlgbBootWarn9477?.();return\n}\n if(failed.length){window.__HLGB_BOOT_WARNING_9478='Alguns módulos opcionais falharam: '+failed.join(', ');try{sessionStorage.setItem('hlgb_boot_failure_v9478',JSON.stringify({at:new Date().toISOString(),failedFiles:failed,reason:window.__HLGB_BOOT_WARNING_9478.slice(0,160)}))}catch(e){}}\n window.__HLGB_BOOT_READY_9477=true;\n window.__HLGB_BOOT_COMPLETED_AT_9477=new Date().toISOString();\n document.documentElement.classList.remove('hlgb-boot-loading-9477');\n document.getElementById('hlgbBootRescue9477')?.remove();\n})();\n<\/script>";/* v98.44: bounded parallel fetch hints, not parallel execution. Preserve exact URLs and script order. */
 const preloadFiles9844=['release-login-confirm-gate-v9407.js','release-brand-theme-v9402.js','release-auditor-boot-timeline-v9379.js',...appendFiles.slice(0,3)];
 const preload9844=preloadFiles9844.map(f=>'<link rel="preload" as="script" href="./'+f+'?fresh='+ts+'">').join('');
 phase9844.preloadCount=preloadFiles9844.length;

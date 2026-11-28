@@ -85,6 +85,18 @@ function printCutChecklist9824(id){
 }
 // Session-only cache; direct print remains compact.
 const conferenceDrafts9828=new Map();let conferenceOwner9828='';
+let activeChecklist9907=null;
+function closeChecklist9907(){
+ const item=activeChecklist9907;activeChecklist9907=null;
+ if(item?.host?.isConnected)item.host.remove();
+ document.getElementById('hlgbFullCutChecklist9820')?.remove();
+}
+function checkChecklistSource9907(idx){
+ const item=activeChecklist9907;if(!item)return;
+ if(!item.host.isConnected){activeChecklist9907=null;return}
+ if(!requiredCutAllowed9820()||conferenceIdentity9828()!==item.owner||JSON.stringify(cutActionProof9820(idx.cuts.get(item.id),idx))!==item.signature)closeChecklist9907();
+}
+document.addEventListener?.('keydown',e=>{if(e.key==='Escape'&&activeChecklist9907?.host?.isConnected){e.preventDefault();closeChecklist9907()}});
 const conferenceTabKey9904='hlgb_cut_conference_tab_v9904';
 function readConferenceTab9904(owner){
  try{const v=JSON.parse(sessionStorage.getItem(conferenceTabKey9904)||'null');if(!v)return {owner,entries:{}};if(!owner||v.owner!==owner){sessionStorage.removeItem(conferenceTabKey9904);return {owner,entries:{}}}if(!v.entries||typeof v.entries!=='object'||Array.isArray(v.entries))throw Error('invalid');return v}catch(_){return null}
@@ -106,12 +118,12 @@ function openFullCutChecklist9820(id){
  if(!requiredCutAllowed9820()){alert('Checklist indisponível: confira as permissões de Corte, Pedidos e Produtos.');return false}
  const idx=cutIndex9709(),v=cutActionProof9820(idx.cuts.get(sid(id)),idx);
  if(!v){alert('Não foi possível confirmar modelo e grade. Confira o corte antes de abrir o checklist.');return false}
- const old=document.getElementById('hlgbFullCutChecklist9820');old?.remove();
+ closeChecklist9907();
  const host=document.createElement('section');host.id='hlgbFullCutChecklist9820';host.setAttribute('role','dialog');host.setAttribute('aria-label','Checklist completo da peça');host.style.cssText='position:fixed;inset:10px;z-index:110001;background:white;color:#222;border:1px solid #bbb;border-radius:10px;padding:14px;overflow:auto;max-width:800px;margin:auto;box-shadow:0 0 0 100vmax rgba(0,0,0,.45)';
  const el=(tag,text,parent=host)=>{const x=document.createElement(tag);x.textContent=text;parent.appendChild(x);return x};
  el('h2','Checklist completo da peça');el('p','Pedido #'+v.orderNumber+' · '+v.client+' · '+v.model+' · '+v.pieces+' peças');el('p','Grade: '+v.gradeSource+' · Corte '+v.cutId);
- const close=el('button','Fechar checklist');close.type='button';close.onclick=()=>host.remove();
- const top=el('div','');top.className='toolbar';top.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:8px 0';
+ const close=el('button','Fechar checklist');close.type='button';close.onclick=()=>{if(activeChecklist9907?.host===host)closeChecklist9907();else host.remove()};
+ const top=el('div','');top.className='toolbar';top.style.cssText='position:sticky;top:0;z-index:3;background:white;display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;padding:8px 0;border-bottom:1px solid #ddd';
  top.appendChild(close);close.className='secondary';
  el('h3','Grade por cor e tamanho');const matrix=el('div','');matrix.innerHTML=cutChecklistMatrix9824(v);
  for(const table of matrix.querySelectorAll('table'))table.style.cssText='width:100%;border-collapse:collapse';
@@ -275,7 +287,7 @@ function openFullCutChecklist9820(id){
  };
  const details=Array.from(document.querySelectorAll('[data-hlgb-inline-materials9711]')).find(x=>x.dataset.hlgbCutId9820===v.cutId);
  if(details){const draft=el('button','Abrir checklist de separação, faltas e anexos');draft.type='button';draft.onclick=()=>{if(!requiredCutAllowed9820()||!details.isConnected)return;host.remove();details.open=true;const editor=Array.from(details.querySelectorAll('details')).find(x=>x.querySelector('summary')?.textContent==='Preencher checklist e anexos (rascunho)');if(editor)editor.open=true;details.scrollIntoView?.({block:'nearest'})}}
- document.body.appendChild(host);return true;
+ document.body.appendChild(host);activeChecklist9907={host,id:v.cutId,owner:sessionOwner,signature:JSON.stringify(v)};return true;
 }
 function printRequiredCut9820(id){
  if(!requiredCutAllowed9820())return false;
@@ -728,7 +740,7 @@ function apply(){
  const val=id=>document.getElementById(id)?.value||'';
  Object.assign(filters,{client:val('hlgbCutClient9712'),from:val('hlgbCutFrom9712'),to:val('hlgbCutTo9712'),min:centsFilter9712(val('hlgbCutMin9712')),max:centsFilter9712(val('hlgbCutMax9712')),sort:val('hlgbCutSort9712')});
  const invalid=!!((filters.from&&filters.to&&filters.from>filters.to)||(filters.min!==null&&filters.max!==null&&filters.min>filters.max));
- const idx=cutIndex9709(),stats={legacyRows:0,modelRows:0,shown:0,unresolved:0,unknownValue:0,visiblePieces:0,visibleValueCents:0,visibleUnknownValue:0},entries=[];
+ const idx=cutIndex9709();checkChecklistSource9907(idx);const stats={legacyRows:0,modelRows:0,shown:0,unresolved:0,unknownValue:0,visiblePieces:0,visibleValueCents:0,visibleUnknownValue:0},entries=[];
  const run=(row,model)=>{
   const id=cutIdentity9709(row),cut=idx.cuts.get(id);
   if(!id||!cut){if(id)stats.unresolved++;return} // headings, placeholders and unresolved identities remain untouched
@@ -1132,6 +1144,6 @@ function boot(){try{apply();applyExtraState();renderSeparationWorkspace9643();or
 window.HLGB_CUT_ORGANIZATION_GUARD=V;
 window.addEventListener?.('hlgb:authenticated',()=>setTimeout(renderSeparationWorkspace9643,0));
 document.addEventListener?.('click',e=>{if(e.target?.closest?.('nav'))setTimeout(dockSeparation9715,0)},true);
-window.addEventListener?.('hlgb:logout',()=>{document.getElementById('hlgbFullCutChecklist9820')?.remove();document.getElementById('hlgbJointSimulation9837')?.remove();document.getElementById('hlgbJointSimulationButton9837')?.remove();document.querySelectorAll('[data-hlgb-required-cut9820]').forEach(n=>n.remove());completedOffset=0;completedFilterSignature='';document.getElementById('hlgbCompletedHistory9770')?.remove();document.querySelectorAll('.hlgb-cut-history-mode9770').forEach(n=>n.classList.remove('hlgb-cut-history-mode9770'));restoreSeparationDock9715();filterEvidence9709={observed:false,legacyRows:null,modelRows:null,shown:null,unresolved:null};clearCutDrafts9644();conferenceDrafts9828.clear();conferenceOwner9828='';try{sessionStorage.removeItem(conferenceTabKey9904)}catch(_){}jointTrials9838.length=0;jointTrialOwner9838='';expandedSchedule9761.clear();removeInlineMaterials9711(document.getElementById('corte'));materialsEvidence9711={observed:false,inline:null,fallback:null,ambiguous:null};document.getElementById('hlgbCutSeparation9643')?.remove()});
+window.addEventListener?.('hlgb:logout',()=>{closeChecklist9907();document.getElementById('hlgbJointSimulation9837')?.remove();document.getElementById('hlgbJointSimulationButton9837')?.remove();document.querySelectorAll('[data-hlgb-required-cut9820]').forEach(n=>n.remove());completedOffset=0;completedFilterSignature='';document.getElementById('hlgbCompletedHistory9770')?.remove();document.querySelectorAll('.hlgb-cut-history-mode9770').forEach(n=>n.classList.remove('hlgb-cut-history-mode9770'));restoreSeparationDock9715();filterEvidence9709={observed:false,legacyRows:null,modelRows:null,shown:null,unresolved:null};clearCutDrafts9644();conferenceDrafts9828.clear();conferenceOwner9828='';try{sessionStorage.removeItem(conferenceTabKey9904)}catch(_){}jointTrials9838.length=0;jointTrialOwner9838='';expandedSchedule9761.clear();removeInlineMaterials9711(document.getElementById('corte'));materialsEvidence9711={observed:false,inline:null,fallback:null,ambiguous:null};document.getElementById('hlgbCutSeparation9643')?.remove()});
 console.info('[HLGB] organização da aba Corte ativa');
 })();

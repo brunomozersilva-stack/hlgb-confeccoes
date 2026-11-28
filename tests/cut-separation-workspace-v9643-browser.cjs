@@ -23,7 +23,7 @@
  });
  assert.equal(await p.locator('.hlgb-cut-unified9712').count(),1);
  const singleGrade=p.locator('#legacy9712').getByRole('button',{name:'Ajustar grade',exact:true}),splitGrade=p.locator('[data-hlgb-cut-model-id="19"]').getByRole('button',{name:'Ajustar grade',exact:true});
- const required=p.locator('#legacy9712 [data-hlgb-required-cut9820]');assert.equal(await required.count(),1);await required.getByRole('button',{name:'Checklist completo da peça'}).click();const full=p.locator('#hlgbFullCutChecklist9820');assert.match(await full.innerText(),/Camisola/);assert.match(await full.locator('.hlgbChecklistMatrix').innerText(),/Preto/);assert.match(await full.locator('.hlgbChecklistMatrix').innerText(),/100/);assert.equal(await full.locator('.hlgbChecklistMatrix table').count(),1);assert.match(await full.innerText(),/Malha/);assert.match(await full.locator('[data-cut-checklist-lines9823] table').innerText(),/Preto/);assert.equal(await required.getByRole('button',{name:'Imprimir checklist',exact:true}).count(),1);await full.getByRole('button',{name:'Marcar todos os materiais'}).click();assert.equal(await full.locator('[data-cut-checklist-lines9823] input:checked').count(),1);assert.equal(await full.getByRole('button',{name:'Abrir separação e confirmar quantidades'}).count(),1);assert.equal(await full.getByRole('button',{name:'Imprimir checklist de separação'}).count(),1);await full.getByRole('button',{name:'Fechar checklist'}).click();await required.getByRole('button',{name:'Imprimir folha de pedido do corte'}).click();assert.deepEqual(await p.evaluate(()=>window.__print),['1','9']);await p.evaluate(()=>{window.hlgbCutOrganization.apply();window.hlgbCutOrganization.apply()});assert.equal(await required.count(),1);
+ const required=p.locator('#legacy9712 [data-hlgb-required-cut9820]');assert.equal(await required.count(),1);await required.getByRole('button',{name:'Checklist completo da peça'}).click();const full=p.locator('#hlgbFullCutChecklist9820');assert.match(await full.innerText(),/Camisola/);assert.match(await full.locator('.hlgbChecklistMatrix').innerText(),/Preto/);assert.match(await full.locator('.hlgbChecklistMatrix').innerText(),/100/);assert.equal(await full.locator('.hlgbChecklistMatrix table').count(),1);assert.match(await full.innerText(),/Malha/);assert.match(await full.locator('[data-cut-checklist-lines9823] table').innerText(),/Preto/);assert.equal(await required.getByRole('button',{name:'Imprimir checklist',exact:true}).count(),1);await full.getByRole('button',{name:'Marcar todos os materiais'}).click();assert.equal(await full.locator('[data-cut-checklist-lines9823] input:checked').count(),1);assert.equal(await full.getByRole('button',{name:'Abrir separação e confirmar quantidades'}).count(),1);assert.equal(await full.getByRole('button',{name:'Imprimir checklist de separação'}).count(),1);await full.getByRole('button',{name:'Fechar checklist'}).click();await full.waitFor({state:'detached'});await required.getByRole('button',{name:'Imprimir folha de pedido do corte'}).click();assert.deepEqual(await p.evaluate(()=>window.__print),['1','9']);await p.evaluate(()=>{window.hlgbCutOrganization.apply();window.hlgbCutOrganization.apply()});assert.equal(await required.count(),1);
  // Exercise the real complete renderer from the restored row button, not
  // just the recording stub. Block the popup to verify Safari-safe preview.
  await p.addScriptTag({path:'release-cutter-sheet-materials-v9523.js'});
@@ -95,16 +95,21 @@
  assert.equal(await full.getByLabel('Quantidade separada — Aviamento teste — Branco').inputValue(),'40');
  assert.equal(await full.getByLabel('Observação — Aviamento teste — Branco').inputValue(),'Faltam 8 metros');
  await full.getByText('folha-cor.pdf · 1 KB · somente selecionado',{exact:false}).waitFor();
- await full.getByRole('button',{name:'Fechar checklist'}).click();
+ await full.getByRole('button',{name:'Fechar checklist'}).click();await full.waitFor({state:'detached'});
  await p.evaluate(()=>{window.currentUser=()=>({id:'other-fixture-user',active:true})});
  await required.getByRole('button',{name:'Checklist completo da peça'}).click();
  await full.getByRole('button',{name:'Conferir quantidades por cor'}).click();
  assert.equal(await full.getByLabel('Responsável pela conferência').inputValue(),'');
  assert.equal(await full.getByRole('button',{name:'Remover arquivo selecionado'}).count(),0);
- await full.getByRole('button',{name:'Fechar checklist'}).click();
+ await full.getByRole('button',{name:'Fechar checklist'}).click();await full.waitFor({state:'detached'});
  await p.evaluate(()=>{window.currentUser=()=>({id:'fixture-user',active:true})});
  await p.evaluate(()=>{for(const k of Object.keys(db))delete db[k];Object.assign(db,window.__colorFixtureBefore);window.open=window.__originalOpen9821;window.hlgbCutterSheetV9523.ensurePrintRoute9523()});
- assert.equal(await singleGrade.count(),1);assert.equal(await splitGrade.count(),1);await singleGrade.click();await splitGrade.click();assert.deepEqual(await p.evaluate(()=>window.__gradeOpens),[['single','9'],['split','19']]);
+ await required.getByRole('button',{name:'Checklist completo da peça'}).click();await full.waitFor();
+  await p.keyboard.press('Escape');await full.waitFor({state:'detached'});
+  await required.getByRole('button',{name:'Checklist completo da peça'}).click();await full.waitFor();
+  await p.evaluate(()=>{db.orders[0].grade[0].qty+=1;window.hlgbCutOrganization.apply()});await full.waitFor({state:'detached'});
+  await p.evaluate(()=>{db.orders[0].grade[0].qty-=1;window.hlgbCutOrganization.apply()});
+  assert.equal(await singleGrade.count(),1);assert.equal(await splitGrade.count(),1);await singleGrade.click();await splitGrade.click();assert.deepEqual(await p.evaluate(()=>window.__gradeOpens),[['single','9'],['split','19']]);
  await p.evaluate(()=>{window.hlgbCutOrganization.apply();window.hlgbCutOrganization.apply()});assert.equal(await singleGrade.count(),1);assert.equal(await splitGrade.count(),1);
 
  await p.addScriptTag({path:'release-cut-weight-v9579.js'});

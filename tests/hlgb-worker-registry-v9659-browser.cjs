@@ -18,6 +18,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{chromium,webki
   await box.getByLabel('Valor base em reais',{exact:true}).fill('110');
   await box.getByRole('button',{name:'Salvar revisão do cadastro'}).click();
   await box.getByText('Cadastro não confirmado:',{exact:false}).waitFor();assert.equal(await page.evaluate(()=>__profiles.length),2);
+  // Preserve the pending idempotency key while the same operator visits another screen.
+  await page.evaluate(()=>{window.__workerOriginalHost=document.getElementById('hlgbWorkers9659');document.getElementById('folhaPagamento').classList.remove('active');document.body.click()});
+  await page.waitForTimeout(50);
+  await page.evaluate(()=>{document.getElementById('folhaPagamento').classList.add('active');document.body.click()});
+  await page.waitForTimeout(50);
+  assert.equal(await page.evaluate(()=>window.__workerOriginalHost===document.getElementById('hlgbWorkers9659')),true);
+  assert.equal(await box.getByLabel('Valor base em reais',{exact:true}).inputValue(),'110');
   const callsBefore=await page.evaluate(()=>__calls.length);
   page.once('dialog',dialog=>dialog.dismiss());
   await box.getByRole('button',{name:'Reabrir cadastro'}).click();

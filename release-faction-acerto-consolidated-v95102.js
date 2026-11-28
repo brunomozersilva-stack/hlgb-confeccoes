@@ -244,6 +244,18 @@
  }
  function authorized(){try{return window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('pagamentosFaccoes')===true&&canOpenPage('faccoes')===true}catch(_){return false}}
  let signature='';
+ let printPreview9907=null;
+ function closePrint9907(){printPreview9907?.host?.remove();printPreview9907=null}
+ function printFallback9907(html,expected){
+  if(!authorized()||JSON.stringify(consolidate(currentData()))!==expected)return false;
+  closePrint9907();const host=document.createElement('section');host.id='hlgbFactionPrintPreview9907';host.setAttribute('role','dialog');host.setAttribute('aria-label','Prévia de acerto de facção');
+  host.style.cssText='position:fixed;inset:10px;z-index:110005;background:white;color:#222;border:1px solid #bbb;border-radius:10px;padding:10px;display:flex;flex-direction:column;max-width:900px;margin:auto;box-shadow:0 0 0 100vmax rgba(0,0,0,.45)';
+  const bar=document.createElement('div');bar.style.cssText='display:flex;flex-wrap:wrap;gap:8px';const title=document.createElement('strong');title.textContent='Conferência de acerto — prévia para impressão';bar.appendChild(title);
+  const print=document.createElement('button'),close=document.createElement('button');print.type=close.type='button';print.textContent='Imprimir / salvar PDF';close.textContent='Fechar prévia de acerto';bar.append(print,close);
+  const frame=document.createElement('iframe');frame.title='Demonstrativo de acerto';frame.style.cssText='flex:1;min-height:0;width:100%;border:0';frame.setAttribute('sandbox','allow-same-origin allow-modals');frame.srcdoc=html;host.append(bar,frame);document.body.appendChild(host);printPreview9907={host,signature:expected};
+  close.onclick=closePrint9907;print.onclick=()=>{if(!authorized()||!host.isConnected||JSON.stringify(consolidate(currentData()))!==expected){closePrint9907();alert('Os acertos mudaram. Gere novamente a conferência.');return}try{frame.contentWindow.focus();frame.contentWindow.print()}catch(_){alert('Impressão indisponível neste navegador.')}};
+  return true;
+ }
  function dateBreakdown(group,allowed){
   const fail=()=>({state:'review',rows:[],canWrite:false});
   if(allowed!==true||!Array.isArray(group?.entries)||!Number.isSafeInteger(group.totalCents)||group.totalCents<0)return fail();
@@ -352,10 +364,10 @@
  function validateDeliveryScope(scope){if(!authorized()||!scope||!validDay(scope.weekStart))return false;const found=consolidate(currentData()).groups.filter(g=>g.masterId===sid(scope.masterId)&&!g.identityAmbiguous&&norm(g.factionName)===norm(scope.name)&&groupWeeks(g).some(w=>w.key==='delivery:'+scope.weekStart&&w.entries.some(e=>e.kind==='normal')));return found.length===1;}
  function render(){
   if(typeof document==='undefined')return false;
-  if(!authorized()){document.getElementById('hlgb-unified-acertos-v95102')?.remove();signature='';return false}
+  if(!authorized()){closePrint9907();document.getElementById('hlgb-unified-acertos-v95102')?.remove();signature='';return false}
   const anchor=document.getElementById('factionPaymentTable');
   if(!anchor)return false;
-  const data=consolidate(currentData()),json=JSON.stringify(data);
+  const data=consolidate(currentData()),json=JSON.stringify(data);if(printPreview9907&&printPreview9907.signature!==json)closePrint9907();
   let host=document.getElementById('hlgb-unified-acertos-v95102');
   if(!host){host=document.createElement('section');host.id='hlgb-unified-acertos-v95102';
    host.className='panel';host.style.cssText='margin:12px 0;padding:12px';
@@ -394,7 +406,7 @@
   host.querySelectorAll('[data-faction-print9777]').forEach(b=>b.onclick=()=>{
    if(!authorized()||!host.isConnected)return;
    const fresh=consolidate(currentData());if(JSON.stringify(fresh)!==signature){render();return alert('Os acertos mudaram. Confira os valores e solicite a impressão novamente.')}
-   let w;try{const html=printablePending(fresh,b.dataset.factionPrint9777,true,b.dataset.factionScope9868||null);w=window.open('','_blank');if(!w)return alert('Permita pop-ups para imprimir.');if(!authorized()){w.close();return}w.opener=null;w.document.open();w.document.write(html);w.document.close();w.focus()}catch(_){try{w?.close()}catch(e){}alert('Relatório indisponível. Confira a identidade e os saldos.')}
+   let w;try{const html=printablePending(fresh,b.dataset.factionPrint9777,true,b.dataset.factionScope9868||null);try{w=window.open('','_blank')}catch(_){}if(!w){printFallback9907(html,signature);return}if(!authorized()){w.close();return}try{w.opener=null;w.document.open();w.document.write(html);w.document.close();w.focus()}catch(_){try{w.close()}catch(e){}printFallback9907(html,signature)}}catch(_){try{w?.close()}catch(e){}alert('Relatório indisponível. Confira a identidade e os saldos.')}
   });
   return true;
  }
@@ -403,7 +415,7 @@
   [0,600,1800].forEach(ms=>setTimeout(install,ms));
   try{window.hlgbAfterLogin?.(()=>setTimeout(install,300),0)}catch(e){}
   window.addEventListener?.('hlgb:authenticated',()=>setTimeout(install,250));
-  window.addEventListener?.('hlgb:logout',()=>{document.getElementById('hlgb-unified-acertos-v95102')?.remove();signature=''});
+  window.addEventListener?.('hlgb:logout',()=>{closePrint9907();document.getElementById('hlgb-unified-acertos-v95102')?.remove();signature=''});
  }
  return Object.freeze({version:VERSION,consolidate,dateBreakdown,weekSummary,groupWeeks,printablePending,currentData,normalAdjustmentPreview,weeklyPaymentPreview,validateDeliveryScope,render,install});
 });

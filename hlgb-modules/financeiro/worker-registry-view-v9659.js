@@ -16,10 +16,10 @@
  }
  function clear(){document.getElementById('hlgbWorkers9659')?.remove()}
  function mount(){
-  const page=document.getElementById('folhaPagamento');if(!allowed()||!session()||!page?.classList.contains('active')){clear();return}const oldHost=document.getElementById('hlgbWorkers9659');if(oldHost&&oldHost.dataset.actor!==session())oldHost.remove();else if(oldHost)return;if(!root.HLGBWorkerRegistry9659)return;
+  const page=document.getElementById('folhaPagamento');if(!allowed()||!session()||!page){clear();return}const oldHost=document.getElementById('hlgbWorkers9659');if(oldHost&&oldHost.dataset.actor!==session())oldHost.remove();if(document.hidden||!page.classList.contains('active'))return;if(oldHost?.isConnected&&oldHost.dataset.actor===session())return;if(!root.HLGBWorkerRegistry9659){const owner=session();root.hlgbLazyPersonnel9906?.mount('worker',page,()=>!document.hidden&&allowed()&&session()===owner&&page.classList.contains('active'),mount);return;}
   const host=el('section','',page);host.id='hlgbWorkers9659';host.dataset.actor=session();host.className='panel';el('h3','Diaristas e mensalistas — cadastro e conferência',host);el('p','Cadastro complementar: empregado registrado permanece na Folha existente. Vínculo a verificar exige revisão de RH; remuneração não determina vínculo.',host);
   if(!enabled()){el('p','Persistência desabilitada: falta validar o esquema privado de homologação. Nenhum cadastro ou pagamento real será gravado.',host)}
-  const mountedActor=session();const active=()=>host.isConnected&&allowed()&&page.classList.contains('active')&&session()===mountedActor,api=root.HLGBWorkerRegistry9659;const {transport,get}=bindTransport(mountedActor,active);
+  const mountedActor=session();const active=()=>!document.hidden&&host.isConnected&&allowed()&&page.classList.contains('active')&&session()===mountedActor,api=root.HLGBWorkerRegistry9659;const {transport,get}=bindTransport(mountedActor,active);
   const field=(label,type,value='')=>{const w=el('label',label,host);w.style.cssText='display:block;margin:6px 0';const x=el('input','',w);x.type=type;x.value=value;x.style.cssText='display:block;max-width:100%;min-width:0';return x};
   const select=(label,items)=>{const w=el('label',label,host);w.style.display='block';const x=el('select','',w);x.setAttribute('aria-label',label);for(const [v,t] of items){const o=el('option',t,x);o.value=v}return x};
   const btn=t=>{const b=el('button',t,host);b.type='button';b.className='secondary';return b};
@@ -105,5 +105,6 @@ function scheduleOperational9845(){
  operationalPending9845=true;
  setTimeout(()=>{operationalPending9845=false;mount()},0);
 }
-document.addEventListener('click',scheduleOperational9845,true);document.addEventListener('visibilitychange',()=>{clear();if(!document.hidden)mount()});root.addEventListener?.('hlgb:logout',clear);root.addEventListener?.('hlgb:authenticated',()=>{clear();mount()});setTimeout(mount,800);
+root.hlgbLazyPersonnel9906?.register(scheduleOperational9845);
+document.addEventListener('click',scheduleOperational9845,true);document.addEventListener('visibilitychange',mount);root.addEventListener?.('hlgb:logout',clear);root.addEventListener?.('hlgb:authenticated',()=>{clear();mount()});setTimeout(mount,800);
 })(typeof window!=='undefined'?window:null);
