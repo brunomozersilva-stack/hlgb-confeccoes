@@ -142,6 +142,9 @@
  assert.equal(await singleGrade.isVisible(),true);
  await p.locator('#hlgbCutSort9712').selectOption('value');
  const order=await p.evaluate(()=>[getComputedStyle(document.querySelector('[data-hlgb-cut-model-id="19"]')).order,getComputedStyle(document.getElementById('legacy9712')).order]);assert.deepEqual(order,['1','2']);
+ await p.locator('#hlgbCutMaterial9908').fill('Malha');assert.equal(await p.locator('#legacy9712').isVisible(),true);assert.equal(await p.locator('[data-hlgb-cut-model-id="19"]').isVisible(),false);
+ await p.locator('#hlgbCutMaterial9908').fill('Renda');assert.equal(await p.locator('#legacy9712').isVisible(),false);assert.equal(await p.locator('[data-hlgb-cut-model-id="19"]').isVisible(),true);
+ await p.locator('#hlgbCutMaterial9908').fill('');
  await p.locator('#hlgbCutClient9712').fill('Cliente B');
  assert.equal(await p.locator('#legacy9712').isVisible(),false);assert.equal(await p.locator('[data-hlgb-cut-model-id="19"]').isVisible(),true);
  await p.locator('#hlgbCutClient9712').fill('');

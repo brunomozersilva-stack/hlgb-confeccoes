@@ -243,7 +243,7 @@
 
  }
  function authorized(){try{return window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('pagamentosFaccoes')===true&&canOpenPage('faccoes')===true}catch(_){return false}}
- let signature='';
+ let signature='',search9908='';
  let printPreview9907=null;
  function closePrint9907(){printPreview9907?.host?.remove();printPreview9907=null}
  function printFallback9907(html,expected){
@@ -364,7 +364,7 @@
  function validateDeliveryScope(scope){if(!authorized()||!scope||!validDay(scope.weekStart))return false;const found=consolidate(currentData()).groups.filter(g=>g.masterId===sid(scope.masterId)&&!g.identityAmbiguous&&norm(g.factionName)===norm(scope.name)&&groupWeeks(g).some(w=>w.key==='delivery:'+scope.weekStart&&w.entries.some(e=>e.kind==='normal')));return found.length===1;}
  function render(){
   if(typeof document==='undefined')return false;
-  if(!authorized()){closePrint9907();document.getElementById('hlgb-unified-acertos-v95102')?.remove();signature='';return false}
+  if(!authorized()){closePrint9907();document.getElementById('hlgb-unified-acertos-v95102')?.remove();signature='';search9908='';return false}
   const anchor=document.getElementById('factionPaymentTable');
   if(!anchor)return false;
   const data=consolidate(currentData()),json=JSON.stringify(data);if(printPreview9907&&printPreview9907.signature!==json)closePrint9907();
@@ -382,10 +382,11 @@
    '<p class="sub">Uma visão de saldos por pessoa. O acerto semanal junta somente entregas registradas na mesma semana. Avulsos sem data real de entrega informada e entregas sem comprovação permanecem separados. <b>Não dá baixa nem cria um novo lançamento financeiro.</b></p>'+
    (data.warnings.length?'<p class="sub" style="color:#934">⚠ Existem '+data.warnings.length+
     ' registro(s) que precisam de conferência e não entram na soma para evitar pagamento incorreto.</p>':'')+
+   '<label style="display:block">Buscar pessoa ou modelo no acerto <input id="hlgbFactionSearch9908" type="search" style="max-width:100%;width:100%" placeholder="Nome, modelo ou referência"></label><p id="hlgbFactionFiltered9908" role="status"></p>'+
    (data.groups.length?'<div style="overflow-x:auto"><table style="width:100%"><thead><tr>'+
     '<th>Profissional</th><th>Acertos pendentes</th><th>Normal</th><th>Avulso</th>'+
     '<th>Saldo geral (consulta)</th><th>Detalhamento</th></tr></thead><tbody>'+
-    data.groups.map(g=>'<tr><td><b>'+esc(g.factionName)+'</b>'+
+    data.groups.map((g,i)=>'<tr data-hlgb-acerto-index9908="'+i+'"><td><b>'+esc(g.factionName)+'</b>'+
       (g.identityAmbiguous?'<div class="sub" style="color:#934">Nome duplicado: conferir identidade</div>':'')+
       '</td><td>'+g.sourceCount+' lançamento(s)</td><td>'+money(g.regularCents)+
       '</td><td>'+money(g.manualCents)+'</td><td><b>'+money(g.totalCents)+'</b></td>'+
@@ -397,6 +398,12 @@
       '</details></td></tr>').join('')+'</tbody></table></div>':
     '<div class="sub">Nenhum acerto pendente nos dados disponíveis neste computador.</div>')+
    '<p class="sub">A conferência da mesma pessoa usa o cadastro e o nome normalizado. Se houver homônimos ou pagamento parcial, revise os registros antes de pagar. Para registrar uma única saída bancária, será necessário homologar uma transação financeira unificada com confirmação remota; as baixas atuais continuam separadas e protegidas.</p>';
+  const search=host.querySelector('#hlgbFactionSearch9908'),count=host.querySelector('#hlgbFactionFiltered9908');
+  const filter=()=>{
+   if(!authorized()||!host.isConnected)return;const terms=norm(search.value).split(/\s+/).filter(Boolean);let n=0,total=0,regular=0,manual=0;
+   for(const tr of host.querySelectorAll('[data-hlgb-acerto-index9908]')){const g=data.groups[Number(tr.dataset.hlgbAcertoIndex9908)];const hay=norm([g.factionName,...g.entries.flatMap(e=>[e.label,e.paymentId,e.groupId,...(e.details||[]).flatMap(d=>[d.label,d.noteNumber,d.orderNumber])])].filter(Boolean).join(' '));const show=terms.every(t=>hay.includes(t));tr.style.display=show?'':'none';if(show){n++;total+=g.totalCents;regular+=g.regularCents;manual+=g.manualCents}}
+   count.textContent=n+' de '+data.groups.length+' pessoas · Normal '+money(regular)+' · Avulso '+money(manual)+' · Saldo das pessoas exibidas '+money(total)+'. Pesquisa não altera os valores nem seleciona itens para pagar.';
+  };search.value=search9908;search.oninput=()=>{search9908=search.value;filter()};filter();
   host.querySelectorAll('[data-normal-pay9887]').forEach(b=>b.onclick=()=>{if(!authorized()||!host.isConnected)return;const fresh=consolidate(currentData()),id=b.dataset.normalPay9887;if(JSON.stringify(fresh)!==signature){render();return alert('Os acertos mudaram. Confira novamente.')}const matches=fresh.groups.filter(g=>g.masterId&&!g.identityAmbiguous&&g.entries.some(e=>e.kind==='normal'&&e.paymentId===id&&['original','local-adjustment'].includes(e.details?.[0]?.adjustment?.state)));if(matches.length!==1||!/^\d+$/.test(id)||!Number.isSafeInteger(Number(id))||typeof window.payFactionPayment!=='function')return alert('Baixa individual indisponível. Confira a origem.');window.payFactionPayment(Number(id));});
   host.querySelectorAll('[data-weekly-conference9885]').forEach(b=>b.onclick=()=>{if(!host.isConnected)return;try{openWeeklyPaymentPreview(b.dataset.weeklyConference9885,b.dataset.weeklyScope9885,signature)}catch(e){alert(sid(e?.message||e))}});
   host.querySelectorAll('[data-normal-preview9877]').forEach(b=>b.onclick=()=>{if(!host.isConnected)return;try{openNormalPreview(b.dataset.normalOwner9877,b.dataset.normalPreview9877,signature)}catch(e){alert(sid(e?.message||e))}});
@@ -415,7 +422,7 @@
   [0,600,1800].forEach(ms=>setTimeout(install,ms));
   try{window.hlgbAfterLogin?.(()=>setTimeout(install,300),0)}catch(e){}
   window.addEventListener?.('hlgb:authenticated',()=>setTimeout(install,250));
-  window.addEventListener?.('hlgb:logout',()=>{closePrint9907();document.getElementById('hlgb-unified-acertos-v95102')?.remove();signature=''});
+  window.addEventListener?.('hlgb:logout',()=>{closePrint9907();document.getElementById('hlgb-unified-acertos-v95102')?.remove();signature='';search9908=''});
  }
  return Object.freeze({version:VERSION,consolidate,dateBreakdown,weekSummary,groupWeeks,printablePending,currentData,normalAdjustmentPreview,weeklyPaymentPreview,validateDeliveryScope,render,install});
 });

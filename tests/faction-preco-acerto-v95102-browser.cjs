@@ -60,6 +60,7 @@ async function submit(page,{name,qty,price,date}){
    /Acerto consolidado por pessoa/);
   assert.match(await page.locator('#hlgb-unified-acertos-v95102').innerText(),/R\$\s?35,00/);
   assert.equal(await page.locator('#hlgb-unified-acertos-v95102 > div > table > tbody > tr').count(),1,'one professional, excluding nested date rows');
+  const search=page.locator('#hlgbFactionSearch9908');await search.fill('inexistente');assert.match(await page.locator('#hlgbFactionFiltered9908').innerText(),/0 de 1/);assert.equal(await page.locator('[data-hlgb-acerto-index9908]').isVisible(),false);await search.fill('Camisola avulsa');assert.equal(await page.locator('[data-hlgb-acerto-index9908]').isVisible(),true);assert.match(await page.locator('#hlgbFactionFiltered9908').innerText(),/35,00/);await search.fill('');
   const dates=page.locator('#hlgb-unified-acertos-v95102 details').filter({has:page.getByText('Resumo por data de referência',{exact:true})});
   await dates.locator('summary').click();
   assert.equal(await dates.locator('tbody tr').count(),2,'two distinct dates; both avulsos grouped on the same day');
