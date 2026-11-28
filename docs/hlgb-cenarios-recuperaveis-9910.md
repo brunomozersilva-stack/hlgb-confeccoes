@@ -1,0 +1,2 @@
+# Corte Conjunto v99.10
+Cesta e cenários A/B/C mantidos em memória na mesma sessão ao navegar. Guarda seleção, limite de folhas e opções por cor, recupera a cesta e imprime fichas do cenário salvo. Recalcula contra grades atuais, invalida divergências/ambiguidades, não usa resumo antigo como prova. Limpa na troca de identidade, perda de permissão e logout. Não é persistência na nuvem, não registra execução ou encaixe físico. Testes de contrato e navegação ampliados.

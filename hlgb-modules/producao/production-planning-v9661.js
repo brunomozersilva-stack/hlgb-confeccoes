@@ -574,6 +574,26 @@
   const combinedPieces=plans.reduce((n,p)=>n+p.spreads.filter(s=>new Set(s.rows.map(r=>r.key)).size>=2).reduce((v,s)=>v+s.rows.reduce((w,r)=>w+r.planned,0),0),0);
   return {total,remaining,combinedPieces,spreads:plans.reduce((n,p)=>n+p.spreads.length,0),plans,geometryVerified:false,canWrite:false};
  }
+ // Recover the exact saved mathematical scenario, never trust a cached summary as current evidence.
+ function recoverJointScenario9910(discovery,saved,allowed){
+  const fail=state=>({state,canWrite:false,geometryVerified:false});
+  if(allowed!==true)return fail('forbidden');
+  if(!saved||discovery?.state!=='discovery-only'||!Array.isArray(discovery.groups)||!Array.isArray(saved.keys)||saved.keys.length<2||saved.keys.length>1000||!id(saved.materialId)||!(saved.cap===null||Number.isSafeInteger(saved.cap)&&saved.cap>=1&&saved.cap<=10000)||!saved.choices||typeof saved.choices!=='object'||Array.isArray(saved.choices))return fail('invalid-scenario');
+  try{
+   const groups=discovery.groups.filter(g=>g.materialId===saved.materialId);
+   if(groups.length!==1)return fail('stale');
+   const g=groups[0],keys=new Set(saved.keys.map(k=>k.key));
+   if(keys.size!==saved.keys.length)return fail('invalid-scenario');
+   const checked=planSelection(discovery,saved.keys);
+   if(checked.state!=='local-preview')return fail('stale');
+   const models=g.models.filter(m=>keys.has(m.key));
+   if(models.length!==keys.size||models.some(m=>!saved.keys.some(k=>k.key===m.key&&k.signature===modelSignature(m))))return fail('stale');
+   const group={...g,models};
+   const choices=Object.fromEntries(Object.entries(saved.choices));
+   const summary=scenarioSummary(group,saved.cap,choices,true);
+   return {state:'local-scenario',group,keys:saved.keys.map(k=>({...k})),cap:saved.cap,choices,summary,canWrite:false,geometryVerified:false};
+  }catch(_){return fail('invalid-scenario')}
+ }
  function jointPrintDraft(group,maxLayers,mode,allowed,choices={}){
   if(allowed!==true||!['combined','individual','packet'].includes(mode)||!id(group?.materialId)||!Array.isArray(group?.models)||group.models.length<2||group.models.length>1000)throw Error('invalid-print-selection');
   const plans=selectedGradePlan(group,maxLayers,choices,allowed);
@@ -1285,5 +1305,5 @@
    return empty(unconfirmed.length?'partial-cloud-capture':'cloud-capture-confirmed',{entries:after.entries,report:after,confirmed,unconfirmed,issues:draft.issues,cloudVerified:true});
   }catch(_){return empty('read-unconfirmed',{confirmed,unconfirmed})}
  }
- return {multiweekStageFlow,newOrderDecision,forecastCloudJournal,orderPaymentCondition,orderReceivablesReview,forecastJournal,factionForecastBacktest,distributeFactionOrder,factionQueueScenario,factionLeadTimes,factionLeadTimePreview,observedThroughput,productionStageGoals,deliveryCashScenario,deliveryCapacityPlan,gradeAdjustmentPreview,orderMaterialCompatibility,jointCombinationHistory,jointHistory9757,selectedGradePlan,scenarioSummary,unpairedModels,compareGradeOptions,jointPrintDraft,discover,combine,workspaceOverview9714,gradeSuggestions,gradeMatches9726,catalogGroups,candidates,weights,cutEvidence,groupEvidence,remnantCoverage9727,materialHistory,materialEstimate,forecastDraft,materialBacktest,materialCostEstimate,prepareRemnantChange,modelSignature,planSelection,materialDemand,accessoryDemand9909,preview:(source,input,products,catalog)=>{const valid=fabrics(catalog);if(input?.eligible?.some(x=>!valid.has(id(x.materialId))))throw Error('fabric-not-confirmed');return remnant.preview(source,input,products)}};
+ return {multiweekStageFlow,newOrderDecision,forecastCloudJournal,orderPaymentCondition,orderReceivablesReview,forecastJournal,factionForecastBacktest,distributeFactionOrder,factionQueueScenario,factionLeadTimes,factionLeadTimePreview,observedThroughput,productionStageGoals,deliveryCashScenario,deliveryCapacityPlan,gradeAdjustmentPreview,orderMaterialCompatibility,jointCombinationHistory,jointHistory9757,selectedGradePlan,scenarioSummary,recoverJointScenario9910,unpairedModels,compareGradeOptions,jointPrintDraft,discover,combine,workspaceOverview9714,gradeSuggestions,gradeMatches9726,catalogGroups,candidates,weights,cutEvidence,groupEvidence,remnantCoverage9727,materialHistory,materialEstimate,forecastDraft,materialBacktest,materialCostEstimate,prepareRemnantChange,modelSignature,planSelection,materialDemand,accessoryDemand9909,preview:(source,input,products,catalog)=>{const valid=fabrics(catalog);if(input?.eligible?.some(x=>!valid.has(id(x.materialId))))throw Error('fabric-not-confirmed');return remnant.preview(source,input,products)}};
 });
