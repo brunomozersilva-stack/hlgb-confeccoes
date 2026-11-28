@@ -185,6 +185,16 @@
    const materialList=el('details','',basketOut);materialList.open=false;el('summary',d.rows.length+' materiais/unidades/cores consolidados',materialList);
    for(const r of d.rows){const item=el('div','',materialList);el('strong',r.materialName+' · '+(r.color||'cor da ficha não informada')+' · '+fmt(r.needed)+' '+r.unit,item);const detail=el('details','',item);el('summary','Ver consumo por modelo',detail);for(const m of r.models)el('p',m.productName+' · '+fmt(m.needed)+' '+r.unit,detail)}
    if(d.issues.length){const detail=el('details','',basketOut);el('summary','Conferências necessárias ('+d.issues.length+')',detail);for(const m of d.models.filter(x=>x.issues.length))el('p',m.productName+' · '+m.issues.join(', '),detail)}
+   if(typeof api.accessoryDemand9909==='function'){
+    const sewing=api.accessoryDemand9909(v,data(),active()),panel=el('details','',basketOut);el('summary','Aviamentos por cor e rolos inteiros',panel);
+    if(sewing.state!=='local-accessory-estimate')el('p','Grade ou ficha não disponível para cálculo por cor.',panel);
+    else{
+     el('p','Estimativa pela cor da peça na grade, não comprova a cor física do aviamento. Confira na ficha e estoque. Soma por material/unidade/cor antes do arredondamento; tecidos, rendas, malhas, tule e forro excluídos.',panel);
+     for(const r of sewing.rows){el('strong',r.materialName+' · '+r.gradeColor+' · '+fmt(r.needed)+' '+r.unit+(r.rolls===null?' · rolos não calculados': ' · '+fmt(r.rolls)+' rolo(s) de '+fmt(r.rollConversion)+' '+r.unit),panel);const detail=el('details','',panel);el('summary','Por modelo',detail);for(const m of r.models)el('p',m.productName+' · '+fmt(m.pieces)+' peças · '+fmt(m.needed)+' '+r.unit,detail)}
+     if(!sewing.rows.length)el('p','Nenhum aviamento com categoria e consumo confirmados na seleção.',panel);
+     if(sewing.issues.length){const review=el('details','',panel);el('summary','Revisar '+sewing.issues.length+' item(ns)',review);for(const i of sewing.issues)el('p',i.productName+' · ID '+(i.materialId||'—')+' · '+i.reason,review)}
+    }
+   }
    if(purchaseAllowed()&&typeof root.hlgbWeeklyMaterialPlanner9583?.setSelection==='function')button('Enviar cesta para planejamento semanal de Compras',basketOut,transfer);
    else el('p','Envio para Compras requer acesso a compras, estoque e fornecedores.',basketOut);
   }
