@@ -30,6 +30,12 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),plan=re
  ok(api.accessoryDemand9909(basket,accDb,false).state==='forbidden','accessory permission');
  ok(api.accessoryDemand9909({...basket,rows:[...basket.rows,basket.rows[0]]},accDb,true).state==='invalid-grade','no duplicate order/model');
  const fixed={...accDb,products:accDb.products.map(p=>({...p,materials:p.materials.map(m=>m.materialId===91?{...m,color:'Branco'}:m)}))};ok(api.accessoryDemand9909(basket,fixed,true).rows.length===0,'fixed color requires review');
+ const fullIndex=api.orderMaterialCompatibility(accDb,v,true);
+ const fullSelection=api.orderAccessorySelection9911(fullIndex,fullIndex.models.filter(m=>!m.review).map(m=>({key:m.key,signature:api.modelSignature(m)})),true);
+ ok(fullSelection.state==='local-preview'&&fullSelection.orderedPieces===70,'active order accessory selection');
+ ok(api.accessoryDemand9909(fullSelection,accDb,true).rows.some(r=>r.materialName==='Fita'&&r.rolls===2),'active order accessory totals');
+ ok(api.orderAccessorySelection9911(fullIndex,[{key:fullIndex.models[0].key,signature:'stale'}],true).state==='stale','active order grade changed');
+ ok(api.orderAccessorySelection9911(fullIndex,[],false).state==='forbidden','active order accessory permission');
  const savedScenario={materialId:v.groups[0].materialId,keys:modelKeys,cap:null,choices:{}};
  const restoredScenario=api.recoverJointScenario9910(v,savedScenario,true);ok(restoredScenario.state==='local-scenario'&&restoredScenario.summary.total===70&&!restoredScenario.canWrite,'saved scenario recalculated from current evidence');
  ok(api.recoverJointScenario9910(v,savedScenario,false).state==='forbidden','scenario permissions');

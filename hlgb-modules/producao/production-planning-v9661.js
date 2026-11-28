@@ -483,6 +483,25 @@
   }catch(_){return empty('unavailable')}
  }
  // Sewing supplies per garment colour, independent of the general purchasing basket.
+ // Select from the full active-order consultation, not only compatible fabric groups.
+ function orderAccessorySelection9911(index,selected,allowed){
+  const fail=state=>({state,rows:[],byProduct:[],orderedPieces:null,canWrite:false});
+  if(allowed!==true)return fail('forbidden');
+  if(index?.state!=='local-compatibility'||!Array.isArray(index.models)||!Array.isArray(selected)||selected.length>1000)return fail('unavailable');
+  try{
+   const byKey=new Map(),seen=new Set(),rows=[],products=new Map();let total=0;
+   for(const m of index.models){if(!m.key)continue;byKey.set(m.key,byKey.has(m.key)?null:m)}
+   for(const k of selected){
+    if(!k?.key||seen.has(k.key))return fail('invalid-selection');seen.add(k.key);
+    const m=byKey.get(k.key);
+    if(!m||m.review||!Number.isSafeInteger(m.pieces)||m.pieces<=0||modelSignature(m)!==k.signature)return fail('stale');
+    rows.push(m);total+=m.pieces;
+    const p=products.get(m.productId)||{productId:m.productId,productName:m.productName,pieces:0,orderCount:0};p.pieces+=m.pieces;p.orderCount++;products.set(m.productId,p)
+   }
+   if(!Number.isSafeInteger(total)||[...products.values()].some(p=>!Number.isSafeInteger(p.pieces)||p.pieces>10000000))return fail('invalid-selection');
+   return {state:'local-preview',rows,byProduct:[...products.values()],orderedPieces:total,canWrite:false,orderedGradeOnly:true};
+  }catch(_){return fail('unavailable')}
+ }
  function accessoryDemand9909(selection,data,allowed){
   const empty=state=>({state,rows:[],issues:[],canWrite:false,stockVerified:false});
   if(allowed!==true)return empty('forbidden');
@@ -1305,5 +1324,5 @@
    return empty(unconfirmed.length?'partial-cloud-capture':'cloud-capture-confirmed',{entries:after.entries,report:after,confirmed,unconfirmed,issues:draft.issues,cloudVerified:true});
   }catch(_){return empty('read-unconfirmed',{confirmed,unconfirmed})}
  }
- return {multiweekStageFlow,newOrderDecision,forecastCloudJournal,orderPaymentCondition,orderReceivablesReview,forecastJournal,factionForecastBacktest,distributeFactionOrder,factionQueueScenario,factionLeadTimes,factionLeadTimePreview,observedThroughput,productionStageGoals,deliveryCashScenario,deliveryCapacityPlan,gradeAdjustmentPreview,orderMaterialCompatibility,jointCombinationHistory,jointHistory9757,selectedGradePlan,scenarioSummary,recoverJointScenario9910,unpairedModels,compareGradeOptions,jointPrintDraft,discover,combine,workspaceOverview9714,gradeSuggestions,gradeMatches9726,catalogGroups,candidates,weights,cutEvidence,groupEvidence,remnantCoverage9727,materialHistory,materialEstimate,forecastDraft,materialBacktest,materialCostEstimate,prepareRemnantChange,modelSignature,planSelection,materialDemand,accessoryDemand9909,preview:(source,input,products,catalog)=>{const valid=fabrics(catalog);if(input?.eligible?.some(x=>!valid.has(id(x.materialId))))throw Error('fabric-not-confirmed');return remnant.preview(source,input,products)}};
+ return {multiweekStageFlow,newOrderDecision,forecastCloudJournal,orderPaymentCondition,orderReceivablesReview,forecastJournal,factionForecastBacktest,distributeFactionOrder,factionQueueScenario,factionLeadTimes,factionLeadTimePreview,observedThroughput,productionStageGoals,deliveryCashScenario,deliveryCapacityPlan,gradeAdjustmentPreview,orderMaterialCompatibility,jointCombinationHistory,jointHistory9757,selectedGradePlan,scenarioSummary,recoverJointScenario9910,unpairedModels,compareGradeOptions,jointPrintDraft,discover,combine,workspaceOverview9714,gradeSuggestions,gradeMatches9726,catalogGroups,candidates,weights,cutEvidence,groupEvidence,remnantCoverage9727,materialHistory,materialEstimate,forecastDraft,materialBacktest,materialCostEstimate,prepareRemnantChange,modelSignature,planSelection,materialDemand,accessoryDemand9909,orderAccessorySelection9911,preview:(source,input,products,catalog)=>{const valid=fabrics(catalog);if(input?.eligible?.some(x=>!valid.has(id(x.materialId))))throw Error('fabric-not-confirmed');return remnant.preview(source,input,products)}};
 });

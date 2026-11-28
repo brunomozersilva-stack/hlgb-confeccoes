@@ -14,10 +14,10 @@
  const remAllowed=()=>can('produtos')&&can('materiais');
  const jointPage='hlgbJointCutPage9732',jointNav='hlgbJointCutNav9732';
  let jointSession9910=null;
- function jointState9910(){const actor=user();if(!actor||!cutAllowed()){jointSession9910=null;return null}if(jointSession9910?.actor!==actor)jointSession9910={actor,selected:new Map(),scenarios:new Map(),choiceDrafts:new Map(),cap:''};return jointSession9910}
+ function jointState9910(){const actor=user();if(!actor||!cutAllowed()){jointSession9910=null;return null}if(jointSession9910?.actor!==actor)jointSession9910={actor,selected:new Map(),scenarios:new Map(),choiceDrafts:new Map(),accessories:new Map(),cap:''};return jointSession9910}
  function clear(){jointSession9910=null;root.hlgbJointWorkspaceEvidence9714={observed:false};for(const x of document.querySelectorAll('[data-planning9661]'))x.remove();document.getElementById(jointNav)?.remove();document.getElementById(jointPage)?.remove()}
  function ensureJointPage(){const cut=document.getElementById('corte');if(!cut?.parentNode)return null;let p=document.getElementById(jointPage);if(!p){p=el('section','',cut.parentNode);p.id=jointPage;p.className='page';el('h1','Corte Conjunto',p)}return p}
- function openJoint(){if(!cutAllowed()||!user())return;const p=ensureJointPage();if(!p)return;for(const x of document.querySelectorAll('.page'))x.classList.remove('active');p.classList.add('active');for(const x of document.querySelectorAll('#nav button'))x.classList.remove('active');const nav=document.getElementById(jointNav);if(nav){nav.classList.add('active');try{if(typeof openParentNavGroup==='function')openParentNavGroup(nav)}catch(_){}}mountCut();const host=document.getElementById('hlgbJointCut9661');if(host){host.setAttribute('tabindex','-1');host.focus?.({preventScroll:true});host.scrollIntoView?.({block:'start',behavior:'auto'})}}
+ function openJoint(){if(!cutAllowed()||!user())return;const p=ensureJointPage();if(!p)return;for(const x of document.querySelectorAll('.page'))x.classList.remove('active');p.classList.add('active');for(const x of document.querySelectorAll('#nav button'))x.classList.remove('active');const nav=document.getElementById(jointNav);if(nav){nav.classList.add('active');try{if(typeof openParentNavGroup==='function')openParentNavGroup(nav)}catch(_){}}mountCut();observePlanningPages9895();const host=document.getElementById('hlgbJointCut9661');if(host){host.setAttribute('tabindex','-1');host.focus?.({preventScroll:true});host.scrollIntoView?.({block:'start',behavior:'auto'})}}
  function hostFor(page,id,allowed){const area=document.getElementById(page),old=document.getElementById(id),actor=user();if(!allowed()||!actor||!area?.classList.contains('active')){old?.remove();return null}if(old&&old.dataset.planningActor!==actor)old.remove();else if(old)return null;if(!root.HLGBProductionPlanning9661)return null;const host=el('section','',area);host.id=id;host.className='panel';host.dataset.planning9661='1';host.dataset.planningActor=actor;return {host,active:()=>!document.hidden&&host.isConnected&&allowed()&&area.classList.contains('active')&&user()===actor}}
 
  function mountCut(){
@@ -99,7 +99,7 @@
    if(!active())return;
    allIndex=api.orderMaterialCompatibility(data(),d,true);
    fillAll(allFocus,allIndex.models.map(m=>[m.key,'#'+m.orderNumber+' · '+m.productName+' · '+fmt(m.pieces)+' pç']),'Todos os modelos ('+allIndex.models.length+')');
-   refreshAllMaterials();renderAll();
+   refreshAllMaterials();renderAll();drawAccessories9911();
   }
   function refreshAllMaterials(){
    const g=allIndex?.groups||[];fillAll(allMat,g.filter(x=>!allFocus.value||x.models.some(m=>m.key===allFocus.value)).map(x=>[x.materialId,x.materialName+' · '+x.models.length+' pedido(s)/modelo(s)']),'Escolher matéria-prima');
@@ -151,6 +151,39 @@
    button('Limpar seleção da consulta completa',allOut,()=>{allSelection.clear();renderAll()});
   }
   allFocus.addEventListener('change',()=>{allSelection.clear();allMat.value='';refreshAllMaterials();renderAll()});allMat.addEventListener('change',()=>{allSelection.clear();renderAll()});
+  const accessoryPanel=el('details','',host);accessoryPanel.className='panel';el('summary','Calculadora de aviamentos — todos os modelos de pedidos ativos',accessoryPanel);
+  el('p','Selecione qualquer modelo de pedido ativo, mesmo sem material cortável em comum. Cálculo pela grade pedida, não pelo saldo de separação ou estoque. Não reutilize o total para separar um envio já parcialmente atendido.',accessoryPanel);
+  const accSearch=field('Buscar pedido ou modelo para aviamentos',accessoryPanel,'search'),accList=el('div','',accessoryPanel),accOut=el('div','',accessoryPanel);let accOffset=0;
+  const accSelection=session.accessories;
+  function currentAccessories9911(){return api.orderMaterialCompatibility(data(),fresh(),active())}
+  function accessoryResult9911(){
+   accOut.replaceChildren();if(!active())return;
+   const selection=api.orderAccessorySelection9911(currentAccessories9911(),[...accSelection.values()],true);
+   if(selection.state!=='local-preview'){el('p','Seleção de aviamentos desatualizada ou ambígua. Limpe e marque novamente os modelos.',accOut);return}
+   el('p',selection.rows.length+' pedido(s)/modelo(s) · '+fmt(selection.orderedPieces)+' peças pedidas únicas',accOut);
+   if(!selection.rows.length)return;
+   const d=api.accessoryDemand9909(selection,data(),true);
+   if(d.state!=='local-accessory-estimate'){el('p','Grade ou ficha a conferir antes do cálculo.',accOut);return}
+   const wrap=el('div','',accOut);wrap.style.cssText='overflow:auto;max-width:100%';const table=el('table','',wrap),head=el('tr','',el('thead','',table));for(const h of ['Material','Cor da peça','Necessidade','Unidade','Rolos inteiros'])el('th',h,head);
+   const body=el('tbody','',table);for(const r of d.rows){const tr=el('tr','',body);for(const value of [r.materialName,r.gradeColor,fmt(r.needed),r.unit,r.rolls===null?'A conferir':fmt(r.rolls)])el('td',value,tr);const detail=el('details','',accOut);el('summary',r.materialName+' · '+r.gradeColor+' — por modelo',detail);for(const m of r.models)el('p',m.productName+' · '+fmt(m.pieces)+' peças · '+fmt(m.needed)+' '+r.unit,detail)}
+   if(!d.rows.length)el('p','Nenhum aviamento com ficha confirmada.',accOut);
+   for(const i of d.issues)el('p','Revisar: '+i.productName+' · '+(i.materialId||'sem código')+' · '+i.reason,accOut);
+   el('p','Cor da peça não comprova a cor física do aviamento; confira a ficha. Sem baixa de estoque ou compra.',accOut);
+  }
+  function drawAccessories9911(){
+   accList.replaceChildren();if(!active()||!allIndex)return;
+   const terms=norm(accSearch.value).replace(/#/g,'').trim().split(/\s+/).filter(Boolean),models=allIndex.models.filter(m=>terms.every(t=>norm([m.orderNumber,m.productName,m.status].join(' ')).includes(t)));
+   el('p',models.length+' modelo(s) no filtro · '+accSelection.size+' marcados no total',accList);
+   for(const m of models.slice(accOffset,accOffset+30)){
+    const label=el('label','',accList);label.style.cssText='display:block;padding:6px 0';const c=el('input','',label);c.type='checkbox';c.checked=accSelection.has(m.key);c.disabled=m.review||!m.pieces;
+    el('span',' #'+m.orderNumber+' · '+m.productName+' · '+fmt(m.pieces)+' peças'+(m.review?' — revisar grade':''),label);
+    c.onchange=()=>{if(!active())return;if(c.checked){if(accSelection.size>=1000&&!accSelection.has(m.key)){c.checked=false;return}accSelection.set(m.key,{key:m.key,signature:api.modelSignature(m)})}else accSelection.delete(m.key);accessoryResult9911()}
+   }
+   if(accOffset>0)button('Aviamentos — anteriores',accList,()=>{accOffset=Math.max(0,accOffset-30);drawAccessories9911()});
+   if(accOffset+30<models.length)button('Aviamentos — mais modelos',accList,()=>{accOffset+=30;drawAccessories9911()});
+   button('Limpar seleção de aviamentos',accList,()=>{if(!active())return;accSelection.clear();drawAccessories9911()});accessoryResult9911()
+  }
+  accSearch.addEventListener('input',()=>{accOffset=0;drawAccessories9911()});
   const flow=el('p','2. Selecionar modelos → 3. Comparar grades e enfestos → 4. Revisar a cesta e planejar compras',host);flow.style.cssText='font-weight:600;margin:12px 0';
   const basket=el('section','',host);maxLayers.min='1';maxLayers.max='10000';maxLayers.step='1';basket.className='panel';el('h3','4. Cesta única de planejamento',basket);
   el('p','A mesma combinação pedido/modelo aparece uma única vez na cesta, mesmo que utilize vários materiais. A seleção permanece ao mudar o filtro ou página.',basket);
@@ -305,7 +338,7 @@
   }
   function draw(){
    out.replaceChildren();visible=[];if(!active())return;const x=fresh();drawAll(x);
-   if(x.state!=='discovery-only'){overview9714(x);root.hlgbJointWorkspaceEvidence9714={observed:false};drawBasket(x);el('p','Consulta indisponível. Confira pedidos, materiais, produção e baixas.',out);return}
+   if(x.state!=='discovery-only'){overview9714(x);root.hlgbJointWorkspaceEvidence9714={observed:false};drawBasket(x);drawScenarios(x);el('p','Consulta indisponível. Confira pedidos, materiais, produção e baixas.',out);return}
    const overview=overview9714(x),byMaterial=new Map(overview.groups.map(g=>[g.materialId,g]));
    root.hlgbJointWorkspaceEvidence9714={observed:overview.state==='local-observation'||overview.state==='partial',materials:overview.materials,pairs:overview.pairs,products:overview.products,orders:overview.orders,ambiguous:overview.ambiguous,adjustedRows:Number.isSafeInteger(x.adjustedRows)?x.adjustedRows:null,duplicatePlannedPairs:Number.isSafeInteger(x.duplicatePlannedPairs)?x.duplicatePlannedPairs:null,blockedActivityPairs:Number.isSafeInteger(x.blockedActivityPairs)?x.blockedActivityPairs:null,source:'local-observation',remoteConfirmed:false,at:new Date().toISOString()};
    const optionsSignature=JSON.stringify(x.groups.map(g=>[g.materialId,g.materialName]));
