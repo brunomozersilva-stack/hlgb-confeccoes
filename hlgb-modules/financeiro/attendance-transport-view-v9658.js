@@ -9,8 +9,10 @@
  const money=c=>c==null?'Não confirmado':(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
  function clear(){document.getElementById('hlgbAttendance9658')?.remove()}
  function mount(){
-  const area=document.getElementById('folhaPagamento');if(!allowed()||!area?.classList.contains('active')){clear();return}
-  const previous=document.getElementById('hlgbAttendance9658');if(previous&&previous.dataset.actor!==actor())previous.remove();else if(previous)return;
+  const area=document.getElementById('folhaPagamento');if(!allowed()||!area){clear();return}
+  const previous=document.getElementById('hlgbAttendance9658');if(previous&&previous.dataset.actor!==actor())previous.remove();
+  if(document.hidden||!area.classList.contains('active'))return;
+  if(previous?.isConnected&&previous.dataset.actor===actor())return;
   if(!root.HLGBPayrollPlanning9645)return;
   if(!root.HLGBAttendance9658){const owner=actor();root.hlgbLazyPersonnel9906?.mount('attendance',area,()=>!document.hidden&&allowed()&&actor()===owner&&area.classList.contains('active'),mount);return;}
   const host=el('section','',area);host.id='hlgbAttendance9658';host.className='panel';host.dataset.actor=actor();
@@ -21,7 +23,7 @@
   const paid=field('Passagem já antecipada até','date'),fare=field('Valor diário em reais (para simulação)','text');fare.inputMode='decimal';
   const employee=el('select','',host);employee.setAttribute('aria-label','Funcionário do ponto');employee.style.maxWidth='100%';
   const button=el('button','Conferir prévia do ponto e passagem',host);button.type='button';button.className='secondary';const out=el('div','',host);out.setAttribute('aria-live','polite');
-  let batch=null,request=0;const active=()=>allowed()&&host.isConnected&&host.dataset.actor===actor()&&area.classList.contains('active');function reset(){request++;batch=null;employee.replaceChildren();out.replaceChildren();file.value='';resetBatch()}
+  let batch=null,request=0;const active=()=>!document.hidden&&allowed()&&host.isConnected&&host.dataset.actor===actor()&&area.classList.contains('active');function reset(){request++;batch=null;employee.replaceChildren();out.replaceChildren();file.value='';resetBatch()}
   month.addEventListener('change',reset);
   file.addEventListener('change',async()=>{const selected=file.files?.[0],token=++request,competence=month.value;batch=null;employee.replaceChildren();out.replaceChildren();resetBatch();if(!selected||selected.size>2000000||!active())return;try{const text=await selected.text();if(token!==request||!active()||month.value!==competence)return;const people=data()?.employees;batch=root.HLGBAttendance9658.inspect(text,people,competence,true);if(batch.state!=='local-preview'||!active())throw Error('review');el('p',batch.rows.length+' registros observados · '+batch.duplicateCount+' repetições ignoradas · '+batch.issues.length+' ocorrências de importação a revisar.',out);for(const id of [...new Set(batch.rows.map(r=>r.employeeId))]){const e=people.find(x=>String(x.id)===id),o=el('option',String(e?.name||id)+' · ID '+id,employee);o.value=id}refreshBatch()}catch(_){batch=null;resetBatch();if(!active())return;el('p','Não foi possível importar. Confira o formato, competência e IDs.',out)}});
   for(const x of [paid,fare,employee])x.addEventListener('change',()=>out.replaceChildren());
@@ -191,5 +193,5 @@ function scheduleOperational9845(){
  setTimeout(()=>{operationalPending9845=false;mount()},0);
 }
 root.hlgbLazyPersonnel9906?.register(scheduleOperational9845);
-document.addEventListener('click',scheduleOperational9845,true);document.addEventListener('visibilitychange',()=>{clear();if(!document.hidden)mount()});root.addEventListener?.('hlgb:logout',clear);root.addEventListener?.('hlgb:authenticated',()=>{clear();mount()});setTimeout(mount,700);
+document.addEventListener('click',scheduleOperational9845,true);document.addEventListener('visibilitychange',mount);root.addEventListener?.('hlgb:logout',clear);root.addEventListener?.('hlgb:authenticated',()=>{clear();mount()});setTimeout(mount,700);
 })(typeof window!=='undefined'?window:null);
