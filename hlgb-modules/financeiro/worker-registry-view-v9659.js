@@ -16,7 +16,7 @@
  }
  function clear(){document.getElementById('hlgbWorkers9659')?.remove()}
  function mount(){
-  const page=document.getElementById('folhaPagamento');if(!allowed()||!session()||!page?.classList.contains('active')){clear();return}const oldHost=document.getElementById('hlgbWorkers9659');if(oldHost&&oldHost.dataset.actor!==session())oldHost.remove();else if(oldHost)return;if(!root.HLGBWorkerRegistry9659)return;
+  const page=document.getElementById('folhaPagamento');if(!allowed()||!session()||!page?.classList.contains('active')){clear();return}const oldHost=document.getElementById('hlgbWorkers9659');if(oldHost&&oldHost.dataset.actor!==session())oldHost.remove();else if(oldHost)return;if(!root.HLGBWorkerRegistry9659){const owner=session();root.hlgbLazyPersonnel9906?.mount('worker',page,()=>!document.hidden&&allowed()&&session()===owner&&page.classList.contains('active'),mount);return;}
   const host=el('section','',page);host.id='hlgbWorkers9659';host.dataset.actor=session();host.className='panel';el('h3','Diaristas e mensalistas — cadastro e conferência',host);el('p','Cadastro complementar: empregado registrado permanece na Folha existente. Vínculo a verificar exige revisão de RH; remuneração não determina vínculo.',host);
   if(!enabled()){el('p','Persistência desabilitada: falta validar o esquema privado de homologação. Nenhum cadastro ou pagamento real será gravado.',host)}
   const mountedActor=session();const active=()=>host.isConnected&&allowed()&&page.classList.contains('active')&&session()===mountedActor,api=root.HLGBWorkerRegistry9659;const {transport,get}=bindTransport(mountedActor,active);
@@ -105,5 +105,6 @@ function scheduleOperational9845(){
  operationalPending9845=true;
  setTimeout(()=>{operationalPending9845=false;mount()},0);
 }
+root.hlgbLazyPersonnel9906?.register(scheduleOperational9845);
 document.addEventListener('click',scheduleOperational9845,true);document.addEventListener('visibilitychange',()=>{clear();if(!document.hidden)mount()});root.addEventListener?.('hlgb:logout',clear);root.addEventListener?.('hlgb:authenticated',()=>{clear();mount()});setTimeout(mount,800);
 })(typeof window!=='undefined'?window:null);

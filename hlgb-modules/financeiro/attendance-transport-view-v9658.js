@@ -11,7 +11,8 @@
  function mount(){
   const area=document.getElementById('folhaPagamento');if(!allowed()||!area?.classList.contains('active')){clear();return}
   const previous=document.getElementById('hlgbAttendance9658');if(previous&&previous.dataset.actor!==actor())previous.remove();else if(previous)return;
-  if(!root.HLGBAttendance9658||!root.HLGBPayrollPlanning9645)return;
+  if(!root.HLGBPayrollPlanning9645)return;
+  if(!root.HLGBAttendance9658){const owner=actor();root.hlgbLazyPersonnel9906?.mount('attendance',area,()=>!document.hidden&&allowed()&&actor()===owner&&area.classList.contains('active'),mount);return;}
   const host=el('section','',area);host.id='hlgbAttendance9658';host.className='panel';host.dataset.actor=actor();
   el('h3','Ponto diário e prévia de passagem',host);el('p','Importação de CSV normalizado, não do relógio bruto. Dados apenas na sessão, sem desconto, confirmação, gravação ou envio ao Hub.',host);
   const detail=el('details','',host);el('summary','Formato do CSV',detail);el('p',root.HLGBAttendance9658.header.join(';'),detail);el('p','Data AAAA-MM-DD; escalado sim/nao; ocorrência trabalhado, falta_justificada, falta_injustificada, ferias, afastamento, folga ou pendente; deslocamento e compensada sim/nao/pendente. Passagem antecipada em reais ou vazia. Inclua cada dia, inclusive folgas. ID exato do cadastro.',detail);
@@ -189,5 +190,6 @@ function scheduleOperational9845(){
  operationalPending9845=true;
  setTimeout(()=>{operationalPending9845=false;mount()},0);
 }
+root.hlgbLazyPersonnel9906?.register(scheduleOperational9845);
 document.addEventListener('click',scheduleOperational9845,true);document.addEventListener('visibilitychange',()=>{clear();if(!document.hidden)mount()});root.addEventListener?.('hlgb:logout',clear);root.addEventListener?.('hlgb:authenticated',()=>{clear();mount()});setTimeout(mount,700);
 })(typeof window!=='undefined'?window:null);

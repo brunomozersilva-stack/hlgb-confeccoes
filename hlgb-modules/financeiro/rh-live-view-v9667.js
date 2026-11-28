@@ -28,7 +28,9 @@
   const old=document.getElementById('hlgbRHLive9667');if(old&&old.dataset.actor!==actor())clear();
   if(document.hidden||!page.classList.contains('active'))return;
   if(old&&old.isConnected&&old.dataset.actor===actor())return;
-  if(typeof api()?.roster!=='function')return;
+  if(typeof api()?.roster!=='function'){
+   const owner=actor();root.hlgbLazyPersonnel9906?.mount('rh',page,()=>!document.hidden&&allowed()&&actor()===owner&&page.classList.contains('active'),mount);return;
+  }
   const host=el('section','',page);host.id='hlgbRHLive9667';host.className='panel';host.dataset.actor=actor();
   const active=()=>!document.hidden&&host.isConnected&&allowed()&&actor()===host.dataset.actor&&page.classList.contains('active');
   const current=()=>active()?api().roster(deps):{state:'forbidden',rows:[]};
@@ -182,6 +184,7 @@ function scheduleOperational9845(){
  operationalPending9845=true;
  setTimeout(()=>{operationalPending9845=false;mount()},0);
 }
+root.hlgbLazyPersonnel9906?.register(scheduleOperational9845);
 document.addEventListener('click',scheduleOperational9845,true);
  document.addEventListener('visibilitychange',mount);
  root.addEventListener?.('hlgb:logout',clear);root.addEventListener?.('hlgb:authenticated',()=>{clear();mount()});setTimeout(mount,800);

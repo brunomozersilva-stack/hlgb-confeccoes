@@ -16,4 +16,7 @@ assert.match(diagnostic,/reasonCategory/);
 assert.match(diagnostic,/attemptCount/);
 assert.doesNotMatch(diagnostic,/message:String\(a\?\.message|reason:String\(x\.reason/);
 assert(!/localStorage\.clear\(/.test(loader));
+assert.match(loader,/!personnelFiles9906\.has\(f\)/);
+assert.match(loader,/function lazyPersonnel9906\(config\)/);
+assert.match(loader,/dossierConfig9893\+personnelConfig9906\+appendFiles/);
 console.log('PASS v95.18: boot loader compiles, retries safely, supports cached main file and includes diagnostics.');
