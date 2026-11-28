@@ -482,6 +482,50 @@
    return {state:'local-preview',rows,byProduct:[...products.values()].sort((a,b)=>a.productName.localeCompare(b.productName,'pt-BR')),orderedPieces,issues:[],canWrite:false};
   }catch(_){return empty('unavailable')}
  }
+ // Sewing supplies per garment colour, independent of the general purchasing basket.
+ function accessoryDemand9909(selection,data,allowed){
+  const empty=state=>({state,rows:[],issues:[],canWrite:false,stockVerified:false});
+  if(allowed!==true)return empty('forbidden');
+  if(selection?.state!=='local-preview'||!Array.isArray(selection.rows)||!Array.isArray(selection.byProduct)||!Array.isArray(data?.products)||!Array.isArray(data?.materials))return empty('unavailable');
+  const index=rows=>{const m=new Map();for(const x of rows.filter(live)){const k=id(x.id);if(k)m.set(k,m.has(k)?null:x)}return m},products=index(data.products),materials=index(data.materials);
+  const grades=new Map(),seen=new Set(),issues=[],totals=new Map();
+  const number=v=>typeof v==='number'||typeof v==='string'&&/^\d+(?:\.\d+)?$/.test(v)?Number(v):NaN;
+  const issue=(p,mid,reason)=>issues.push({productId:p.productId,productName:p.productName,materialId:mid,reason});
+  for(const r of selection.rows){
+   if(!id(r.orderId)||!id(r.productId)||!r.key||seen.has(r.key)||!Array.isArray(r.grade)||!r.grade.length)return empty('invalid-grade');
+   seen.add(r.key);const p=grades.get(r.productId)||new Map(),cells=new Set();let sum=0;
+   for(const g of r.grade){const color=id(g.color),size=id(g.size),q=g.qty,key=JSON.stringify([norm(color),norm(size)]);if(!color||!size||!Number.isSafeInteger(q)||q<=0||cells.has(key))return empty('invalid-grade');cells.add(key);sum+=q;const c=p.get(norm(color))||{color,pieces:0};c.pieces+=q;p.set(norm(color),c)}
+   if(sum!==r.pieces||!Number.isSafeInteger(sum))return empty('invalid-grade');grades.set(r.productId,p)
+  }
+  if(grades.size!==selection.byProduct.length)return empty('invalid-grade');
+  const productSeen=new Set();
+  for(const item of selection.byProduct){
+   const p=products.get(id(item.productId)),colors=grades.get(item.productId);if(!colors||productSeen.has(item.productId)||[...colors.values()].reduce((n,c)=>n+c.pieces,0)!==item.pieces)return empty('invalid-grade');productSeen.add(item.productId);
+   if(!p||p.active===false||!Array.isArray(p.materials)||!p.materials.length){issue(item,'','Ficha ausente ou ambígua');continue}
+   const counts=new Map();for(const b of p.materials){const k=id(b?.materialId);counts.set(k,(counts.get(k)||0)+1)}
+   for(const b of p.materials){
+    const mid=id(b?.materialId),m=materials.get(mid),cat=norm(m?.cat||m?.category),localCat=norm(b?.cat),name=norm(m?.name||b?.name),cut=/\b(tecido|tecidos|renda|rendas|malha|malhas|tule|tules|forro|forros)\b/;
+    if(cut.test(cat)||cut.test(localCat)||/^(tecido|renda|malha|tule|forro)(\s|$)/.test(name))continue;
+    if(!m||!mid||!cat||!name){issue(item,mid,'Material ou categoria sem identificação');continue}
+    if(!/aviamento/.test(cat)){issue(item,mid,'Categoria não confirmada como aviamento');continue}
+    const rate=number(b?.qty),loss=number(b?.loss??0),unit=id(b?.unit||m.unit),mode=b?.calcMode||'consumption';
+    if(counts.get(mid)!==1||!unit||m.unit&&norm(m.unit)!==norm(unit)||!Number.isFinite(rate)||rate<=0||!Number.isFinite(loss)||loss<0||!['yield','consumption'].includes(mode)||localCat&&!/aviamento/.test(localCat)){issue(item,mid,'Consumo, unidade ou vínculo a conferir');continue}
+    const fixed=id(b?.color);if(fixed){issue(item,mid,'Cor específica da ficha: conferir se vale para todas as cores da grade');continue}
+    for(const [key,c] of colors){
+     const needed=(mode==='yield'?c.pieces/rate:c.pieces*rate)*(1+loss/100);if(!Number.isFinite(needed)||needed<=0)return empty('invalid-quantity');
+     const k=JSON.stringify([mid,norm(unit),key]),g=totals.get(k)||{materialId:mid,materialName:id(m.name),unit,gradeColor:c.color,needed:0,models:[],rollConversion:null,rolls:null};
+     g.needed+=needed;g.models.push({productId:item.productId,productName:item.productName,pieces:c.pieces,needed});totals.set(k,g)
+    }
+   }
+  }
+  const rows=[...totals.values()];for(const g of rows){
+   if(!Number.isFinite(g.needed))return empty('invalid-quantity');
+   const m=materials.get(g.materialId),pack=norm(m.purchaseUnit||m.purchaseMode),conv=number(m.purchaseConversion??m.packageAvg);
+   if(/^rolos?$/.test(pack)&&Number.isFinite(conv)&&conv>0){g.rollConversion=conv;const n=g.needed/conv;g.rolls=Math.ceil(n-Number.EPSILON*Math.max(1,n));if(!Number.isSafeInteger(g.rolls)||g.rolls<1)return empty('invalid-quantity')}
+  }
+  rows.sort((a,b)=>a.materialName.localeCompare(b.materialName,'pt-BR')||a.gradeColor.localeCompare(b.gradeColor,'pt-BR'));
+  return {...empty('local-accessory-estimate'),rows,issues,partial:issues.length>0,gradeColorOnly:true};
+ }
  function materialDemand(selection,data,allowed){
   const empty=state=>({state,rows:[],models:[],issues:[],canWrite:false});
   if(allowed!==true)return empty('forbidden');
@@ -1241,5 +1285,5 @@
    return empty(unconfirmed.length?'partial-cloud-capture':'cloud-capture-confirmed',{entries:after.entries,report:after,confirmed,unconfirmed,issues:draft.issues,cloudVerified:true});
   }catch(_){return empty('read-unconfirmed',{confirmed,unconfirmed})}
  }
- return {multiweekStageFlow,newOrderDecision,forecastCloudJournal,orderPaymentCondition,orderReceivablesReview,forecastJournal,factionForecastBacktest,distributeFactionOrder,factionQueueScenario,factionLeadTimes,factionLeadTimePreview,observedThroughput,productionStageGoals,deliveryCashScenario,deliveryCapacityPlan,gradeAdjustmentPreview,orderMaterialCompatibility,jointCombinationHistory,jointHistory9757,selectedGradePlan,scenarioSummary,unpairedModels,compareGradeOptions,jointPrintDraft,discover,combine,workspaceOverview9714,gradeSuggestions,gradeMatches9726,catalogGroups,candidates,weights,cutEvidence,groupEvidence,remnantCoverage9727,materialHistory,materialEstimate,forecastDraft,materialBacktest,materialCostEstimate,prepareRemnantChange,modelSignature,planSelection,materialDemand,preview:(source,input,products,catalog)=>{const valid=fabrics(catalog);if(input?.eligible?.some(x=>!valid.has(id(x.materialId))))throw Error('fabric-not-confirmed');return remnant.preview(source,input,products)}};
+ return {multiweekStageFlow,newOrderDecision,forecastCloudJournal,orderPaymentCondition,orderReceivablesReview,forecastJournal,factionForecastBacktest,distributeFactionOrder,factionQueueScenario,factionLeadTimes,factionLeadTimePreview,observedThroughput,productionStageGoals,deliveryCashScenario,deliveryCapacityPlan,gradeAdjustmentPreview,orderMaterialCompatibility,jointCombinationHistory,jointHistory9757,selectedGradePlan,scenarioSummary,unpairedModels,compareGradeOptions,jointPrintDraft,discover,combine,workspaceOverview9714,gradeSuggestions,gradeMatches9726,catalogGroups,candidates,weights,cutEvidence,groupEvidence,remnantCoverage9727,materialHistory,materialEstimate,forecastDraft,materialBacktest,materialCostEstimate,prepareRemnantChange,modelSignature,planSelection,materialDemand,accessoryDemand9909,preview:(source,input,products,catalog)=>{const valid=fabrics(catalog);if(input?.eligible?.some(x=>!valid.has(id(x.materialId))))throw Error('fabric-not-confirmed');return remnant.preview(source,input,products)}};
 });

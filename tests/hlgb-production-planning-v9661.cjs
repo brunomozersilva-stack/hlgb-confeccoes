@@ -22,6 +22,14 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),plan=re
  const mismatch={...db,products:[{...db.products[0],materials:[{...db.products[0].materials[0],unit:'m'}]},...db.products.slice(1)]};ok(api.materialDemand(basket,mismatch,true).partial&&api.materialDemand(basket,mismatch,true).rows[0].needed===8,'incompatible unit excluded');
  const repeat={...db,products:[{...db.products[0],materials:[...db.products[0].materials,...db.products[0].materials]},...db.products.slice(1)]};ok(api.materialDemand(basket,repeat,true).partial&&api.materialDemand(basket,repeat,true).rows[0].needed===8,'ambiguous BOM duplicate excluded');
  const colors={...db,products:db.products.map((p,i)=>({...p,materials:p.materials.map(m=>({...m,color:i===0?'Preto':'Rubi'}))}))};ok(api.materialDemand(basket,colors,true).rows.length===2,'BOM colors not pooled');
+ const accDb={...db,materials:[...db.materials,{id:91,name:'Fita',cat:'Aviamento',unit:'m',purchaseUnit:'rolo',purchaseConversion:50}],products:db.products.map(p=>({...p,materials:[...p.materials,{materialId:91,qty:.8,unit:'m'}]}))};
+ const av=api.accessoryDemand9909(basket,accDb,true);ok(av.state==='local-accessory-estimate'&&av.rows.length===1&&av.rows[0].gradeColor==='Rubi'&&av.rows[0].needed===56&&av.rows[0].rolls===2,'aviamento consolidated per grade color before rounding');
+ ok(av.rows[0].models.length===2&&!av.canWrite&&!av.stockVerified,'model evidence and no write');
+ const splitBasket={...basket,rows:basket.rows.map((r,i)=>i?{...r,grade:r.grade.map(g=>({...g,color:'Preto'}))}:r)};
+ const separate=api.accessoryDemand9909(splitBasket,accDb,true);ok(separate.rows.length===2&&separate.rows.every(r=>r.rolls===1),'separate colors');
+ ok(api.accessoryDemand9909(basket,accDb,false).state==='forbidden','accessory permission');
+ ok(api.accessoryDemand9909({...basket,rows:[...basket.rows,basket.rows[0]]},accDb,true).state==='invalid-grade','no duplicate order/model');
+ const fixed={...accDb,products:accDb.products.map(p=>({...p,materials:p.materials.map(m=>m.materialId===91?{...m,color:'Branco'}:m)}))};ok(api.accessoryDemand9909(basket,fixed,true).rows.length===0,'fixed color requires review');
  const matches=api.gradeMatches9726(v.groups[0],true);ok(matches.state==='local-observation'&&matches.matches.length===1&&matches.matches[0].colorPieces===70&&matches.matches[0].commonFactor===10&&matches.matches[0].ratio[0].perBlock===1,'same colour and proportional grade');ok(!matches.geometryVerified&&!matches.canWrite,'no geometric claim');
  const multiSize={...v.groups[0],models:v.groups[0].models.map((m,i)=>({...m,pieces:i?120:60,grade:[{color:'Rubi',size:'P',qty:i?40:20},{color:'Rubi',size:'M',qty:i?80:40}]}))};
  const multiMatch=api.gradeMatches9726(multiSize,true);ok(multiMatch.matches.length===1&&multiMatch.matches[0].colorPieces===180&&multiMatch.matches[0].ratio.find(r=>r.size==='M').perBlock===2,'proportional grade across sizes');
