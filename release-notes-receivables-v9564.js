@@ -686,10 +686,13 @@ function signedMoney9759(v){
  const s=sid(v).trim();if(!/^-?\d{1,10}(?:[,.]\d{1,2})?$/.test(s))return null;
  const n=Math.round(Number(s.replace(',','.'))*100);return Number.isSafeInteger(n)?n:null;
 }
+function statementActor9912(){try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:typeof currentUser==='function'?currentUser()?.id:'')}catch(_){return ''}}
+function closeStatementPrint9912(){document.getElementById('ca9912-print-preview')?.remove()}
 function openAccountPreview9759(id){
  if(!historyAuthorized9710())return false;
  const result=clientNotes9710(id);if(!result.available||result.ambiguous||typeof window.openModal!=='function')return false;
- const client=list('clients').find(x=>sid(x.id)===sid(id));
+ const client=list('clients').find(x=>sid(x.id)===sid(id)),statementActor=statementActor9912(),clientName=sid(client.name);
+ closeStatementPrint9912();
  const html='<p>Prévia de conta corrente contínua — não registra recebimento nem altera notas ou Hub.</p><p>Saldo inicial somente de valores <b>não incluídos nas notas existentes</b>. Positivo: cliente deve; negativo: crédito do cliente.</p>'+
  '<div class="grid"><label>Saldo inicial independente (R$)<input id="ca9759-opening" value="0" inputmode="decimal"></label><label>Justificativa<input id="ca9759-reason"></label><label>Pagamento global (R$)<input id="ca9759-payment" value="0" inputmode="decimal"></label><label>Data do pagamento<input id="ca9759-date" type="date" value="'+today()+'"></label></div>'+
  '<label><input id="ca9759-independent" type="checkbox"> Confirmo que o saldo inicial não repete notas existentes.</label><p>Distribuição sugerida: emissão mais antiga primeiro; notas sem data ficam no final. Selecione quais notas deseja incluir.</p>'+
@@ -731,10 +734,11 @@ function openAccountPreview9759(id){
  const printButton=host.querySelector('#ca9773-print9908');
  const statementInput=()=>({openingCents:signedMoney9759(host.querySelector('#ca9759-opening')?.value),reason:host.querySelector('#ca9759-reason')?.value,independentOpening:host.querySelector('#ca9759-independent')?.checked===true,from:host.querySelector('#ca9773-from')?.value,to:host.querySelector('#ca9773-to')?.value});
  const labels={issue:'Emissão da nota','payment-recorded':'Recebimento registrado','material-offset':'Compensação de matéria-prima','return-active':'Devolução','return-reversal':'Estorno de devolução'};
- const resetStatement=()=>{statement=null;exportButton.disabled=true;if(printButton)printButton.disabled=true;statementOut.textContent='Atualize a consulta após alterar os filtros ou o saldo inicial.'};
+ const statementAuthorized=()=>host.isConnected&&host.querySelector('#ca9773-load')===load&&historyAuthorized9710()&&statementActor9912()===statementActor&&list('clients').filter(x=>x&&!x.deleted_at&&!x.deletedAt&&x.deleted!==true&&sid(x.id)===sid(id)).length===1&&list('clients').some(x=>x&&!x.deleted_at&&!x.deletedAt&&x.deleted!==true&&sid(x.id)===sid(id)&&sid(x.name)===clientName);
+ const resetStatement=()=>{closeStatementPrint9912();statement=null;exportButton.disabled=true;if(printButton)printButton.disabled=true;statementOut.textContent='Atualize a consulta após alterar os filtros ou o saldo inicial.'};
  for(const k of ['ca9759-opening','ca9759-reason','ca9759-independent','ca9773-from','ca9773-to'])host.querySelector('#'+k)?.addEventListener('input',resetStatement);
  load.onclick=()=>{
-  resetStatement();if(!historyAuthorized9710())return;
+  resetStatement();if(!statementAuthorized())return;
   try{
    const latest=clientNotes9710(id),input=statementInput();if(!latest.available||latest.ambiguous||input.openingCents===null){statementOut.textContent='Confira cadastro, saldo inicial e identidade das notas.';return}
    const v=readClientStatement9773(id,latest.rows,input);
@@ -749,18 +753,30 @@ function openAccountPreview9759(id){
    };draw();
   }catch(_){statementOut.textContent='Não foi possível conciliar o extrato. Nenhum dado foi alterado.'}
  };
+ const currentStatement9912=()=>{if(!statement||!statementAuthorized())return false;try{const latest=clientNotes9710(id),input=statementInput(),v=latest.available&&!latest.ambiguous?readClientStatement9773(id,latest.rows,input):null;return JSON.stringify({rows:latest.rows,input,v})===statementSignature}catch(_){return false}};
+ const inlinePrint9912=html=>{
+  if(!currentStatement9912()){resetStatement();return}
+  closeStatementPrint9912();const preview=document.createElement('section');preview.id='ca9912-print-preview';preview.setAttribute('role','region');preview.setAttribute('aria-label','Prévia de impressão do extrato');preview.style.cssText='margin-top:12px;padding:8px;border:1px solid #aaa;border-radius:8px;background:white;color:#222';
+  const bar=document.createElement('div');bar.style.cssText='display:flex;flex-wrap:wrap;gap:8px';
+  const heading=document.createElement('strong');heading.textContent='Prévia do extrato — imprimir ou salvar PDF';bar.appendChild(heading);
+  const print=document.createElement('button'),close=document.createElement('button');print.type=close.type='button';print.textContent='Imprimir / salvar PDF da prévia';close.textContent='Fechar prévia do extrato';bar.append(print,close);
+  const frame=document.createElement('iframe');frame.title='Extrato de cliente';frame.setAttribute('sandbox','allow-same-origin allow-modals');frame.style.cssText='display:block;width:100%;height:55vh;border:0';frame.srcdoc=html.replace('<button type="button" onclick="window.print()">Imprimir / salvar PDF</button>','');
+  preview.append(bar,frame);statementOut.appendChild(preview);close.onclick=closeStatementPrint9912;
+  print.onclick=()=>{if(!currentStatement9912()||!preview.isConnected){resetStatement();return}try{frame.contentWindow.focus();frame.contentWindow.print()}catch(_){alert('Impressão indisponível neste navegador. O CSV continua disponível.')}};
+  preview.scrollIntoView?.({block:'nearest'});
+ };
  if(printButton)printButton.onclick=()=>{
-  if(!statement||!host.isConnected||!historyAuthorized9710())return;
+  if(!currentStatement9912()){resetStatement();return}
   let w;try{
    const latest=clientNotes9710(id),input=statementInput(),v=latest.available&&!latest.ambiguous?readClientStatement9773(id,latest.rows,input):null;
    if(JSON.stringify({rows:latest.rows,input,v})!==statementSignature){resetStatement();return}
    const s=v.summary,rows=v.rows.flatMap(g=>g.entries.map(m=>'<tr><td>'+esc(dateFmt(g.date))+'</td><td>'+esc(m.number)+'</td><td>'+esc(labels[m.type]||m.type)+(m.description?' · '+esc(m.description):'')+'</td><td>'+esc(brl(m.deltaCents))+'</td><td>'+esc(brl(g.after))+'</td></tr>')).join('');
    const html='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Extrato de cliente HLGB</title><style>@page{size:A4;margin:12mm}body{font:12px Arial;color:#222}h1{font-size:20px}h2{font-size:15px}table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{border:1px solid #bbb;padding:5px;overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}th{background:#eee}td:nth-child(n+4){text-align:right}@media print{button{display:none}}</style><body><h1>HLGB Confecções — Extrato de cliente</h1><h2>'+esc(client.name)+'</h2><p>Período: '+esc(input.from||'Início disponível')+' a '+esc(input.to||'Fim disponível')+'</p><p>Consulta local, não é comprovante bancário. Saldo inicial independente simulado, sem gravação.</p><p><b>Saldo atual das notas: '+esc(brl(s.currentNotesCents))+' · Saldo inicial independente: '+esc(brl(s.independentOpeningCents))+' · Saldo projetado: '+esc(brl(s.projectedCurrentCents))+'</b></p><p>Saldo datado antes do período: '+esc(brl(s.priorDatedCents))+' · ao final: '+esc(brl(s.periodEndDatedCents))+' · sem conciliação por data: '+esc(brl(s.unreconciledBalanceCents))+'</p><p>'+(s.complete?'Histórico local conciliado por data.':'Histórico parcial: '+v.issues.length+' nota(s) a conferir.')+'</p><table><thead><tr><th>Data</th><th>Nota</th><th>Movimento</th><th>Valor</th><th>Saldo do dia</th></tr></thead><tbody>'+rows+'</tbody></table>'+v.issues.map(x=>'<p>Revisão · Nota '+esc(x.number)+' · '+esc(x.reason)+'</p>').join('')+'<button type="button" onclick="window.print()">Imprimir / salvar PDF</button></body></html>';
-   w=window.open('','_blank');if(!w){alert('Permita pop-ups para imprimir o extrato. O CSV continua disponível.');return}if(!historyAuthorized9710()){w.close();return}w.opener=null;w.document.open();w.document.write(html);w.document.close();w.focus();
+   try{w=window.open('','_blank')}catch(_){}if(!w){inlinePrint9912(html);return}if(!currentStatement9912()){w.close();resetStatement();return}try{w.opener=null;w.document.open();w.document.write(html);w.document.close();w.focus()}catch(_){try{w.close()}catch(e){}inlinePrint9912(html)}
   }catch(_){try{w?.close()}catch(e){}resetStatement()}
  };
  exportButton.onclick=()=>{
-  if(!statement||!historyAuthorized9710())return;
+  if(!currentStatement9912()){resetStatement();return}
   try{const latest=clientNotes9710(id),input=statementInput(),v=latest.available&&!latest.ambiguous?readClientStatement9773(id,latest.rows,input):null;
    if(JSON.stringify({rows:latest.rows,input,v})!==statementSignature){resetStatement();return}
    const money=c=>(c/100).toFixed(2).replace('.',','),lines=[['Data','Nota','Movimento','Valor (R$)','Saldo do dia (R$)','Descrição']];
@@ -832,6 +848,7 @@ function installClients9710(){
  decorateClients9710();
 }
 function install(){
+ if(!historyAuthorized9710())closeStatementPrint9912();
  ensure();paint();installClients9710();organizeLegacyNotes9710();organizeDelivery9848();
  const old=window.renderOrderNotes;
  if(typeof old==='function'&&!hasPanelWrapper(old)){
@@ -846,7 +863,7 @@ window.hlgbNotesReceivables9564={version:V,organizeDelivery9848,deliveryCoverage
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
 [350,1300,3200].forEach(ms=>setTimeout(install,ms));
 document.addEventListener('click',e=>{if(e.target?.closest?.('[onclick*="notas"]'))setTimeout(paint,40)},true);
-window.addEventListener?.('hlgb:authenticated',()=>setTimeout(install,350));
-window.addEventListener?.('hlgb:logout',()=>{deliveryOpen9848=false;organizeDelivery9848();deliveryObserver9848?.disconnect();deliveryObserver9848=null;deliveryBox9848=null;archiveEvidence9710={observed:false,legacyPaid:null,projectionPaid:null};document.querySelectorAll?.('[data-hlgb-client-notes9710],[data-hlgb-client-account9759]').forEach(x=>x.remove())});
+window.addEventListener?.('hlgb:authenticated',()=>{closeStatementPrint9912();setTimeout(install,350)});
+window.addEventListener?.('hlgb:logout',()=>{closeStatementPrint9912();deliveryOpen9848=false;organizeDelivery9848();deliveryObserver9848?.disconnect();deliveryObserver9848=null;deliveryBox9848=null;archiveEvidence9710={observed:false,legacyPaid:null,projectionPaid:null};document.querySelectorAll?.('[data-hlgb-client-notes9710],[data-hlgb-client-account9759]').forEach(x=>x.remove())});
 console.info('[HLGB] notas v'+V+' organização/recebíveis somente leitura');
 })();

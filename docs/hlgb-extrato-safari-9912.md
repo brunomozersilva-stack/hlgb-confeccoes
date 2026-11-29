@@ -1,0 +1,2 @@
+# Extrato de cliente — v99.12
+Alternativa de prévia dentro da conta corrente quando a janela de impressão for bloqueada ou falhar. Iframe isolado, impressão explícita, fecha quando filtros mudam, logout ou nova autenticação. Revalida identidade do usuário e do cliente, presença do modal e igualdade do extrato antes de imprimir ou exportar. Preserva popup e CSV, sem movimentação comercial. Teste browser amplia fluxo de popup bloqueado e invalidação. Supabase HLGB continua read-only; contratos de laboratório não são migrações comerciais.
