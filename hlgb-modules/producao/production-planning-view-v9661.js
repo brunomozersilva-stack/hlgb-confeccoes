@@ -13,13 +13,15 @@
  const cutAllowed=()=>['corte','pedidos','produtos','materiais','producao'].every(can);
  const remAllowed=()=>can('produtos')&&can('materiais');
  const jointPage='hlgbJointCutPage9732',jointNav='hlgbJointCutNav9732';
- function clear(){root.hlgbJointWorkspaceEvidence9714={observed:false};for(const x of document.querySelectorAll('[data-planning9661]'))x.remove();document.getElementById(jointNav)?.remove();document.getElementById(jointPage)?.remove()}
+ let jointSession9910=null;
+ function jointState9910(){const actor=user();if(!actor||!cutAllowed()){jointSession9910=null;return null}if(jointSession9910?.actor!==actor)jointSession9910={actor,selected:new Map(),scenarios:new Map(),choiceDrafts:new Map(),accessories:new Map(),cap:''};return jointSession9910}
+ function clear(){jointSession9910=null;root.hlgbJointWorkspaceEvidence9714={observed:false};for(const x of document.querySelectorAll('[data-planning9661]'))x.remove();document.getElementById(jointNav)?.remove();document.getElementById(jointPage)?.remove()}
  function ensureJointPage(){const cut=document.getElementById('corte');if(!cut?.parentNode)return null;let p=document.getElementById(jointPage);if(!p){p=el('section','',cut.parentNode);p.id=jointPage;p.className='page';el('h1','Corte Conjunto',p)}return p}
- function openJoint(){if(!cutAllowed()||!user())return;const p=ensureJointPage();if(!p)return;for(const x of document.querySelectorAll('.page'))x.classList.remove('active');p.classList.add('active');for(const x of document.querySelectorAll('#nav button'))x.classList.remove('active');const nav=document.getElementById(jointNav);if(nav){nav.classList.add('active');try{if(typeof openParentNavGroup==='function')openParentNavGroup(nav)}catch(_){}}mountCut();const host=document.getElementById('hlgbJointCut9661');if(host){host.setAttribute('tabindex','-1');host.focus?.({preventScroll:true});host.scrollIntoView?.({block:'start',behavior:'auto'})}}
+ function openJoint(){if(!cutAllowed()||!user())return;const p=ensureJointPage();if(!p)return;for(const x of document.querySelectorAll('.page'))x.classList.remove('active');p.classList.add('active');for(const x of document.querySelectorAll('#nav button'))x.classList.remove('active');const nav=document.getElementById(jointNav);if(nav){nav.classList.add('active');try{if(typeof openParentNavGroup==='function')openParentNavGroup(nav)}catch(_){}}mountCut();observePlanningPages9895();const host=document.getElementById('hlgbJointCut9661');if(host){host.setAttribute('tabindex','-1');host.focus?.({preventScroll:true});host.scrollIntoView?.({block:'start',behavior:'auto'})}}
  function hostFor(page,id,allowed){const area=document.getElementById(page),old=document.getElementById(id),actor=user();if(!allowed()||!actor||!area?.classList.contains('active')){old?.remove();return null}if(old&&old.dataset.planningActor!==actor)old.remove();else if(old)return null;if(!root.HLGBProductionPlanning9661)return null;const host=el('section','',area);host.id=id;host.className='panel';host.dataset.planning9661='1';host.dataset.planningActor=actor;return {host,active:()=>!document.hidden&&host.isConnected&&allowed()&&area.classList.contains('active')&&user()===actor}}
 
  function mountCut(){
-  const context=hostFor(jointPage,'hlgbJointCut9661',cutAllowed);if(!context)return;const {host,active}=context,api=root.HLGBProductionPlanning9661;
+  const context=hostFor(jointPage,'hlgbJointCut9661',cutAllowed);if(!context)return;const {host,active}=context,api=root.HLGBProductionPlanning9661,session=jointState9910();if(!session){host.remove();return}
   host.dataset.jointWorkspace9714='1';host.style.cssText='min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere';
   const heading=el('header','',host);heading.style.cssText='border-bottom:1px solid #ddd;padding:6px 0 14px;margin-bottom:14px';
   el('h2','Corte Conjunto — planejamento por matéria-prima',heading);
@@ -97,7 +99,7 @@
    if(!active())return;
    allIndex=api.orderMaterialCompatibility(data(),d,true);
    fillAll(allFocus,allIndex.models.map(m=>[m.key,'#'+m.orderNumber+' · '+m.productName+' · '+fmt(m.pieces)+' pç']),'Todos os modelos ('+allIndex.models.length+')');
-   refreshAllMaterials();renderAll();
+   refreshAllMaterials();renderAll();drawAccessories9911();
   }
   function refreshAllMaterials(){
    const g=allIndex?.groups||[];fillAll(allMat,g.filter(x=>!allFocus.value||x.models.some(m=>m.key===allFocus.value)).map(x=>[x.materialId,x.materialName+' · '+x.models.length+' pedido(s)/modelo(s)']),'Escolher matéria-prima');
@@ -149,10 +151,43 @@
    button('Limpar seleção da consulta completa',allOut,()=>{allSelection.clear();renderAll()});
   }
   allFocus.addEventListener('change',()=>{allSelection.clear();allMat.value='';refreshAllMaterials();renderAll()});allMat.addEventListener('change',()=>{allSelection.clear();renderAll()});
+  const accessoryPanel=el('details','',host);accessoryPanel.className='panel';el('summary','Calculadora de aviamentos — todos os modelos de pedidos ativos',accessoryPanel);
+  el('p','Selecione qualquer modelo de pedido ativo, mesmo sem material cortável em comum. Cálculo pela grade pedida, não pelo saldo de separação ou estoque. Não reutilize o total para separar um envio já parcialmente atendido.',accessoryPanel);
+  const accSearch=field('Buscar pedido ou modelo para aviamentos',accessoryPanel,'search'),accList=el('div','',accessoryPanel),accOut=el('div','',accessoryPanel);let accOffset=0;
+  const accSelection=session.accessories;
+  function currentAccessories9911(){return api.orderMaterialCompatibility(data(),fresh(),active())}
+  function accessoryResult9911(){
+   accOut.replaceChildren();if(!active())return;
+   const selection=api.orderAccessorySelection9911(currentAccessories9911(),[...accSelection.values()],true);
+   if(selection.state!=='local-preview'){el('p','Seleção de aviamentos desatualizada ou ambígua. Limpe e marque novamente os modelos.',accOut);return}
+   el('p',selection.rows.length+' pedido(s)/modelo(s) · '+fmt(selection.orderedPieces)+' peças pedidas únicas',accOut);
+   if(!selection.rows.length)return;
+   const d=api.accessoryDemand9909(selection,data(),true);
+   if(d.state!=='local-accessory-estimate'){el('p','Grade ou ficha a conferir antes do cálculo.',accOut);return}
+   const wrap=el('div','',accOut);wrap.style.cssText='overflow:auto;max-width:100%';const table=el('table','',wrap),head=el('tr','',el('thead','',table));for(const h of ['Material','Cor da peça','Necessidade','Unidade','Rolos inteiros'])el('th',h,head);
+   const body=el('tbody','',table);for(const r of d.rows){const tr=el('tr','',body);for(const value of [r.materialName,r.gradeColor,fmt(r.needed),r.unit,r.rolls===null?'A conferir':fmt(r.rolls)])el('td',value,tr);const detail=el('details','',accOut);el('summary',r.materialName+' · '+r.gradeColor+' — por modelo',detail);for(const m of r.models)el('p',m.productName+' · '+fmt(m.pieces)+' peças · '+fmt(m.needed)+' '+r.unit,detail)}
+   if(!d.rows.length)el('p','Nenhum aviamento com ficha confirmada.',accOut);
+   for(const i of d.issues)el('p','Revisar: '+i.productName+' · '+(i.materialId||'sem código')+' · '+i.reason,accOut);
+   el('p','Cor da peça não comprova a cor física do aviamento; confira a ficha. Sem baixa de estoque ou compra.',accOut);
+  }
+  function drawAccessories9911(){
+   accList.replaceChildren();if(!active()||!allIndex)return;
+   const terms=norm(accSearch.value).replace(/#/g,'').trim().split(/\s+/).filter(Boolean),models=allIndex.models.filter(m=>terms.every(t=>norm([m.orderNumber,m.productName,m.status].join(' ')).includes(t)));
+   el('p',models.length+' modelo(s) no filtro · '+accSelection.size+' marcados no total',accList);
+   for(const m of models.slice(accOffset,accOffset+30)){
+    const label=el('label','',accList);label.style.cssText='display:block;padding:6px 0';const c=el('input','',label);c.type='checkbox';c.checked=accSelection.has(m.key);c.disabled=m.review||!m.pieces;
+    el('span',' #'+m.orderNumber+' · '+m.productName+' · '+fmt(m.pieces)+' peças'+(m.review?' — revisar grade':''),label);
+    c.onchange=()=>{if(!active())return;if(c.checked){if(accSelection.size>=1000&&!accSelection.has(m.key)){c.checked=false;return}accSelection.set(m.key,{key:m.key,signature:api.modelSignature(m)})}else accSelection.delete(m.key);accessoryResult9911()}
+   }
+   if(accOffset>0)button('Aviamentos — anteriores',accList,()=>{accOffset=Math.max(0,accOffset-30);drawAccessories9911()});
+   if(accOffset+30<models.length)button('Aviamentos — mais modelos',accList,()=>{accOffset+=30;drawAccessories9911()});
+   button('Limpar seleção de aviamentos',accList,()=>{if(!active())return;accSelection.clear();drawAccessories9911()});accessoryResult9911()
+  }
+  accSearch.addEventListener('input',()=>{accOffset=0;drawAccessories9911()});
   const flow=el('p','2. Selecionar modelos → 3. Comparar grades e enfestos → 4. Revisar a cesta e planejar compras',host);flow.style.cssText='font-weight:600;margin:12px 0';
   const basket=el('section','',host);maxLayers.min='1';maxLayers.max='10000';maxLayers.step='1';basket.className='panel';el('h3','4. Cesta única de planejamento',basket);
   el('p','A mesma combinação pedido/modelo aparece uma única vez na cesta, mesmo que utilize vários materiais. A seleção permanece ao mudar o filtro ou página.',basket);
-  const basketOut=el('div','',basket),out=el('div','',host);out.style.cssText='display:grid;grid-template-columns:minmax(0,1fr);gap:12px';let offset=0,visible=[],selected=new Map(),scenarios=new Map();
+  const basketOut=el('div','',basket),out=el('div','',host);out.style.cssText='display:grid;grid-template-columns:minmax(0,1fr);gap:12px';let offset=0,visible=[],selected=session.selected,scenarios=session.scenarios;maxLayers.value=session.cap;
   const scenarioPanel=el('details','',basket);el('summary','Comparar cenários A / B / C (nesta sessão)',scenarioPanel);const scenarioOut=el('div','',scenarioPanel);
   const fresh=()=>active()?api.discover(data(),root.hlgbWriteoffIntegrity9391,true):{state:'forbidden',groups:[]};
   const plan=x=>api.planSelection(x,[...selected.values()]);
@@ -200,10 +235,27 @@
   }
   function drawScenarios(x){
    scenarioOut.replaceChildren();if(!active())return;
-   el('p','Rascunhos locais, mantidos ao mudar filtros. Não são cortes realizados; fechar a área ou sair encerra a sessão.',scenarioOut);
-   for(const slot of ['A','B','C']){const s=scenarios.get(slot);if(!s)continue;const g=x.groups?.find(g=>g.materialId===s.materialId),valid=g&&s.keys.every(k=>g.models.some(m=>m.key===k.key&&api.modelSignature(m)===k.signature));
+   el('p','Rascunhos desta sessão, mantidos ao mudar filtros ou telas. Não são cortes realizados nem salvos na nuvem. Recarregar a página ou sair da conta encerra a sessão.',scenarioOut);
+   for(const slot of ['A','B','C']){const s=scenarios.get(slot);if(!s)continue;const restored=api.recoverJointScenario9910(x,s,true),valid=restored.state==='local-scenario';
     const line=el('div','',scenarioOut);el('strong','Cenário '+slot+' · '+s.materialName+' · '+s.names.join(' / '),line);el('p',s.summary.total+' peças · '+s.summary.spreads+' enfestos · '+s.summary.combinedPieces+' juntas · '+s.summary.remaining+' complementares'+(valid?'':' · dados alterados — revise'),line);
-    button('Remover cenário '+slot,line,()=>{scenarios.delete(slot);drawScenarios(fresh())});
+    if(valid){
+     el('p','Limite de folhas: '+(s.cap===null?'não informado':s.cap)+' · '+restored.summary.plans.map(p=>p.color+' — '+p.name).join(' / '),line);
+     button('Recuperar cenário '+slot,line,()=>{
+      if(!active())return;const saved=api.recoverJointScenario9910(fresh(),s,true);
+      if(saved.state!=='local-scenario'){drawScenarios(fresh());return}
+      if(selected.size&&!confirm('Substituir a cesta atual pela seleção deste cenário? Nenhum corte será criado.'))return;
+      if(!active())return;const again=api.recoverJointScenario9910(fresh(),s,true);if(again.state!=='local-scenario'){drawScenarios(fresh());return}
+      selected.clear();for(const k of again.keys)selected.set(k.key,k);
+      session.cap=again.cap===null?'':String(again.cap);maxLayers.value=session.cap;
+      session.choiceDrafts.set(again.group.materialId,{key:JSON.stringify([again.keys,again.cap]),choices:{...again.choices}});
+      search.value='';focusModel.value='';material.value=again.group.materialId;common.checked=false;offset=0;draw();
+     });
+     for(const [mode,label] of [['combined','Imprimir ficha conjunta do cenário '],['individual','Imprimir fichas individuais do cenário ']])button(label+slot,line,()=>{
+      if(!active())return;const v=api.recoverJointScenario9910(fresh(),s,true);if(v.state!=='local-scenario'){drawScenarios(fresh());return}
+      try{root.hlgbCutterSheetV9523?.previewOnPage9523(api.jointPrintDraft(v.group,v.cap,mode,true,v.choices))}catch(_){el('p','Não foi possível gerar a ficha. Confira as grades.',line)}
+     });
+    }
+    button('Remover cenário '+slot,line,()=>{if(!active())return;scenarios.delete(slot);drawScenarios(fresh())});
    }
    if(!scenarios.size)el('p','Selecione modelos e guarde uma opção em A, B ou C.',scenarioOut);
   }
@@ -286,7 +338,7 @@
   }
   function draw(){
    out.replaceChildren();visible=[];if(!active())return;const x=fresh();drawAll(x);
-   if(x.state!=='discovery-only'){overview9714(x);root.hlgbJointWorkspaceEvidence9714={observed:false};drawBasket(x);el('p','Consulta indisponível. Confira pedidos, materiais, produção e baixas.',out);return}
+   if(x.state!=='discovery-only'){overview9714(x);root.hlgbJointWorkspaceEvidence9714={observed:false};drawBasket(x);drawScenarios(x);el('p','Consulta indisponível. Confira pedidos, materiais, produção e baixas.',out);return}
    const overview=overview9714(x),byMaterial=new Map(overview.groups.map(g=>[g.materialId,g]));
    root.hlgbJointWorkspaceEvidence9714={observed:overview.state==='local-observation'||overview.state==='partial',materials:overview.materials,pairs:overview.pairs,products:overview.products,orders:overview.orders,ambiguous:overview.ambiguous,adjustedRows:Number.isSafeInteger(x.adjustedRows)?x.adjustedRows:null,duplicatePlannedPairs:Number.isSafeInteger(x.duplicatePlannedPairs)?x.duplicatePlannedPairs:null,blockedActivityPairs:Number.isSafeInteger(x.blockedActivityPairs)?x.blockedActivityPairs:null,source:'local-observation',remoteConfirmed:false,at:new Date().toISOString()};
    const optionsSignature=JSON.stringify(x.groups.map(g=>[g.materialId,g.materialName]));
@@ -367,13 +419,14 @@
     });
     const update=(currentDiscovery,checked)=>{result.replaceChildren();if(!active())return;for(const [key,c] of boxes)c.checked=selected.has(key);const current=currentDiscovery.groups?.find(z=>z.materialId===g.materialId);if(!current||JSON.stringify(current.models)!==JSON.stringify(g.models)){el('p','Pedidos ou baixas mudaram. Atualize a consulta antes de combinar.',result);return}
      const keys=g.models.filter(m=>selected.has(m.key)).map(m=>m.key);if(!keys.length){el('p','Selecione os cortes acima para simular sua combinação.',result);return}if(keys.some(key=>api.modelSignature(current.models.find(m=>m.key===key))!==selected.get(key)?.signature)||checked?.state!=='local-preview'){el('p','Seleção alterada ou ambígua. Limpe e selecione novamente.',result);return}const v=api.combine(current,keys);el('h4',fmt(v.orderedPieces)+' peças selecionadas · '+v.models.length+' modelos/pedidos',result);const matrix=el('details','',result);el('summary','Conferir grade combinada por cor e tamanho',matrix);combinedMatrix9714(v.combinedGrade,matrix);if(v.models.length){const preview=el('details','',result);el('summary','3. Simular enfestos somente dos modelos selecionados',preview);let built=false;preview.addEventListener('toggle',()=>{if(preview.open&&!built&&active()){built=true;drawGradeSuggestions({...current,models:v.models},preview,true)}})}if(v.isCombined&&typeof api.jointPrintDraft==='function'&&typeof root.hlgbCutterSheetV9523?.previewOnPage9523==='function'){const print=el('details','',result);el('summary','Impressão compacta — rascunho',print);el('p','Escolha uma alternativa por cor. Imprime apenas a escolha, incluindo quantidades complementares. Não comprova saldo ou encaixe físico.',print);
-     const choices=Object.create(null),cap=maxLayers.value===''?null:Number(maxLayers.value),group={...current,models:v.models};
+     const cap=maxLayers.value===''?null:Number(maxLayers.value),group={...current,models:v.models},scenarioKeys=v.models.map(m=>({key:m.key,signature:api.modelSignature(m)})),choiceKey=JSON.stringify([scenarioKeys,cap]),draft=session.choiceDrafts.get(current.materialId),choices=Object.assign(Object.create(null),draft?.key===choiceKey?draft.choices:{});
+     const rememberChoices=()=>{if(session.choiceDrafts.size>=100&&!session.choiceDrafts.has(current.materialId))session.choiceDrafts.clear();session.choiceDrafts.set(current.materialId,{key:choiceKey,choices:{...choices}})};
      let options=[];try{options=api.selectedGradePlan(group,cap,choices,true)}catch(_){}
      const summary=el('p','',print);
      const refreshSummary=()=>{try{const s=api.scenarioSummary(group,cap,choices,true);summary.textContent=s.spreads+' enfestos · '+s.combinedPieces+' peças juntas · '+s.remaining+' complementares'}catch(_){summary.textContent='Revise a grade e o limite de folhas.'}};
-     for(const p of options){const l=el('label','Alternativa '+p.color,print),select=el('select','',l);select.setAttribute('aria-label','Alternativa '+p.color);for(const option of p.options){const o=el('option',option.name,select);o.value=option.id}select.value='exact';select.onchange=()=>{choices[p.color]=select.value;refreshSummary()}}
+     for(const p of options){const l=el('label','Alternativa '+p.color,print),select=el('select','',l);select.setAttribute('aria-label','Alternativa '+p.color);for(const option of p.options){const o=el('option',option.name,select);o.value=option.id}select.value=p.selected;select.onchange=()=>{if(!active())return;choices[p.color]=select.value;rememberChoices();refreshSummary()}}
      refreshSummary();
-     for(const slot of ['A','B','C'])button('Guardar cenário '+slot,print,()=>{if(!active())return;const latest=fresh(),g=latest.groups?.find(z=>z.materialId===current.materialId);if(!g||JSON.stringify(g.models)!==JSON.stringify(current.models)||plan(latest).state!=='local-preview'||keys.some(k=>!selected.has(k)))return;try{const s=api.scenarioSummary(group,cap,choices,true);scenarios.set(slot,{materialId:g.materialId,materialName:g.materialName,keys:v.models.map(m=>({key:m.key,signature:api.modelSignature(m)})),names:v.models.map(m=>m.productName+' #'+m.orderNumber),summary:s});scenarioPanel.open=true;drawScenarios(latest)}catch(_){refreshSummary()}});
+     for(const slot of ['A','B','C'])button('Guardar cenário '+slot,print,()=>{if(!active())return;const latest=fresh(),g=latest.groups?.find(z=>z.materialId===current.materialId);if(!g||JSON.stringify(g.models)!==JSON.stringify(current.models)||plan(latest).state!=='local-preview'||keys.some(k=>!selected.has(k)))return;try{const s=api.scenarioSummary(group,cap,choices,true);scenarios.set(slot,{materialId:g.materialId,materialName:g.materialName,keys:v.models.map(m=>({key:m.key,signature:api.modelSignature(m)})),names:v.models.map(m=>m.productName+' #'+m.orderNumber),cap,choices:{...choices},summary:s});scenarioPanel.open=true;drawScenarios(latest)}catch(_){refreshSummary()}});
 el('p','Pacote: 1 ficha conjunta + '+v.models.length+' fichas individuais = '+(1+v.models.length)+' fichas. Cada ficha individual inicia em nova página para acompanhar a separação; grades extensas podem ocupar páginas adicionais. Confira na prévia de impressão.',print);
      if(v.models.length+1>10)el('p','Atenção: mais de 10 fichas neste pacote. Use a ficha conjunta ou divida a seleção em grupos menores se necessário.',print);
 for(const [mode,label] of [['combined','Prévia da ficha conjunta'],['individual','Prévia das fichas individuais'],['packet','Prévia do pacote completo']])button(label,print,()=>{if(!active())return;const latest=fresh(),g=latest.groups?.find(z=>z.materialId===current.materialId);if(!g||JSON.stringify(g.models)!==JSON.stringify(current.models)||plan(latest).state!=='local-preview'||keys.some(k=>!selected.has(k))){el('p','Seleção ou grade alterada; atualize antes de imprimir.',print);return}try{const cap=maxLayers.value===''?null:Number(maxLayers.value);root.hlgbCutterSheetV9523.previewOnPage9523(api.jointPrintDraft({...g,models:g.models.filter(m=>keys.includes(m.key))},cap,mode,true,choices))}catch(_){el('p','Não foi possível preparar a ficha. Confira a grade e o limite de folhas.',print)}})}el('p',v.isCombined?'Grupo candidato: conferir lote, largura, elasticidade, sentido, encaixe e grade antes de cortar.':'Selecione ao menos dois modelos/pedidos.',result)};
@@ -385,7 +438,7 @@ for(const [mode,label] of [['combined','Prévia da ficha conjunta'],['individual
    let shownCatalog=0;const list=el('div','',catalog);function moreCatalog(){for(const g of cg.slice(shownCatalog,shownCatalog+15)){const group=el('details','',list);el('summary',g.materialName+' · '+g.products.length+' modelos',group);for(const p of g.products)el('p',p.productName,group)}shownCatalog+=15;moreCatalogButton.hidden=shownCatalog>=cg.length}const moreCatalogButton=button('Mais grupos do catálogo',catalog,moreCatalog);moreCatalog();
    if(offset>0)button('Grupos anteriores',out,()=>{offset=Math.max(0,offset-15);draw()});if(offset+15<groups.length)button('Mais grupos',out,()=>{offset+=15;draw()});sync(x)
   }
-  button('Limpar toda a cesta',basket,clearAll);button('Consultar / atualizar grupos',host,()=>{offset=0;draw()});search.addEventListener('input',()=>{offset=0;draw()});maxLayers.addEventListener('change',()=>{offset=0;draw()});for(const input of [focusModel,material,orderBy,common])input.addEventListener('change',()=>{offset=0;draw()});draw()
+  button('Limpar toda a cesta',basket,clearAll);button('Consultar / atualizar grupos',host,()=>{offset=0;draw()});search.addEventListener('input',()=>{offset=0;draw()});maxLayers.addEventListener('change',()=>{session.cap=maxLayers.value;offset=0;draw()});for(const input of [focusModel,material,orderBy,common])input.addEventListener('change',()=>{offset=0;draw()});draw()
  }
  function mountRemnants(){
   const context=hostFor('produtos','hlgbRemnant9661',remAllowed);if(!context)return;const {host,active}=context,api=root.HLGBProductionPlanning9661;
@@ -716,7 +769,7 @@ for(const [mode,label] of [['combined','Prévia da ficha conjunta'],['individual
   cash.addEventListener('input',e=>{cashOut.replaceChildren();if(e.target!==confirmed)confirmed.checked=false});
  }
 
- function refresh(){if(document.hidden)return;mountCutShortcut();mountCut();mountRemnants();mountDeliveryPlanner9845();observePlanningPages9895();if(!cutAllowed()||!document.getElementById('hlgbJointCut9661'))root.hlgbJointWorkspaceEvidence9714={observed:false}}
+ function refresh(){jointState9910();if(document.hidden)return;mountCutShortcut();mountCut();mountRemnants();mountDeliveryPlanner9845();observePlanningPages9895();if(!cutAllowed()||!document.getElementById('hlgbJointCut9661'))root.hlgbJointWorkspaceEvidence9714={observed:false}}
  let operationalPending9845=false,planningObserver9895=null;
 const planningPages9895=new Map();
 function observePlanningPages9895(){

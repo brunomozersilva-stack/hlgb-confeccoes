@@ -30,6 +30,18 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),plan=re
  ok(api.accessoryDemand9909(basket,accDb,false).state==='forbidden','accessory permission');
  ok(api.accessoryDemand9909({...basket,rows:[...basket.rows,basket.rows[0]]},accDb,true).state==='invalid-grade','no duplicate order/model');
  const fixed={...accDb,products:accDb.products.map(p=>({...p,materials:p.materials.map(m=>m.materialId===91?{...m,color:'Branco'}:m)}))};ok(api.accessoryDemand9909(basket,fixed,true).rows.length===0,'fixed color requires review');
+ const fullIndex=api.orderMaterialCompatibility(accDb,v,true);
+ const fullSelection=api.orderAccessorySelection9911(fullIndex,fullIndex.models.filter(m=>!m.review).map(m=>({key:m.key,signature:api.modelSignature(m)})),true);
+ ok(fullSelection.state==='local-preview'&&fullSelection.orderedPieces===70,'active order accessory selection');
+ ok(api.accessoryDemand9909(fullSelection,accDb,true).rows.some(r=>r.materialName==='Fita'&&r.rolls===2),'active order accessory totals');
+ ok(api.orderAccessorySelection9911(fullIndex,[{key:fullIndex.models[0].key,signature:'stale'}],true).state==='stale','active order grade changed');
+ ok(api.orderAccessorySelection9911(fullIndex,[],false).state==='forbidden','active order accessory permission');
+ const savedScenario={materialId:v.groups[0].materialId,keys:modelKeys,cap:null,choices:{}};
+ const restoredScenario=api.recoverJointScenario9910(v,savedScenario,true);ok(restoredScenario.state==='local-scenario'&&restoredScenario.summary.total===70&&!restoredScenario.canWrite,'saved scenario recalculated from current evidence');
+ ok(api.recoverJointScenario9910(v,savedScenario,false).state==='forbidden','scenario permissions');
+ ok(api.recoverJointScenario9910(v,{...savedScenario,keys:[...modelKeys,modelKeys[0]]},true).state==='invalid-scenario','scenario duplicate pair');
+ ok(api.recoverJointScenario9910(v,{...savedScenario,keys:modelKeys.map((x,i)=>i?x:{...x,signature:'stale'})},true).state==='stale','scenario changed grade');
+ ok(api.recoverJointScenario9910(v,{...savedScenario,choices:{Rubi:'not-an-option'}},true).state==='invalid-scenario','scenario invalid choice');
  const matches=api.gradeMatches9726(v.groups[0],true);ok(matches.state==='local-observation'&&matches.matches.length===1&&matches.matches[0].colorPieces===70&&matches.matches[0].commonFactor===10&&matches.matches[0].ratio[0].perBlock===1,'same colour and proportional grade');ok(!matches.geometryVerified&&!matches.canWrite,'no geometric claim');
  const multiSize={...v.groups[0],models:v.groups[0].models.map((m,i)=>({...m,pieces:i?120:60,grade:[{color:'Rubi',size:'P',qty:i?40:20},{color:'Rubi',size:'M',qty:i?80:40}]}))};
  const multiMatch=api.gradeMatches9726(multiSize,true);ok(multiMatch.matches.length===1&&multiMatch.matches[0].colorPieces===180&&multiMatch.matches[0].ratio.find(r=>r.size==='M').perBlock===2,'proportional grade across sizes');
