@@ -243,7 +243,8 @@
 
  }
  function authorized(){try{return window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('pagamentosFaccoes')===true&&canOpenPage('faccoes')===true}catch(_){return false}}
- let signature='',search9908='';
+ const actor9913=()=>{try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:typeof currentUser==='function'?currentUser()?.id:'')}catch(_){return ''}};
+ let signature='',search9908='',owner9913='';
  let printPreview9907=null;
  function closePrint9907(){printPreview9907?.host?.remove();printPreview9907=null}
  function printFallback9907(html,expected){
@@ -252,8 +253,8 @@
   host.style.cssText='position:fixed;inset:10px;z-index:110005;background:white;color:#222;border:1px solid #bbb;border-radius:10px;padding:10px;display:flex;flex-direction:column;max-width:900px;margin:auto;box-shadow:0 0 0 100vmax rgba(0,0,0,.45)';
   const bar=document.createElement('div');bar.style.cssText='display:flex;flex-wrap:wrap;gap:8px';const title=document.createElement('strong');title.textContent='Conferência de acerto — prévia para impressão';bar.appendChild(title);
   const print=document.createElement('button'),close=document.createElement('button');print.type=close.type='button';print.textContent='Imprimir / salvar PDF';close.textContent='Fechar prévia de acerto';bar.append(print,close);
-  const frame=document.createElement('iframe');frame.title='Demonstrativo de acerto';frame.style.cssText='flex:1;min-height:0;width:100%;border:0';frame.setAttribute('sandbox','allow-same-origin allow-modals');frame.srcdoc=html;host.append(bar,frame);document.body.appendChild(host);printPreview9907={host,signature:expected};
-  close.onclick=closePrint9907;print.onclick=()=>{if(!authorized()||!host.isConnected||JSON.stringify(consolidate(currentData()))!==expected){closePrint9907();alert('Os acertos mudaram. Gere novamente a conferência.');return}try{frame.contentWindow.focus();frame.contentWindow.print()}catch(_){alert('Impressão indisponível neste navegador.')}};
+  const frame=document.createElement('iframe');frame.title='Demonstrativo de acerto';frame.style.cssText='flex:1;min-height:0;width:100%;border:0';frame.setAttribute('sandbox','allow-same-origin allow-modals');frame.srcdoc=html.replace('<button type="button" onclick="window.print()">Imprimir / salvar PDF</button>','');host.append(bar,frame);document.body.appendChild(host);printPreview9907={host,signature:expected,owner:actor9913()};
+  close.onclick=closePrint9907;print.onclick=()=>{if(!authorized()||!host.isConnected||actor9913()!==printPreview9907?.owner||JSON.stringify(consolidate(currentData()))!==expected){closePrint9907();alert('Os acertos mudaram. Gere novamente a conferência.');return}try{frame.contentWindow.focus();frame.contentWindow.print()}catch(_){alert('Impressão indisponível neste navegador.')}};
   return true;
  }
  function dateBreakdown(group,allowed){
@@ -365,6 +366,7 @@
  function render(){
   if(typeof document==='undefined')return false;
   if(!authorized()){closePrint9907();document.getElementById('hlgb-unified-acertos-v95102')?.remove();signature='';search9908='';return false}
+  const owner=actor9913();if(owner!==owner9913){closePrint9907();document.getElementById('hlgb-unified-acertos-v95102')?.remove();signature='';search9908='';owner9913=owner}
   const anchor=document.getElementById('factionPaymentTable');
   if(!anchor)return false;
   const data=consolidate(currentData()),json=JSON.stringify(data);if(printPreview9907&&printPreview9907.signature!==json)closePrint9907();
@@ -421,7 +423,7 @@
  if(typeof document!=='undefined'){
   [0,600,1800].forEach(ms=>setTimeout(install,ms));
   try{window.hlgbAfterLogin?.(()=>setTimeout(install,300),0)}catch(e){}
-  window.addEventListener?.('hlgb:authenticated',()=>setTimeout(install,250));
+  window.addEventListener?.('hlgb:authenticated',()=>{closePrint9907();document.getElementById('hlgb-unified-acertos-v95102')?.remove();signature='';search9908='';owner9913='';setTimeout(install,250)});
   window.addEventListener?.('hlgb:logout',()=>{closePrint9907();document.getElementById('hlgb-unified-acertos-v95102')?.remove();signature='';search9908=''});
  }
  return Object.freeze({version:VERSION,consolidate,dateBreakdown,weekSummary,groupWeeks,printablePending,currentData,normalAdjustmentPreview,weeklyPaymentPreview,validateDeliveryScope,render,install});
