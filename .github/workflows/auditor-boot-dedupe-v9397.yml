@@ -23,6 +23,8 @@ jobs:
         run: node tests/auditor-boot-analysis-v9445.js
       - name: Produção com registros inválidos preserva controles válidos
         run: node tests/production-render-v9330-regression.cjs
+      - name: Proteção de renderização por tela e cadeia única
+        run: node tests/stage-flow-render-v9923.cjs
       - name: Verificar agendamento pós-login sem duplicação
         run: node tests/after-login-scheduler-v9842.cjs
       - name: Verificar atualização visual sob demanda
