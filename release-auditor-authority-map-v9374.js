@@ -21,7 +21,7 @@ const RESPONSIBILITIES=[
  {id:'writeoff',family:'production',label:'Baixa operacional',fn:'hlgbWriteoffSelected9385',files:['release-production-operations-v9378-preview.js','release-production-operations-v9380-preview-patch.js','release-production-operations-v9386-finalize.js','release-production-writeoff-integrity-v9391.js'],authority:'release-production-writeoff-integrity-v9391.js',authorityFile:'release-production-writeoff-integrity-v9391.js',runtimeKey:'HLGB_OPERATIONAL_WRITEOFF_AUTHORITY',runtimeValue:'93.91',supersedes:['release-production-operations-v9378-preview.js','release-production-operations-v9380-preview-patch.js','release-production-operations-v9386-finalize.js']},
  {id:'record-transport',family:'sync',label:'Transporte base de nuvem',fn:'cloudRequest',files:['release-save-transport-v9320.js'],authority:'release-save-transport-v9320.js',authorityFile:'release-save-transport-v9320.js',runtimeFunctions:['cloudRequest'],runtimeMarker:'__hlgb9320',supersedes:[]},
  {id:'production-save-guard',family:'sync',label:'Proteção de Produção no save',fn:'hlgbRecordSaveWithRetry',files:['release-sync-guard-v9306.js'],authority:'release-sync-guard-v9306.js',authorityFile:'release-sync-guard-v9306.js',runtimeKey:'HLGB_SYNC_GUARD_9306',runtimeValue:'93.06',runtimeFunctions:['hlgbRecordSaveWithRetry','hlgb955ReliableSave'],runtimeMarker:'__hlgb9306',supersedes:[]},
- {id:'payroll-save',family:'sync',label:'No-op técnico da folha mensal',fn:'hlgbRecordSaveWithRetry',files:['release-payroll-month-wal-v9334.js','release-payroll-snapshot-watch-v9354.js','release-payroll-reliable-save-guard-v9344.js','release-payroll-wal-race-v9346.js'],authority:'release-payroll-wal-race-v9346.js',authorityFile:'release-payroll-wal-race-v9346.js',runtimeKey:'HLGB_PAYROLL_WAL_RACE_9346',runtimeValue:'93.56',runtimeFunctions:['hlgbRecordSaveWithRetry','hlgb955ReliableSave'],runtimeMarker:'__hlgbPayrollWalRace9346',supersedes:['release-payroll-month-wal-v9334.js','release-payroll-snapshot-watch-v9354.js','release-payroll-reliable-save-guard-v9344.js']}
+ {id:'payroll-save',family:'sync',label:'No-op técnico da folha mensal',fn:'hlgbRecordSaveWithRetry',files:['release-payroll-month-wal-v9334.js','release-payroll-snapshot-watch-v9354.js','release-payroll-reliable-save-guard-v9344.js','release-payroll-wal-race-v9346.js'],authority:'release-payroll-wal-race-v9346.js',authorityFile:'release-payroll-wal-race-v9346.js',runtimeKey:'HLGB_PAYROLL_WAL_RACE_9346',runtimeValue:'94.51',legacyRuntimeValues:['93.56'],runtimeFunctions:['hlgbRecordSaveWithRetry','hlgb955ReliableSave'],runtimeMarker:'__hlgbPayrollWalRace9346',supersedes:['release-payroll-month-wal-v9334.js','release-payroll-snapshot-watch-v9354.js','release-payroll-reliable-save-guard-v9344.js']}
 ];
 function fileName(src){try{return decodeURIComponent(new URL(src,location.href).pathname.split('/').pop()||'')}catch(e){return sid(src).split(/[/?#]/).pop()||''}}
 function isAuditProbe(src){try{return new URL(src,location.href).searchParams.has('hlgb_audit_fresh')}catch(e){return /(?:[?&])hlgb_audit_fresh=/.test(sid(src))}}
@@ -39,7 +39,11 @@ function chain(fn){
  if(typeof fn!=='function')return {depth:0,cycle:false,truncated:false,nodes:[],edges:[]};
  const ids=new Map(),nodes=[],edges=[],queue=[{fn,depth:1}],expanded=new Set();let cycle=false,truncated=false,nextId=1,maxDepth=0;
  const idFor=f=>{if(!ids.has(f))ids.set(f,nextId++);return ids.get(f)};
- while(queue.length){const cur=queue.shift();if(typeof cur.fn!=='function')continue;const id=idFor(cur.fn);maxDepth=Math.max(maxDepth,cur.depth);if(expanded.has(cur.fn))continue;if(nodes.length>=96){truncated=true;break}expanded.add(cur.fn);const pointers=[];for(const p of POINTERS){let target=null;try{target=cur.fn[p]}catch(e){}if(typeof target!=='function')continue;const to=idFor(target);pointers.push(p);edges.push({from:id,to,via:p});if(expanded.has(target))cycle=true;else if(!queue.some(x=>x.fn===target))queue.push({fn:target,depth:cur.depth+1})}nodes.push({id,name:cur.fn.name||'anon',depth:cur.depth,markers:Object.keys(cur.fn).filter(k=>/^__hlgb/i.test(k)&&typeof cur.fn[k]!=='function').slice(0,24),pointers})}
+ while(queue.length){const cur=queue.shift();if(typeof cur.fn!=='function')continue;const id=idFor(cur.fn);maxDepth=Math.max(maxDepth,cur.depth);if(expanded.has(cur.fn))continue;if(nodes.length>=96){truncated=true;break}expanded.add(cur.fn);const pointers=[];for(const p of POINTERS){let target=null;try{target=cur.fn[p]}catch(e){}if(typeof target!=='function')continue;const to=idFor(target);pointers.push(p);edges.push({from:id,to,via:p});if(!expanded.has(target)&&!queue.some(x=>x.fn===target))queue.push({fn:target,depth:cur.depth+1})}nodes.push({id,name:cur.fn.name||'anon',depth:cur.depth,markers:Object.keys(cur.fn).filter(k=>/^__hlgb/i.test(k)&&typeof cur.fn[k]!=='function').slice(0,24),pointers})}
+ // Aliases may point to the same predecessor. Only a back edge on the active path is a cycle.
+ const adjacency=new Map();for(const e of edges){if(!adjacency.has(e.from))adjacency.set(e.from,new Set());adjacency.get(e.from).add(e.to)}
+ const visiting=new Set(),memo=new Map();function depthFrom(id){if(visiting.has(id)){cycle=true;return 0}if(memo.has(id))return memo.get(id);visiting.add(id);let d=1;for(const target of adjacency.get(id)||[])d=Math.max(d,1+depthFrom(target));visiting.delete(id);memo.set(id,d);return d}
+ if(nodes.length)maxDepth=Math.max(maxDepth,depthFrom(nodes[0].id));
  return {depth:maxDepth,cycle,truncated,nodes,edges};
 }
 function fnInfo(name){const fn=window[name];return {name,exists:typeof fn==='function',chain:typeof fn==='function'?chain(fn):null}}
@@ -47,12 +51,12 @@ function runtimeVersionEvidence(){const rows=[];for(const k of Object.keys(windo
 function responsibilityState(id,inventory){
  const r=RESPONSIBILITIES.find(x=>x.id===id);if(!r)return null;
  const present=r.files.filter(f=>inventory.uniqueFiles.includes(f)),authorityPresent=!r.authorityFile||present.includes(r.authorityFile);
- let runtimeConfirmed=!r.runtimeKey;if(r.runtimeKey){try{runtimeConfirmed=sid(window[r.runtimeKey])===sid(r.runtimeValue)}catch(e){runtimeConfirmed=false}}
- if(runtimeConfirmed&&r.runtimeMarker){const fns=(r.runtimeFunctions?.length?r.runtimeFunctions:[r.fn]).filter(Boolean);runtimeConfirmed=!!fns.length&&fns.every(name=>{try{return chain(window[name]).nodes.some(n=>n.markers.includes(r.runtimeMarker))}catch(e){return false}})}
+ let runtimeObserved='',runtimeConfirmed=!r.runtimeKey,markerEvidence=[];if(r.runtimeKey){try{runtimeObserved=sid(window[r.runtimeKey]);runtimeConfirmed=[r.runtimeValue,...(r.legacyRuntimeValues||[])].includes(runtimeObserved)}catch(e){runtimeConfirmed=false}}
+ if(r.runtimeMarker){const fns=(r.runtimeFunctions?.length?r.runtimeFunctions:[r.fn]).filter(Boolean);markerEvidence=fns.map(name=>{try{const c=chain(window[name]);return {name,count:c.nodes.filter(n=>n.markers.includes(r.runtimeMarker)).length,ownerCount:c.nodes.filter(n=>n.markers.includes('__hlgbPayrollGuardOwner9493')).length,cycle:c.cycle,truncated:c.truncated}}catch(e){return {name,count:0,ownerCount:0,cycle:false,truncated:true}}});runtimeConfirmed=runtimeConfirmed&&!!fns.length&&markerEvidence.every(e=>!e.cycle&&!e.truncated&&(r.id==='payroll-save'?e.count===1&&(runtimeObserved!=='94.51'||e.ownerCount===1):e.count>0))}
  const supersededPresent=(r.supersedes||[]).filter(f=>present.includes(f)),authorityConfirmed=!!r.authorityFile&&authorityPresent&&runtimeConfirmed;
  // Camadas delegadas podem continuar carregadas para outras responsabilidades. Só existe conflito se a autoridade final não estiver confirmada.
  const conflict=present.length>1&&!authorityConfirmed;
- return {...r,present,authorityPresent,runtimeConfirmed,authorityConfirmed,supersededPresent,conflict,status:conflict?'warn':authorityConfirmed?'pass':present.length?'info':'unknown'};
+ return {...r,present,authorityPresent,runtimeObserved,markerEvidence,runtimeConfirmed,authorityConfirmed,supersededPresent,conflict,status:conflict?'warn':authorityConfirmed?'pass':present.length?'info':'unknown'};
 }
 function familyScan(f,inventory){
  const files=inventory.uniqueFiles.filter(x=>f.re.test(x)),occurrences=inventory.occurrences.filter(x=>f.re.test(x.file)),functions=f.functions.map(fnInfo),cycles=functions.filter(x=>x.chain?.cycle),deep=functions.filter(x=>(x.chain?.depth||0)>12),declared=RESPONSIBILITIES.filter(x=>x.family===f.id).map(x=>responsibilityState(x.id,inventory)),authorityConflicts=declared.filter(x=>x?.conflict);
@@ -61,7 +65,7 @@ function familyScan(f,inventory){
 }
 function scan(){
  const inventory=loadedScriptInventory(),families=FAMILIES.map(f=>familyScan(f,inventory)),fail=families.filter(x=>x.status==='fail').length,warn=families.filter(x=>x.status==='warn').length;
- const consolidationPlan=RESPONSIBILITIES.map(r=>responsibilityState(r.id,inventory)).filter(Boolean).map(r=>({id:r.id,label:r.label,authority:r.authority,present:r.present,conflict:r.conflict,supersedes:r.supersedes,authorityConfirmed:r.authorityConfirmed,runtimeKey:r.runtimeKey||'',runtimeValue:r.runtimeValue||'',runtimeFunctions:r.runtimeFunctions||[],runtimeMarker:r.runtimeMarker||'',recommendation:r.conflict?'Autoridade final desta responsabilidade não foi confirmada; revisar instaladores.':r.authorityConfirmed&&r.supersededPresent.length?'Autoridade final confirmada; arquivos anteriores permanecem carregados apenas em responsabilidades delegadas.':r.authorityConfirmed?'Autoridade final confirmada.':r.present.length?'Responsabilidade observada, mas sem prova de autoridade final.':'Não medido nesta sessão.'}));
+ const consolidationPlan=RESPONSIBILITIES.map(r=>responsibilityState(r.id,inventory)).filter(Boolean).map(r=>({id:r.id,label:r.label,authority:r.authority,present:r.present,conflict:r.conflict,supersedes:r.supersedes,authorityConfirmed:r.authorityConfirmed,runtimeKey:r.runtimeKey||'',runtimeValue:r.runtimeValue||'',runtimeObserved:r.runtimeObserved||'',markerEvidence:r.markerEvidence||[],runtimeFunctions:r.runtimeFunctions||[],runtimeMarker:r.runtimeMarker||'',recommendation:r.conflict?'Autoridade final desta responsabilidade não foi confirmada; revisar instaladores.':r.authorityConfirmed&&r.supersededPresent.length?'Autoridade final confirmada; arquivos anteriores permanecem carregados apenas em responsabilidades delegadas.':r.authorityConfirmed?'Autoridade final confirmada.':r.present.length?'Responsabilidade observada, mas sem prova de autoridade final.':'Não medido nesta sessão.'}));
  return {kind:'hlgb_authority_map',version:V,build:BUILD,at:new Date().toISOString(),appVersion:sid(window.HLGB_RELEASE_VERSION||''),measurement:'runtime-current-session',scriptInventory:inventory,scriptsCount:inventory.uniqueFiles.length,scripts:inventory.uniqueFiles,families,runtimeVersions:runtimeVersionEvidence(),consolidationPlan,retirementPlan:[],summary:{fail,warn,pass:families.length-fail-warn,result:fail?'Falhou':warn?'Atenção':'Aprovado'}};
 }
 function fileStamp(){return new Date().toISOString().replace(/[:.]/g,'-')}
@@ -197,7 +201,7 @@ function hygieneBootEvidence9505(){
   const summary=b?.summary;
   if(!summary||typeof summary!=='object')return null;
   return {hiddenRenders:Number(summary.hiddenRenders)||0,duplicateLoadGroups:Number(summary.duplicateLoadGroups)||0,
-   slowSyncCalls:Number(summary.slowSyncCalls)||0,preInstrumentationGapMs:Number(b?.timeline?.coverage?.preInstrumentationGapMs)||0};
+   slowSyncCalls:Number(summary.slowSyncCalls)||0,slowAsyncCalls:Number(summary.slowAsyncCalls)||0,failedCalls:Number(summary.failedCalls)||0,preInstrumentationGapMs:Number(b?.timeline?.coverage?.preInstrumentationGapMs)||0};
  }catch(e){return null}
 }
 function hygieneRender9503(report){
@@ -260,7 +264,7 @@ async function hygieneRun9503(){
   if(item.chain?.depth>8||item.chain?.cycle)deep.push({family:f.label,fn:item.name,depth:item.chain.depth,cycle:item.chain.cycle});
  const report={kind:'hlgb_code_hygiene',version:'95.05',at:new Date().toISOString(),
   readOnly:true,code,scriptDuplicateExecutions:duplicates.map(x=>({file:x.file,dom:x.dom,resource:x.resource})),
-  deepChains:deep,authorityConflicts:(authority.consolidationPlan||[]).filter(x=>x.conflict).map(x=>({id:x.id,present:x.present})),
+  deepChains:deep,authorityConflicts:(authority.consolidationPlan||[]).filter(x=>x.conflict).map(x=>({id:x.id,present:x.present,runtimeExpected:x.runtimeValue,runtimeObserved:x.runtimeObserved,markerEvidence:x.markerEvidence})),
   boot:hygieneBootEvidence9505(),cache:await hygieneCachePreview9503()};
  report.reviewPriorities=hygieneEvidencePlan9505(report);
  hygieneLast9503=report;hygieneRender9503(report);return report;
