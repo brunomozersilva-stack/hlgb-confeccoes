@@ -132,6 +132,8 @@ jobs:
         run: node tests/auditor-autocorrect-v9446-runtime.js
       - name: Convergência rápida real v94.47
         run: node tests/auditor-autocorrect-v9447-runtime.js
+      - name: Recuperação de quota com arquivo técnico confirmado e preservação WAL
+        run: node tests/auditor-quota-archive-v9917-browser.cjs
       - name: Prova residual real v94.48
         run: node tests/auditor-autocorrect-v9448-runtime.js
       - name: Reconciliação de produção nas três filas

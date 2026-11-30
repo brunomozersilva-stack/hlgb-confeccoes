@@ -94,7 +94,7 @@ async function isolateProductionRecordLearning(reason='v9446'){
   const at=nowIso();all[key]={recipeId:'production-reconcile-record',parentRecipeId:'production-reconcile',fingerprint:'production|'+id,scope:'record',level:'B',observations:0,attempts:0,verifiedSuccesses:0,failures:0,recurrences:0,confidence:0.85,firstSeenAt:at,firstSeenVersion:V,lastSeenAt:at,lastSeenVersion:V,proofType:'',seededBy:'94.46-record-learning-scope'};dirty=true;seeded.push({key,id,confidence:0.85});
  }
  let storage=dirty?saveLearning9915(snapshot,all):{ok:true};let archive=null;
- if(!storage.ok&&storage.error==='quota-exceeded'){archive=await archiveReportCaches9917();if(archive.moved>0&&authReady())storage=saveLearning9915(snapshot,all)}const saved=storage.ok;
+ if(!storage.ok&&storage.error==='quota-exceeded'){const actor=archiveActor9917();archive=await archiveReportCaches9917();if(archive.moved>0&&authReady()&&actor&&archiveActor9917()===actor)storage=saveLearning9915(snapshot,all)}const saved=storage.ok;
  if(saved){state.isolations+=changes.length;state.seeded+=seeded.length}
  const general=all['production-reconcile|general'];
  const out={version:V,reason,changed:saved&&dirty,saved,storageError:storage.error||null,archiveRecovery:archive,changes,seeded,general:general?{recipeId:sid(general.recipeId),confidence:Number(general.confidence)||0,failures:+general.failures||0,attempts:+general.attempts||0}:null,recordRows:Object.entries(all).filter(([k,r])=>isProductionRecordRow(k,r)).length,at:nowIso()};state.lastIsolation=clone(out);return out;
