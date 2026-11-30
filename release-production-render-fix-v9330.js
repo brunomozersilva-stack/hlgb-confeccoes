@@ -10,7 +10,7 @@ function fixedRenderProduction(){
   if(!source||!Array.isArray(source.production)){el.innerHTML='<div role="alert" class="sub">Dados de produção ainda não disponíveis. Confira a sincronização.</div>';return}
   const escapeText=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
   const makeTable=(headers,rows)=>typeof table==='function'?table(headers,rows):'<div style="overflow-x:auto"><table><thead><tr>'+headers.map(x=>'<th>'+escapeText(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
-  const safeId=v=>escapeText(JSON.stringify(String(v??'')));
+  const safeId=v=>escapeText(JSON.stringify(typeof v==='number'&&Number.isFinite(v)?v:String(v??'')));
   const f=document.getElementById('prodFilter')?.value||'';
   let invalidRows9916=0;
   const arr=source.production.filter(p=>{
