@@ -13,7 +13,9 @@ const state={version:V,running:false,runs:0,preparations:0,baseLoads:0,isolation
 const sid=v=>String(v??'');
 const clone=v=>{try{return structuredClone(v)}catch(e){try{return JSON.parse(JSON.stringify(v))}catch(_){return v}}};
 const readJson=(k,f)=>{try{const x=JSON.parse(localStorage.getItem(k)||'null');return x??f}catch(e){return f}};
-const writeJson=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+function storageError9915(e){const name=sid(e?.name||'');return name==='QuotaExceededError'||name==='NS_ERROR_DOM_QUOTA_REACHED'?'quota-exceeded':name==='SecurityError'?'storage-denied':name==='SyntaxError'?'invalid-json':'storage-unavailable'}
+function readLearning9915(){try{const raw=localStorage.getItem(LEARNING_KEY),all=raw===null?{}:JSON.parse(raw);if(!all||typeof all!=='object'||Array.isArray(all))return {ok:false,error:'invalid-learning-shape'};return {ok:true,raw,all}}catch(e){return {ok:false,error:storageError9915(e)}}}
+function saveLearning9915(snapshot,all){try{if(localStorage.getItem(LEARNING_KEY)!==snapshot.raw)return {ok:false,error:'concurrent-learning-change'};const text=JSON.stringify(all);localStorage.setItem(LEARNING_KEY,text);return localStorage.getItem(LEARNING_KEY)===text?{ok:true}:{ok:false,error:'readback-mismatch'}}catch(e){return {ok:false,error:storageError9915(e)}}}
 const nowIso=()=>new Date().toISOString();
 function authReady(){return window.__HLGB_AUTH_READY===true}
 function stamp(){try{if((parseFloat(sid(window.HLGB_RELEASE_VERSION))||0)<94.46)window.HLGB_RELEASE_VERSION=V;const el=document.querySelector?.('#appShell .logo small');if(el&&(parseFloat(sid(el.textContent).replace(/^v/i,''))||0)<94.46)el.textContent='v'+V}catch(e){}}
@@ -30,15 +32,18 @@ async function ensureBase(){return baseReady()?true:loadScript()}
 function recordKey(id){return 'production-reconcile|production|'+sid(id)}
 function isProductionRecordRow(key,row){return key.startsWith('production-reconcile|production|')||sid(row?.fingerprint).startsWith('production|')}
 async function isolateProductionRecordLearning(reason='v9446'){
- const all=learningStore(),changes=[],seeded=[];let dirty=false;
+ const changes=[],seeded=[];let dirty=false;
+ let candidates=[];
+ try{const x=await window.hlgbProductionReconcile9439?.candidates?.();if(Array.isArray(x))candidates=x}catch(e){state.lastError=sid(e?.message||e)}
+ // Read after asynchronous candidate discovery; never overwrite an unreadable store.
+ const snapshot=readLearning9915();if(!snapshot.ok){const out={version:V,reason,saved:false,changed:false,storageError:snapshot.error,changes:[],seeded:[],recordRows:null,at:nowIso()};state.lastIsolation=clone(out);return out}
+ const all=snapshot.all;
  for(const [key,raw] of Object.entries(all)){
   if(!raw||typeof raw!=='object'||!isProductionRecordRow(key,raw))continue;
   if(sid(raw.recipeId)==='production-reconcile-record'&&sid(raw.parentRecipeId)==='production-reconcile'&&sid(raw.scope)==='record')continue;
   const row={...raw,recipeId:'production-reconcile-record',parentRecipeId:'production-reconcile',scope:'record',isolatedBy:'94.46-record-learning-scope',isolatedAt:nowIso()};
   all[key]=row;dirty=true;changes.push({key,confidence:Number(raw.confidence)||0,failures:+raw.failures||0,fromRecipeId:sid(raw.recipeId),toRecipeId:row.recipeId});
  }
- let candidates=[];
- try{const x=await window.hlgbProductionReconcile9439?.candidates?.();if(Array.isArray(x))candidates=x}catch(e){state.lastError=sid(e?.message||e)}
  for(const c of candidates){
   const id=sid(c?.id);if(!id)continue;const key=recordKey(id),existing=all[key];
   if(existing){
@@ -49,10 +54,10 @@ async function isolateProductionRecordLearning(reason='v9446'){
   }
   const at=nowIso();all[key]={recipeId:'production-reconcile-record',parentRecipeId:'production-reconcile',fingerprint:'production|'+id,scope:'record',level:'B',observations:0,attempts:0,verifiedSuccesses:0,failures:0,recurrences:0,confidence:0.85,firstSeenAt:at,firstSeenVersion:V,lastSeenAt:at,lastSeenVersion:V,proofType:'',seededBy:'94.46-record-learning-scope'};dirty=true;seeded.push({key,id,confidence:0.85});
  }
- const saved=dirty?writeJson(LEARNING_KEY,all):true;
+ const storage=dirty?saveLearning9915(snapshot,all):{ok:true};const saved=storage.ok;
  if(saved){state.isolations+=changes.length;state.seeded+=seeded.length}
  const general=all['production-reconcile|general'];
- const out={version:V,reason,changed:saved&&dirty,saved,changes,seeded,general:general?{recipeId:sid(general.recipeId),confidence:Number(general.confidence)||0,failures:+general.failures||0,attempts:+general.attempts||0}:null,recordRows:Object.entries(all).filter(([k,r])=>isProductionRecordRow(k,r)).length,at:nowIso()};state.lastIsolation=clone(out);return out;
+ const out={version:V,reason,changed:saved&&dirty,saved,storageError:storage.error||null,changes,seeded,general:general?{recipeId:sid(general.recipeId),confidence:Number(general.confidence)||0,failures:+general.failures||0,attempts:+general.attempts||0}:null,recordRows:Object.entries(all).filter(([k,r])=>isProductionRecordRow(k,r)).length,at:nowIso()};state.lastIsolation=clone(out);return out;
 }
 async function prepare(reason='auditor-v9446'){
  state.preparations++;
@@ -81,7 +86,7 @@ async function run(opts={}){
  if(state.running||!authReady())return false;state.running=true;state.runs++;state.lastAt=nowIso();state.lastError='';stamp();
  try{
   const prep=await prepare(opts.reason||'auditor-run-v9446');if(!prep.ok){const out=failure(prep,prep.error);state.lastSummary=clone(out);if(opts.render!==false)render(out);return out}
-  const preIsolation=await isolateProductionRecordLearning((opts.reason||'v9446')+'-before-run');
+  const preIsolation=await isolateProductionRecordLearning((opts.reason||'v9446')+'-before-run');if(!preIsolation.saved){const out=failure({...prep,ok:false,ready:false,recordLearningIsolation:preIsolation},'Armazenamento do aprendizado indisponível: '+preIsolation.storageError);state.lastSummary=clone(out);if(opts.render!==false)render(out);return out}
   const raw=await window.hlgbAuditorAutoCorrect9444.run({...opts,render:false,download:false,reason:opts.reason||'v9446'});if(raw===false)throw new Error('Autocorretor v94.44 retornou false');
   const postIsolation=await isolateProductionRecordLearning((opts.reason||'v9446')+'-after-run');
   const out=upgrade(raw,prep,preIsolation,postIsolation);state.lastSummary=clone(out);if(opts.render!==false)render(out);if(opts.download===true){try{window.hlgbAuditorAutoCorrect9441?.downloadReport?.(out.report)}catch(e){state.lastError=sid(e?.message||e)}}return out;

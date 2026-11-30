@@ -67,6 +67,8 @@ jobs:
         run: node tests/auditor-autocorrect-v9444-learning.js
       - name: Confiança por registro isolada v94.46
         run: node tests/auditor-autocorrect-v9446-learning.js
+      - name: Auditoria de contingência sem reparo quando armazenamento falha
+        run: node tests/auditor-storage-contingency-v9915.cjs
       - name: Convergência rápida sem reprocessar histórico v94.47
         run: node tests/auditor-autocorrect-v9447-fast.js
       - name: Prova residual distingue técnico de negócio v94.48
