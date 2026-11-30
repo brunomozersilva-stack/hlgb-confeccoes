@@ -723,7 +723,7 @@ function compareAuditRegression9789(current,history){
   const scope=r=>JSON.stringify([r.auditorVersion,r.user,r.browser,r.mode,r.activePage,r.viewport.width,r.viewport.height,r.viewport.devicePixelRatio]);
   const eligible=history.filter(r=>valid(r)&&String(r.id)!==String(current.id)&&time(r.completedAt)<time(current.completedAt)&&scope(r)===scope(current)).sort((a,b)=>time(b.completedAt)-time(a.completedAt));
   const prior=eligible[0];if(!prior)return empty('no-comparable-baseline');
-  if(eligible.filter(r=>time(r.completedAt)===time(prior.completedAt)).length!==1)return empty('ambiguous-baseline');
+  if(eligible.filter(r=>time(r.completedAt)===time(prior.completedAt)).length!==1||eligible.filter(r=>String(r.id)===String(prior.id)).length!==1)return empty('ambiguous-baseline');
   const index=r=>{const m=new Map();for(const c of r.checks){
    if(typeof c?.code!=='string'||!/^[A-Za-z0-9_:.\/-]{1,160}$/.test(c.code)||typeof c.category!=='string'||c.category.length>100)continue;
    // Page-scoped checks must refer to the same page. Repeated identities are ambiguous.
@@ -764,7 +764,7 @@ function compareAuditRegression9789(current,history){
 }
 function auditRegression9789(run){return compareAuditRegression9789(run,auditRunsCache)}
 function regressionText9789(run){
- const r=auditRegression9789(run);if(r.state!=='local-comparison')return '\nComparação de regressões: sem auditoria anterior comparável.\n';
+ const r=auditRegression9789(run);if(r.state!=='local-comparison')return '\nComparação de regressões: '+(r.state==='ambiguous-baseline'?'histórico anterior ambíguo; nenhuma comparação segura.':'sem auditoria anterior comparável.')+'\n';
  const c=r.counts;let s='\nCOMPARAÇÃO DE REGRESSÕES (mesmo contexto local; não confirma causa)\nAnterior: '+r.baselineAt+' · '+r.baselineVersion+'\nRegrediram: '+c.regressed+' | Melhoraram: '+c.improved+' | Persistem: '+c.persistent+' | Ausentes: '+c.missing+' | Novas: '+c.newCheck+' | Ambíguas: '+c.ambiguous+'\n';
  for(const x of r.rows.slice(0,100))s+=x.change+' · '+x.category+' · '+x.code+' · '+(x.before??'—')+' → '+(x.after??'—')+'\n';
  if(r.rows.length>100)s+='Mais '+(r.rows.length-100)+' ocorrências na comparação JSON.\n';

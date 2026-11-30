@@ -17,3 +17,5 @@ const multi=ctx.compareAuditRegression9789(current,[base,earlier]);assert.equal(
 const missing={...earlier,checks:[]};assert.equal(ctx.compareAuditRegression9789(current,[base,missing]).recurrence.returned,0);
 assert.equal(ctx.compareAuditRegression9789(current,[base,earlier,{...earlier,id:'duplicate-time'}]).recurrence.returned,0);
 assert.ok(!JSON.stringify(multi.recurrence).includes('PERSONAL-EXAMPLE'));assert.ok(!JSON.stringify(multi.recurrence).includes('SECRET-EXAMPLE'));
+
+assert.equal(ctx.compareAuditRegression9789(current,[base,{...base,completedAt:'2026-11-24T09:00:00Z'}]).state,'ambiguous-baseline');

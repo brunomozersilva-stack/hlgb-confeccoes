@@ -126,8 +126,10 @@ function lazyPersonnel9906(config){
   if(flights.has(k))return flights.get(k);
   const script=document.createElement('script');script.src=config[k];script.async=true;script.dataset.hlgbLazyPersonnel9906=k;
   let resolve;const flight=new Promise(r=>{resolve=r});flights.set(k,flight);states.set(k,'loading');
-  let settled=false;
-  function finish(ok){if(settled)return;settled=true;flights.delete(k);states.set(k,ok?'ready':'failed');if(!ok)script.remove();resolve(ok)}
+  let settled=false,watchdog=null;
+  function finish(ok){if(settled)return;settled=true;clearTimeout(watchdog);flights.delete(k);states.set(k,ok?'ready':'failed');if(!ok)script.remove();resolve(ok)}
+  // Pure engines have no operational side effects. Release a stalled request for retry.
+  watchdog=setTimeout(()=>finish(ready(k)),30000);
   script.addEventListener('load',()=>finish(ready(k)),{once:true});script.addEventListener('error',()=>finish(false),{once:true});
   try{document.head.appendChild(script)}catch(_){finish(false)}
   return flight;
@@ -150,7 +152,7 @@ function lazyPersonnel9906(config){
    if(wait===null){
     info.textContent='O módulo ainda está carregando. Você pode continuar nas funções originais da Folha ou tentar novamente sem duplicar o carregamento.';
     // An eventual success should mount without requiring another click.
-    flights.get(k)?.then(ok=>{if(ok&&box.isConnected&&auth()&&active()){box.remove();render()}});
+    flights.get(k)?.then(ok=>{if(!box.isConnected||!auth()||!active())return;if(ok||ready(k)){box.remove();render()}else if(!busy){info.textContent='O carregamento excedeu o limite ou falhou. Tente carregar novamente; as funções originais continuam disponíveis.';retry.disabled=false}});
    }else info.textContent='Não foi possível carregar este módulo. As funções originais continuam disponíveis.';
    retry.disabled=false;
   }
@@ -165,6 +167,7 @@ function lazyPersonnel9906(config){
  }
  root.hlgbLazyPersonnel9906=Object.freeze({mount,register(cb){if(typeof cb==='function')callbacks.add(cb);watch()},status:()=>Object.fromEntries(Object.keys(catalog).map(k=>[k,ready(k)?'ready':states.get(k)||'deferred']))});
  root.addEventListener('hlgb:authenticated',watch);root.addEventListener('hlgb:logout',()=>document.querySelectorAll('[data-hlgb-lazy-personnel-status]').forEach(x=>x.remove()));
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){watch();for(const cb of callbacks)cb()}});
 }
 const personnelConfig9906='<script>('+lazyPersonnel9906.toString()+')('+JSON.stringify(Object.fromEntries(Object.entries(personnel9906).map(([k,f])=>[k,'./'+f+'?fresh='+ts])))+');<\/script>';
 const dossierConfig9893='<script>window.__HLGB_LAZY_DOSSIER_9893='+JSON.stringify({url:'./'+lazyDossier9893+'?fresh='+ts})+';<\/script>';

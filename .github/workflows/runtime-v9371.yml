@@ -7,6 +7,8 @@ on:
     paths:
       - 'release-runtime-performance-v9371.js'
       - 'tests/runtime-v9371-webkit.js'
+      - 'app-stable3.html'
+      - 'tests/lazy-personnel-retry-v9914.cjs'
       - '.github/workflows/runtime-v9371.yml'
   workflow_dispatch:
 jobs:
@@ -35,6 +37,8 @@ jobs:
           sleep 2
       - name: Correções runtime v93.71 WebKit
         run: node tests/runtime-v9371-webkit.js
+      - name: Recuperação de módulo RH travado
+        run: node tests/lazy-personnel-retry-v9914.cjs
       - name: Matéria-prima sem rerender desnecessário
         run: node tests/material-health-v9371-webkit.js
       - name: Integração produção v93.71 WebKit

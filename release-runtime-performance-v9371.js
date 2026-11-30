@@ -19,24 +19,28 @@ function stopIntervalByPreview(match){
 // renderizadores próprios e deve atualizar quando a tela é usada, não em loop global.
 stopIntervalByPreview(/refreshAll9252/);
 function activePage(){return document.querySelector('.page.active')?.id||''}
-const refreshStats={scheduled:0,coalesced:0,skipped:0,executed:0,canceled:0};let refreshPending=false,refreshTimer=null,refreshEpoch=0;
+const refreshStats={scheduled:0,coalesced:0,skipped:0,executed:0,canceled:0,unrelatedClicks:0,denied:0};
+const relevant=p=>p==='relatorios'||p==='cortadores';
+const allowed=p=>{try{return window.__HLGB_AUTH_READY===true&&relevant(p)&&(typeof canOpenPage!=='function'||canOpenPage(p)===true)}catch(_){return false}};let refreshPending=false,refreshTimer=null,refreshEpoch=0;
 function refreshVisibleLegacy(){
  try{
   if(document.hidden||window.__HLGB_AUTH_READY===false){refreshStats.skipped++;return false}
   const p=activePage(),api=window.hlgbImprovements9252;
   if(!api)return;
+  if(!allowed(p)){refreshStats.denied++;return false}
   if(p==='relatorios'&&typeof api.ensureReports9252==='function'){api.ensureReports9252();refreshStats.executed++}
   else if(p==='cortadores'&&typeof api.ensureCutterGroups==='function'){api.ensureCutterGroups();refreshStats.executed++}
   else refreshStats.skipped++;
  }catch(e){console.warn('[HLGB '+V+'] refresh visível',e)}
 }
 function scheduleVisibleRefresh(){
- if(document.hidden||window.__HLGB_AUTH_READY===false){refreshStats.skipped++;return false}
+ if(document.hidden||!allowed(activePage())){refreshStats.skipped++;return false}
  if(refreshPending){refreshStats.coalesced++;return false}
  refreshPending=true;refreshStats.scheduled++;const epoch=refreshEpoch;refreshTimer=setTimeout(()=>{if(epoch!==refreshEpoch)return;refreshTimer=null;refreshPending=false;refreshVisibleLegacy()},80);return true;
 }
 document.addEventListener('click',e=>{
  const nav=e.target?.closest?.('[data-page],button,a,[role="button"]');if(!nav)return;
+ if(!relevant(activePage())){refreshStats.unrelatedClicks++;return} // activation observer handles actual navigation
  scheduleVisibleRefresh();
 },true);
 window.addEventListener('hlgb:logout',()=>{refreshEpoch++;if(refreshPending)refreshStats.canceled++;if(refreshTimer!==null)clearTimeout(refreshTimer);refreshTimer=null;refreshPending=false});
@@ -48,7 +52,7 @@ function watchReportPages9905(){
  if(!pageObserver9905)pageObserver9905=new MutationObserver(records=>{if(records.some(r=>r.target.classList?.contains('active')&&!String(r.oldValue||'').split(/\s+/).includes('active')))scheduleVisibleRefresh()});
  for(const id of ['relatorios','cortadores']){const page=document.getElementById(id);if(page&&!watched9905.has(page)){watched9905.add(page);pageObserver9905.observe(page,{attributes:true,attributeFilter:['class'],attributeOldValue:true})}}
 }
-watchReportPages9905();document.addEventListener('DOMContentLoaded',watchReportPages9905,{once:true});window.addEventListener('hlgb:authenticated',watchReportPages9905);
+watchReportPages9905();document.addEventListener('DOMContentLoaded',watchReportPages9905,{once:true});window.addEventListener('hlgb:authenticated',()=>{watchReportPages9905();scheduleVisibleRefresh()});
 
 function installClassifier(){
  const smart=window.hlgbAuditorSmart;
