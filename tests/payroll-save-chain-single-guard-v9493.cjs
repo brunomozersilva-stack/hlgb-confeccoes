@@ -19,6 +19,7 @@ const ctx={window,console,structuredClone,localStorage,indexedDB:undefined,
  setTimeout:()=>1,clearTimeout:()=>{},queueMicrotask,Promise,Date,Map,Set,JSON,Number,String,Math,encodeURIComponent};
 vm.createContext(ctx);vm.runInContext(code,ctx);
 const api=window.hlgbHubFinanceWal9451;
+let genericCalls=0,enqueueCalls=0;window.save=()=>{genericCalls++};window.enqueue955=async()=>{enqueueCalls++;return {queued:true}};api.install();
 function markerCount(){
  let fn=window.hlgbRecordSaveWithRetry,seen=new Set(),n=0,depth=0;
  while(typeof fn==='function'&&!seen.has(fn)&&depth++<64){
@@ -49,5 +50,7 @@ function markerCount(){
  await window.hlgbRecordSaveWithRetry('employees','person1',{name:'Test'},false);
  assert.equal(writes,2,'other modules still save exactly once');
  assert.equal(markerCount(),1);
+ for(let i=0;i<5;i++){for(const key of ['save','enqueue955']){const old=window[key];const outer=function(...args){return old.apply(this,args)};outer.__original=old;window[key]=outer}api.install()}
+ assert.equal(api.status().saveInstalls,1);assert.equal(api.status().enqueueInstalls,1);window.save();await window.enqueue955('employees','person2',{id:'person2'});assert.equal(genericCalls,1);assert.equal(enqueueCalls,1);
  console.log('PASS v94.93: persistent single payroll save guard, one remote proof and one write per changed business payload');
 })().catch(e=>{console.error(e);process.exitCode=1});
