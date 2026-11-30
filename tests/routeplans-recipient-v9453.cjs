@@ -3,11 +3,11 @@ const text=fs.readFileSync('release-operations-pack.js','utf8');
 const start=text.indexOf('const routeSync9453='),end=text.indexOf('function renderRoutes(){',start);
 assert(start>0&&end>start,'route refresh implementation exists');
 const src=text.slice(start,end);
-let now=100000,reads=0,redraws=0;
+let now=100000,reads=0,redraws=0,guardReads=0,guardFailed=false,afterRead=null,ids=[];
 const database={routePlans:[]},snapshots={routePlans:new Map()};
 let remote=[{module:'routePlans',entity_id:'route-test',revision:1,updated_at:'2026-11-03T18:00:00Z',deleted_at:null,data:{id:'route-test',date:'2026-11-03',stops:[{name:'Roseli'}]}}];
 const store={};
-const ctx={window:{},db:database,cloudAccessToken:'test',cloudRequest:async()=>{reads++;return remote},
+const ctx={window:{__HLGB_AUTH_READY:true,cloudUser:{id:'A'},hlgbWalIdbGuard9536:{probe:async()=>{guardReads++;if(guardFailed)throw Error('IDB failed')},ids:()=>new Set(ids),status:()=>({readFailed:false,localReadFailed:false,unsupported:false,probes:1})}},db:database,cloudAccessToken:'test',cloudRequest:async()=>{reads++;afterRead?.();return remote},
  hlgbRecordSnapshots:snapshots,localStorage:{getItem:k=>store[k]||null},
  document:{hidden:false,querySelector:s=>s==='#rotas9249.page.active'?{}:null,addEventListener:()=>{}},
  Date,JSON,Number,String,Object,Array,console,
@@ -28,8 +28,12 @@ vm.createContext(ctx);vm.runInContext(src,ctx);
  assert.equal(await ctx.window.hlgbRouteSync9453.refresh(true),false);
  assert.equal(database.routePlans[0].stops.length,2,'pending local edit must be preserved');
  delete store.hlgb_records_pending_v91;
- ctx.window.hlgbWalIdbGuard9536={ids:()=>new Set(['routePlans::route-test'])};
+ ids=['routePlans::route-test'];
  assert.equal(await ctx.window.hlgbRouteSync9453.refresh(true),false);
  assert.equal(database.routePlans[0].stops.length,2,'IndexedDB-only pending route must be preserved');
+ ids=[];guardFailed=true;const before=reads;assert.equal(await ctx.window.hlgbRouteSync9453.refresh(true),false);assert.equal(reads,before);guardFailed=false;
+ afterRead=()=>{ids=['routePlans::route-test']};assert.equal(await ctx.window.hlgbRouteSync9453.refresh(true),false);assert.equal(database.routePlans[0].stops.length,2);ids=[];
+ afterRead=()=>{ctx.window.cloudUser={id:'B'}};assert.equal(await ctx.window.hlgbRouteSync9453.refresh(true),false);assert.equal(database.routePlans[0].stops.length,2);afterRead=null;
+ store.hlgb_records_pending_v91='{broken';assert.equal(await ctx.window.hlgbRouteSync9453.refresh(true),false);delete store.hlgb_records_pending_v91;assert.ok(guardReads>=2);
  console.log('PASS routePlans recipient fallback: new route, revision, no redraw on equal revision, pending preserved');
 })().catch(e=>{console.error(e);process.exitCode=1});
