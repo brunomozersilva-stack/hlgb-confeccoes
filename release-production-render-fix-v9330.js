@@ -59,6 +59,8 @@ function loadVisualLauncher(){
   }catch(e){console.warn('[HLGB] lançador do teste visual',e)}
 }
 function boot(){install();stamp();loadVisualLauncher();let n=0,t=setInterval(()=>{n++;install();if(n>=20)clearInterval(t)},250);window.hlgbProductionRenderFix9330={version:V,install}}
+// Install the synchronous renderer before later visibility wrappers capture the legacy implementation. No rendering or data access at install time.
+install();
 if(typeof window.hlgbAfterLogin==='function')window.hlgbAfterLogin(()=>setTimeout(boot,50),0);else if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 console.info('[HLGB] v'+V+' correção de renderização da Produção ativa');
 })();
