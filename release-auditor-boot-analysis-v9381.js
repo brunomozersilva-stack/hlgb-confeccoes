@@ -30,6 +30,7 @@ function failureKind9916(value){
  if(/aborterror|operation was aborted/i.test(s))return 'aborted';
  return s?'other-error':'message-unavailable';
 }
+function missingSymbol9922(value){const s=sid(value).slice(0,300),m=s.match(/(?:can't find variable:\s*|cannot access\s+['\"]?)([A-Za-z_$][\w$]{0,63})/i)||s.match(/^([A-Za-z_$][\w$]{0,63}) is not defined/i);const k=m?.[1]||'';return ['db','esc','table','getOrderByProduction','orderProductSummary','productionDestinationName','fmtDate','priorityBadge','hlgbProductionDone9196','renderProduction','localSaveOnly','window','document'].includes(k)?k:null}
 function analyze(){
  const timeline=window.hlgbBootTimeline9379?.snapshot?.()||null,trace=window.hlgbAuditorCallTrace9380?.snapshot?.()||null;
  if(!timeline||!trace)return {kind:'hlgb_boot_analysis',version:V,status:'unavailable',reason:'Linha do tempo ou rastreamento de chamadas indisponível.',timeline:!!timeline,trace:!!trace};
@@ -44,7 +45,7 @@ function analyze(){
  const duration=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
  const calls=[];for(const s of starts){const k=identity(s),r=k?terminal.get(k):legacyPairs.get(s.seq),end=r&&r.seq>s.seq?r:null,asyncEnd=k?asyncTerminal.get(k):null,asyncDone=end&&asyncEnd&&asyncEnd.seq>end.seq?asyncEnd:null;
   const syncDurationMs=duration(end?.data?.syncDurationMs??end?.data?.durationMs),asyncDurationMs=duration(asyncDone?.data?.totalDurationMs);
-  calls.push({name:s.name,kind:s.type.split(':')[0],atMs:s.monoMs,authReady:s.authReady,sessionRestoring:!!s.sessionRestoring,activePage:s.activePage,appVisible:s.appVisible,blockedByEarlyGate:!!(s.data?.blockedByEarlyGate||end?.data?.blockedByEarlyGate),caller:topFrame(s.data?.stack),syncDurationMs,asyncDurationMs,outcome:!end?'unpaired':end.type.endsWith(':throw')?'throw':end.data?.promise===true?(asyncDone?asyncDone.type.endsWith(':reject')?'reject':'resolved':'async-unobserved'):'returned',correlation:k?'id':'legacy-stack',failureKind:end?.type.endsWith(':throw')?failureKind9916(end.data?.error):asyncDone?.type.endsWith(':reject')?failureKind9916(asyncDone.data?.error):null});
+  calls.push({name:s.name,kind:s.type.split(':')[0],atMs:s.monoMs,authReady:s.authReady,sessionRestoring:!!s.sessionRestoring,activePage:s.activePage,appVisible:s.appVisible,blockedByEarlyGate:!!(s.data?.blockedByEarlyGate||end?.data?.blockedByEarlyGate),caller:topFrame(s.data?.stack),syncDurationMs,asyncDurationMs,outcome:!end?'unpaired':end.type.endsWith(':throw')?'throw':end.data?.promise===true?(asyncDone?asyncDone.type.endsWith(':reject')?'reject':'resolved':'async-unobserved'):'returned',correlation:k?'id':'legacy-stack',failureKind:end?.type.endsWith(':throw')?failureKind9916(end.data?.error):asyncDone?.type.endsWith(':reject')?failureKind9916(asyncDone.data?.error):null,missingSymbol:end?.type.endsWith(':throw')?missingSymbol9922(end.data?.error):asyncDone?.type.endsWith(':reject')?missingSymbol9922(asyncDone.data?.error):null});
  }
  const missing=calls.filter(x=>x.syncDurationMs===null).length,dropped=Number(trace.coverage?.droppedEvents||0),asyncMeasured=calls.filter(x=>x.asyncDurationMs!==null),asyncPending=calls.filter(x=>x.outcome==='async-unobserved').length;
  const loads=calls.filter(x=>x.kind==='load'||x.kind==='boot'),renders=calls.filter(x=>x.kind==='render');
