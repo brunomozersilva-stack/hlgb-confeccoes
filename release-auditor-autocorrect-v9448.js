@@ -175,7 +175,7 @@ function summarizeRouteDuplicates9595(entries){
 }
 /* v97.08 — triagem por módulo usando a mesma fotografia local da prova. */
 function summarizeWalModules9708(result,entries){
- const known=new Set(['routePlans','diagnosticsIssues','issues','projectionInvoices','orders','cuts','materialChecklists','payroll','hubFinanceEntries','factionPayments','production','factions']);
+ const known=new Set(['routePlans','systemIssues','diagnosticsIssues','issues','projectionInvoices','orders','cuts','materialChecklists','payroll','hubFinanceEntries','factionPayments','production','factions']);
  const key=x=>JSON.stringify([sid(x?.module),sid(x?.id),sid(x?.opId)]);
  const proofs=new Map(),groups=new Map(),counts={matched:0,different:0,missing:0,unverified:0};
  for(const p of Array.isArray(result?.items)?result.items:[]){const k=key(p);if(!proofs.has(k))proofs.set(k,[]);proofs.get(k).push(p)}
@@ -205,17 +205,18 @@ function renderWalModules9708(r){
 /* v95.93: consulta ampliada SOMENTE leitura: nenhuma escrita nem ACK.
    Não exporta dados de negócio; somente opId, status e nomes de campos. */
 async function reviewWalAll9593(onProgress){
+ const owner=contingencyActor9915();
  if(!authReady())throw new Error('Entre no HLGB antes de conferir a WAL.');
  const verify=window.hlgbAuditorAutoCorrect9447?.verifyWalReadOnly9593;
  if(typeof verify!=='function')throw new Error('Verificador ampliado indisponível.');
  let snapshot=null;
- const result=await verify(60,onProgress,rows=>{snapshot=rows});
- if(!authReady())throw new Error('Sessão encerrada durante a conferência.');
+ const result=await verify(60,p=>{if(authReady()&&contingencyActor9915()===owner)onProgress?.(p)},rows=>{snapshot=rows});
+ if(!authReady()||contingencyActor9915()!==owner||result.status==='session-changed')throw new Error('Sessão alterada durante a conferência.');
  if(result.snapshotStable===false)snapshot=null;
  result.moduleReview9708=summarizeWalModules9708(result,snapshot);
  result.routeDuplicateReview9595=Array.isArray(snapshot)?summarizeRouteDuplicates9595(snapshot):{status:'unavailable',error:'Fotografia local compartilhada indisponível',duplicateCopies:null,groups:[]};
  snapshot=null;
- state.lastWalReview9593=clone(result);
+ state.lastWalReview9593=clone(result);state.lastWalReviewOwner9918=owner;
  return result;
 }
 function walReviewText9593(r){
@@ -227,7 +228,7 @@ function walReviewText9593(r){
    (Number(r?.routeDuplicateReview9595?.duplicateCopies)>0?' ATENÇÃO: '+Number(r.routeDuplicateReview9595.duplicateCopies)+' cópias adicionais de rotas equivalentes na WAL; não reenviar tudo sem conciliação.':'');
 }
 function downloadWalReview9593(result=state.lastWalReview9593){
- if(!result)throw new Error('Faça a conferência antes de baixar o resultado.');
+ if(!result||!authReady()||state.lastWalReviewOwner9918!==contingencyActor9915())throw new Error('Faça a conferência nesta sessão antes de baixar o resultado.');
  const payload={kind:'hlgb_wal_read_only_remote_review',version:'95.93',at:nowIso(),
   explanation:'Comparação de conteúdo não constitui ACK de opId. Nenhuma operação removida.',
   total:result.total,checked:result.checked,matched:result.matched,different:result.different,
@@ -237,7 +238,7 @@ function downloadWalReview9593(result=state.lastWalReview9593){
   items:(result.items||[]).map(x=>({module:x.module,id:x.id,opId:x.opId,status:x.status,
    revision:x.revision,remoteDeleted:x.remoteDeleted,
    differentFields:Array.isArray(x.differentFields)?x.differentFields:[]})),
-  errors:clone(result.errors||[]),routeDuplicateReview9595:clone(result.routeDuplicateReview9595||null),moduleReview9708:clone(result.moduleReview9708||null)};
+  remoteReadErrorCount:Array.isArray(result.errors)?result.errors.length:0,routeDuplicateReview9595:clone(result.routeDuplicateReview9595||null),moduleReview9708:clone(result.moduleReview9708||null)};
  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob);
  try{
   const a=document.createElement('a');a.href=url;a.download='HLGB-WAL-CONFERENCIA-SEM-ALTERAR-'+nowIso().replace(/[:.]/g,'-')+'.json';
@@ -245,7 +246,7 @@ function downloadWalReview9593(result=state.lastWalReview9593){
  }finally{setTimeout(()=>URL.revokeObjectURL(url),15000)}
  return true;
 }
-function contingencyActor9915(){try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:typeof currentUser==='function'?currentUser()?.id:'')}catch(_){return ''}}
+function contingencyActor9915(){try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id??(typeof currentUser==='function'?currentUser()?.id:''))}catch(_){return ''}}
 async function readOnlyContingency9915(prep){
  const missing=Array.isArray(prep?.missing)?prep.missing:[];
  if(!authReady()||!missing.length||!missing.every(x=>x==='record-learning-storage'||x==='learning-migration-storage'))return null;
@@ -342,7 +343,8 @@ async function run(opts={}){
  finally{state.running=false}
 }
 async function activate(reason='post-auth'){if(!authReady())return false;stamp();const p=await prepare(reason);return !!p.ok}
-window.addEventListener?.('hlgb:authenticated',()=>setTimeout(()=>activate('authenticated-event'),0));
+window.addEventListener?.('hlgb:authenticated',()=>{state.lastWalReview9593=null;state.lastWalReviewOwner9918=null;setTimeout(()=>activate('authenticated-event'),0)});
+window.addEventListener?.('hlgb:logout',()=>{state.lastWalReview9593=null;state.lastWalReviewOwner9918=null});
 window.hlgbAuditorAutoCorrect9448={version:V,state,run,prepare,ensureBase,ensureResidual,render,downloadReport,exportWalPayload:exportWalPayload9494,readWalIndexedDb:readWalIndexedDb9494,
  reviewWalAll9593,downloadWalReview9593,summarizeRouteDuplicates9595,summarizeWalModules9708,cutMaterialsEvidence9711,separationDockEvidence9715,walGuardEvidence9719,reportStamp:()=>authReady()&&state.lastReport?.run?.runId?JSON.stringify([state.lastReport.run.runId,state.lastReport.generatedAt||'',state.lastReport.auditCompleted,state.lastReport.run.executionFailed]):null,exportReport:()=>clone(state.lastReport),status:()=>({...state,authReady:authReady(),baseReady:baseReady(),residualReady:residualReady()})};
 stamp();if(authReady())setTimeout(()=>activate('loaded-after-auth'),0);console.info('[HLGB] v'+V+' Auditor pronto · prova residual de Produção antes da classificação');

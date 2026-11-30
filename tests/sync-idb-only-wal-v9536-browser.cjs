@@ -74,6 +74,8 @@ const fs=require('node:fs');
   // An unreadable local queue is not equivalent to an empty local queue.
   const malformed=await page.evaluate(async()=>{localStorage.setItem('hlgb_durable_wal_v1','{broken');const api=window.hlgbWalIdbGuard9536;const probe=await api.probe();return {probe,status:api.status(),ids:[...api.ids()]}});
   assert.equal(malformed.status.localReadFailed,true);assert.equal(malformed.probe.indexedDbOnly,null);assert.equal(malformed.ids.length,2);
+  const blockedLocal=await page.evaluate(async()=>{let blocked=false;const before=window.__syncReads;try{await window.hlgbRecordLoadBundle({preserveLocal:false})}catch(e){blocked=/indisponível ou ilegível/.test(e.message)}return {blocked,before,after:window.__syncReads}});assert.equal(blockedLocal.blocked,true);assert.equal(blockedLocal.before,blockedLocal.after);
+  const chain=await page.evaluate(()=>{const old=window.hlgbRecordLoadBundle;const next=function(...args){return old.apply(this,args)};next.__original=old;window.hlgbRecordLoadBundle=next;window.hlgbWalIdbGuard9536.install();return next===window.hlgbRecordLoadBundle});assert.equal(chain,true,'do not nest the same probe again');
   const restored=await page.evaluate(async()=>{localStorage.removeItem('hlgb_durable_wal_v1');const api=window.hlgbWalIdbGuard9536;await api.probe();return api.status()});assert.equal(restored.localReadFailed,false);assert.equal(restored.indexedDbOnly,2);
   // Contradictory key/record identity is not an empty or safe queue.
   const invalid=await page.evaluate(async()=>{

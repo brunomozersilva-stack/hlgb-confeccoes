@@ -61,6 +61,6 @@ const summary={passes:1,stopReason:'verificar',needsCode:[{id:'sync:indexeddb-wa
  assert(detailHtml.includes('route-1'));assert(detailHtml.includes('Pendências por módulo'));assert(detailHtml.includes('evidência parcial'));assert(!detailHtml.includes('DO_NOT_EXPORT'));
  assert(detailHtml.includes('hlgbWalReviewDownload9593'));
  assert.equal(win.hlgbAuditorAutoCorrect9448.state.lastWalReview9593.checked,22);
- assert.equal(writes.length,0,'manual comparison does not write localStorage');
+ win.cloudUser={id:'other'};assert.throws(()=>win.hlgbAuditorAutoCorrect9448.downloadWalReview9593(),/nesta sessão/);assert.equal(writes.length,0,'manual comparison does not write localStorage');
  console.log('PASS v95.93: expanded WAL review button, progress, safe details and zero mutations.');
 })().catch(e=>{console.error(e);process.exitCode=1});

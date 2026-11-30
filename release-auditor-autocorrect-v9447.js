@@ -140,7 +140,10 @@ function walRowsReadOnly9482(){
  });
 }
 async function walRemoteReadOnlyProof9482(max=8,notify,localEvidence){
+ const actor=()=>{try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id??(typeof currentUser==='function'?currentUser()?.id:''))}catch(_){return ''}};
+ const owner=actor(),sameSession=()=>authReady()&&actor()===owner;
  const idb=await walRowsReadOnly9482();
+ if(!sameSession())return {mode:'read-only',attempted:false,status:'session-changed',checked:0,total:null,matched:0,different:0,missing:0,unverified:0,removed:0,items:[],errors:[],snapshotStable:false};
  if(idb.status==='ok'&&typeof localEvidence==='function')localEvidence(idb.rows);
  const result={mode:'read-only',attempted:false,status:idb.status,checked:0,matched:0,different:0,missing:0,unverified:0,removed:0,items:[],errors:[],
   total:idb.rows?.length??null,checkedLimit:Math.min(60,Math.max(1,Number(max)||8))};
@@ -151,18 +154,18 @@ async function walRemoteReadOnlyProof9482(max=8,notify,localEvidence){
  const ops=idb.rows.slice(0,result.checkedLimit);
  if(!ops.length){result.status='empty';return result}
  result.unverified=Math.max(0,idb.rows.length-ops.length); // Restante não consultado também exige prova.
- if(!authReady()||navigator?.onLine===false||typeof window.cloudRequest!=='function'){result.status='cloud-api-unavailable';result.unverified=idb.rows.length;return result}
+ if(!sameSession()||navigator?.onLine===false||typeof window.cloudRequest!=='function'){result.status='cloud-api-unavailable';result.unverified=idb.rows.length;return result}
  result.attempted=true;result.status='checked';
  async function inspect(op){
   const module=sid(op?.module),id=sid(op?.id),opId=sid(op?.opId);
   const row={module,id,opId,status:'unverified'};
   if(!module||!id||!opId){row.status='invalid-local-operation';return row}
   try{
-   if(!authReady()||navigator?.onLine===false)throw new Error('Sessão ou conexão indisponível durante conferência');
+   if(!sameSession()||navigator?.onLine===false)throw new Error('Sessão ou conexão indisponível durante conferência');
    const query='hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at&module=eq.'+encodeURIComponent(module)+'&entity_id=eq.'+encodeURIComponent(id)+'&limit=1';
    let timer;const controller=typeof AbortController==='function'?new AbortController():null;
    let response;try{response=await Promise.race([Promise.resolve(window.cloudRequest(query,{method:'GET',...(controller?{signal:controller.signal}:{})})),new Promise((_,reject)=>{timer=setTimeout(()=>{controller?.abort();reject(new Error('Timeout da prova remota'))},12000)})])}finally{clearTimeout(timer)}
-   if(!authReady())throw new Error('Sessão encerrada durante a conferência');
+   if(!sameSession())throw new Error('Sessão alterada durante a conferência');
    if(!Array.isArray(response)||response.length>1)throw new Error('Resposta remota inválida');
    const found=response[0]||null;
    if(response.length&&(!found||sid(found.module)!==module||sid(found.entity_id)!==id||!Number.isSafeInteger(Number(found.revision))||Number(found.revision)<1||!Object.prototype.hasOwnProperty.call(found,'deleted_at')||(!found.deleted_at&&(!found.data||typeof found.data!=='object'||Array.isArray(found.data)))))throw new Error('Resposta remota sem identidade ou revisão comprovada');
@@ -183,7 +186,9 @@ async function walRemoteReadOnlyProof9482(max=8,notify,localEvidence){
  const began=Date.now(),parallelism=result.checkedLimit>8?3:1;
  result.parallelism=parallelism;
  for(let i=0;i<ops.length;i+=parallelism){
+  if(!sameSession())break;
   const rows=await Promise.all(ops.slice(i,i+parallelism).map(inspect));
+  if(!sameSession())break;
   for(const row of rows){
    if(['missing','delete-absent'].includes(row.status))result.missing++;
    else if(['content-match','delete-confirmed'].includes(row.status))result.matched++;
@@ -193,11 +198,13 @@ async function walRemoteReadOnlyProof9482(max=8,notify,localEvidence){
   }
  }
  result.remoteDurationMs=Math.max(0,Date.now()-began);
+ if(!sameSession()){return {...result,status:'session-changed',snapshotStable:false,total:null,checked:0,matched:0,different:0,missing:0,unverified:0,items:[],errors:[]}}
  // A full review can take minutes. Re-read the exact operations before treating the initial snapshot as current.
  if(result.checkedLimit>8){
   const again=await walRowsReadOnly9482();
   const signature=rows=>JSON.stringify(rows.map(x=>JSON.stringify(x)).sort());
-  let stable=false;try{stable=authReady()&&again.status==='ok'&&signature(again.rows)===signature(idb.rows)}catch(_){}
+  let stable=false;try{stable=sameSession()&&again.status==='ok'&&signature(again.rows)===signature(idb.rows)}catch(_){}
+  if(!sameSession())return {...result,status:'session-changed',snapshotStable:false,total:null,checked:0,matched:0,different:0,missing:0,unverified:0,items:[],errors:[]};
   result.snapshotStable=stable;result.currentTotal=again.status==='ok'?again.rows.length:null;
   if(!stable){
    result.matched=0;result.different=0;result.missing=0;result.unverified=result.total;

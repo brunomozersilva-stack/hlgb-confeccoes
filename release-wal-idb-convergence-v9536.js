@@ -7,6 +7,8 @@ const VERSION='95.36',NAME='hlgb_durable_wal',STORE='entries';
 const state={version:VERSION,probes:0,installed:0,lastProbeAt:'',lastError:'',readFailed:false,
   indexedDbOnly:0,entryCount:0,protectedIncoming:0,loadBlocked:0,unsupported:false,localReadFailed:false};
 let ids=new Set(),rawKeys=new Set(),inflight=null;
+// A later wrapper may wrap our function. Do not install a second probe around the same chain.
+function alreadyGuarded9918(fn){const seen=new Set();let n=fn;while(typeof n==='function'&&!seen.has(n)&&seen.size<80){if(n.__hlgbIdb9536)return true;seen.add(n);n=['__original','__hlgb9307Original','__hlgb9320Original','__hlgb955Original','__hlgbReliableOriginal'].map(k=>n[k]).find(v=>typeof v==='function')}return false}
 const sid=v=>String(v==null?'':v);
 function keyOf(entry){
  if(!entry||typeof entry!=='object')return null;
@@ -96,7 +98,7 @@ function status(){return {...state,identities:ids.size}}
 function install(){
  let installed=false;
  const read=window.hlgbRecordPendingIdentitySet9535;
- if(typeof read==='function'&&!read.__hlgbIdb9536){
+ if(typeof read==='function'&&!alreadyGuarded9918(read)){
   const wrapped=function(...args){
    const out=read.apply(this,args),result=out instanceof Set?new Set(out):new Set();
    for(const id of ids)result.add(id);
@@ -107,7 +109,7 @@ function install(){
   installed=true;
  }
  const apply=window.hlgbApplyRecordRow;
- if(typeof apply==='function'&&!apply.__hlgbIdb9536){
+ if(typeof apply==='function'&&!alreadyGuarded9918(apply)){
   const wrapped=function(row,...rest){
    const key=sid(row?.module)+'::'+sid(row?.entity_id);
    // Tombstone remoto concorrente não pode destruir a única cópia local
@@ -123,9 +125,9 @@ function install(){
   installed=true;
  }
  const load=window.hlgbRecordLoadBundle;
- if(typeof load==='function'&&!load.__hlgbIdb9536){
+ if(typeof load==='function'&&!alreadyGuarded9918(load)){
   const wrapped=async function(...args){
-   try{await probe()}
+   try{await probe();if(state.unsupported||state.localReadFailed)throw Error('Armazenamento de pendências indisponível ou ilegível')}
    catch(e){
     state.loadBlocked++;
     throw new Error('Leitura de segurança das pendências do Safari falhou: '+sid(e?.message||e)+

@@ -70,3 +70,5 @@ test('full audit entry remains user-initiated; 8-item regular audit unchanged',(
  assert.match(file,/if\(walReviewBusy9615\|\|!authReady\(\)\)return/);
  assert.match(file,/const result=await walRemoteReadOnlyProof9482\(60,p=>/);
 });
+
+test('session change during WAL remote proof discards result and stops reading',async()=>{const begin=file.indexOf('async function walRemoteReadOnlyProof9482('),end=file.indexOf('\nfunction metrics()',begin);let reads=0;const window={cloudUser:{id:'A'},cloudRequest:async()=>{reads++;window.cloudUser={id:'B'};return []}};const context={window,walRowsReadOnly9482:async()=>({status:'ok',rows:Array.from({length:8},(_,i)=>({module:'orders',id:String(i),opId:'op-'+i}))}),sid:v=>String(v??''),authReady:()=>true,navigator:{onLine:true},setTimeout,clearTimeout,Date,Promise};vm.createContext(context);vm.runInContext(file.slice(begin,end)+';globalThis.proof=walRemoteReadOnlyProof9482;',context);const r=await context.proof(60);assert.equal(r.status,'session-changed');assert.equal(r.items.length,0);assert.equal(r.total,null);assert.ok(reads<=3);assert.equal(r.removed,0)});
