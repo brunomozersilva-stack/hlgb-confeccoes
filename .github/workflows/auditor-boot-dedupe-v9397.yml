@@ -29,6 +29,8 @@ jobs:
         run: node tests/after-login-scheduler-v9842.cjs
       - name: Verificar atualização visual sob demanda
         run: node tests/visible-report-render-v9843.cjs
+      - name: Preparação de registros sem cargas simultâneas na mesma sessão
+        run: node tests/record-bootstrap-single-flight-v9927.cjs
       - name: Verificar sintaxe
         run: |
           node --check release-cut-view.js

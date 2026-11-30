@@ -12122,9 +12122,15 @@ function hlgb928EnsureCloudCoverage(module){
   }catch(e){console.warn("HLGB v91.28 coverage",module,e);return 0}
 }
 
+let hlgbRecordBootstrapFlight9927=null;
 async function hlgbEnsureRecordsOnlineAfterLogin(){
   if(!cloudAccessToken||!cloudReady)return false;
+  const token=cloudAccessToken,owner=String(cloudUser?.id||'');
+  const active=hlgbRecordBootstrapFlight9927;
+  if(owner&&active&&active.owner===owner&&active.token===token)return active.promise;
   if(hlgbRecordReady)return true;
+  const flight={owner,token,promise:null};
+  flight.promise=Promise.resolve().then(async()=>{
   try{
     setCloudStatus("☁️ Carregando dados multiusuário…");
     const ok=await hlgbLoadNormalizedCore({preserveLocal:false});
@@ -12144,6 +12150,9 @@ async function hlgbEnsureRecordsOnlineAfterLogin(){
     }
   }catch(e){console.error("HLGB v91.16 bootstrap",e);}
   return false;
+  });
+  if(owner)hlgbRecordBootstrapFlight9927=flight;
+  try{return await flight.promise}finally{if(hlgbRecordBootstrapFlight9927===flight)hlgbRecordBootstrapFlight9927=null}
 }
 /* ===== fim v91.16 ===== */
 
