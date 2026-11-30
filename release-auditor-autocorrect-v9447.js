@@ -146,7 +146,7 @@ async function walRemoteReadOnlyProof9482(max=8,notify,localEvidence){
  if(!sameSession())return {mode:'read-only',attempted:false,status:'session-changed',checked:0,total:null,matched:0,different:0,missing:0,unverified:0,removed:0,items:[],errors:[],snapshotStable:false};
  if(idb.status==='ok'&&typeof localEvidence==='function')localEvidence(idb.rows);
  const result={mode:'read-only',attempted:false,status:idb.status,checked:0,matched:0,different:0,missing:0,unverified:0,removed:0,items:[],errors:[],
-  total:idb.rows?.length??null,checkedLimit:Math.min(60,Math.max(1,Number(max)||8))};
+  total:idb.status==='ok'&&Array.isArray(idb.rows)?idb.rows.length:null,checkedLimit:Math.min(60,Math.max(1,Number(max)||8))};
  const onProgress=typeof notify==='function'?notify:null;
  const progress=()=>{try{onProgress?.({done:result.checked,total:result.total,matched:result.matched,
   different:result.different,missing:result.missing,unverified:result.unverified})}catch(_){}};
@@ -162,7 +162,7 @@ async function walRemoteReadOnlyProof9482(max=8,notify,localEvidence){
   if(!module||!id||!opId){row.status='invalid-local-operation';return row}
   try{
    if(!sameSession()||navigator?.onLine===false)throw new Error('Sessão ou conexão indisponível durante conferência');
-   const query='hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at&module=eq.'+encodeURIComponent(module)+'&entity_id=eq.'+encodeURIComponent(id)+'&limit=1';
+   const query='hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at&module=eq.'+encodeURIComponent(module)+'&entity_id=eq.'+encodeURIComponent(id)+'&limit=2';
    let timer;const controller=typeof AbortController==='function'?new AbortController():null;
    let response;try{response=await Promise.race([Promise.resolve(window.cloudRequest(query,{method:'GET',...(controller?{signal:controller.signal}:{})})),new Promise((_,reject)=>{timer=setTimeout(()=>{controller?.abort();reject(new Error('Timeout da prova remota'))},12000)})])}finally{clearTimeout(timer)}
    if(!sameSession())throw new Error('Sessão alterada durante a conferência');
@@ -421,7 +421,7 @@ async function financeLinkEvidence9720(audit){
  async function read(module,keys){
   if(!keys.length)return new Map();
   if(!sameSession())throw Error('session');
-  const query='hlgb_records?select=module,entity_id,data,deleted_at,revision&module=eq.'+module+'&entity_id=in.('+keys.map(encodeURIComponent).join(',')+')&limit='+keys.length;
+  const query='hlgb_records?select=module,entity_id,data,deleted_at,revision&module=eq.'+module+'&entity_id=in.('+keys.map(encodeURIComponent).join(',') +')&limit='+(keys.length+1);
   let timer;const controller=typeof AbortController==='function'?new AbortController():null;
   let rows;try{rows=await Promise.race([Promise.resolve(window.cloudRequest(query,{method:'GET',...(controller?{signal:controller.signal}:{})})),new Promise((_,reject)=>{timer=setTimeout(()=>{controller?.abort();reject(Error('timeout'))},12000)})])}finally{clearTimeout(timer)}
   if(!sameSession()||!Array.isArray(rows)||rows.length>keys.length)throw Error('invalid-response');
@@ -463,7 +463,7 @@ function safeWalReview9615(result){
  const sidSafe=(v,max=100)=>sid(v).replace(/[^a-zA-Z0-9_.|\[\]-]/g,'').slice(0,max);
  const allowed=new Set(['content-match','delete-confirmed','delete-absent','missing','different','error','unverified','invalid-local-operation','snapshot-changed']);
  return {kind:'hlgb_wal_review_readonly',version:'96.15',generatedAt:new Date().toISOString(),
-  readOnly:true,noCleanupPerformed:true,status:sidSafe(result?.status,48),total:Number(result?.total)||0,
+  readOnly:true,noCleanupPerformed:true,status:sidSafe(result?.status,48),total:Number.isSafeInteger(result?.total)&&result.total>=0?result.total:null,
   checked:Number(result?.checked)||0,matched:Number(result?.matched)||0,different:Number(result?.different)||0,
   missing:Number(result?.missing)||0,unverified:Number(result?.unverified)||0,
   remoteDurationMs:Number.isFinite(result?.remoteDurationMs)?result.remoteDurationMs:null,parallelism:result?.parallelism??null,
@@ -505,7 +505,7 @@ function renderWalReview9615(card){
    });
    walReviewLast9615=safeWalReview9615(result);
    const v=walReviewLast9615;
-   status.textContent='Conclusão: '+v.checked+'/'+v.total+' conferidos · iguais '+v.matched+' · diferentes '+v.different+' · ausentes '+v.missing+' · não verificados '+v.unverified+'. Nenhuma operação foi removida.';
+   status.textContent=v.total===null?'Não foi possível determinar a quantidade de operações. Nenhuma operação foi removida. Status: '+v.status+'.':'Conclusão: '+v.checked+'/'+v.total+' conferidos · iguais '+v.matched+' · diferentes '+v.different+' · ausentes '+v.missing+' · não verificados '+v.unverified+'. Nenhuma operação foi removida.';
    if(v.snapshotStable===false)status.textContent+=' A fila mudou ou não pôde ser relida durante a consulta. Os resultados anteriores não confirmam a fila atual. Refaça a conferência.';
    exportBtn.disabled=false;
   }catch(e){

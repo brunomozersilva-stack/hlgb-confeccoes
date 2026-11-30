@@ -70,7 +70,7 @@ async function scenario(remote,available=true,idbRows=[sample],reviewAll=false,c
  assert(equal.out.cleanTechnical===false);
  assert(equal.transactionModes.every(x=>x==='readonly'));
  assert.equal(equal.requests.length,1);
- assert.equal(equal.requests[0].method,'GET');
+ assert.equal(equal.requests[0].method,'GET');assert.match(equal.requests[0].query,/&limit=2$/);
  assert.equal(equal.out.walProof.items[0].opId,'op-abc');
  const different=await scenario({...sample.data,driver:'Different driver'});
  assert.equal(different.out.walProof.status,'not-confirmed');
@@ -132,6 +132,7 @@ async function scenario(remote,available=true,idbRows=[sample],reviewAll=false,c
  assert(complete.requests.every(x=>x.method==='GET'));
  const changed=await scenario(sample.data,true,[sample],true,true);
  assert.equal(changed.full.status,'snapshot-changed');assert.equal(changed.full.snapshotStable,false);assert.equal(changed.full.matched,0);assert.equal(changed.full.unverified,1);assert.equal(changed.full.items[0].status,'snapshot-changed');assert.equal(changed.full.removed,0);assert.equal(changed.fullReviewWrites,0);assert.equal(changed.full.currentTotal,1);assert(!JSON.stringify(changed.full).includes('changed local'));
+ const duplicate=await scenario(()=>Array.from({length:2},()=>({module:'routePlans',entity_id:'route-1',revision:1,deleted_at:null,data:sample.data})));assert.equal(duplicate.out.walProof.status,'partially-unverified');assert.equal(duplicate.out.walProof.matched,0);assert.equal(duplicate.out.walProof.unverified,1);assert.equal(duplicate.out.walProof.removed,0);
  const disconnected=await scenario(sample.data,false);
  assert.equal(disconnected.out.walProof.status,'cloud-api-unavailable');
  assert.equal(disconnected.out.walProof.attempted,false);

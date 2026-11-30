@@ -61,6 +61,7 @@ const summary={passes:1,stopReason:'verificar',needsCode:[{id:'sync:indexeddb-wa
  assert(detailHtml.includes('route-1'));assert(detailHtml.includes('Pendências por módulo'));assert(detailHtml.includes('evidência parcial'));assert(!detailHtml.includes('DO_NOT_EXPORT'));
  assert(detailHtml.includes('hlgbWalReviewDownload9593'));
  assert.equal(win.hlgbAuditorAutoCorrect9448.state.lastWalReview9593.checked,22);
+ win.hlgbAuditorAutoCorrect9447.verifyWalReadOnly9593=async()=>({status:'timeout',total:null,checked:0,items:[],errors:[]});await handlers.click();assert.match(status.textContent,/Quantidade de operações desconhecida/);assert.doesNotMatch(status.textContent,/0 de 0/);assert.equal(api.state.lastWalReview9593.total,null);
  win.cloudUser={id:'other'};assert.throws(()=>win.hlgbAuditorAutoCorrect9448.downloadWalReview9593(),/nesta sessão/);assert.equal(writes.length,0,'manual comparison does not write localStorage');
  console.log('PASS v95.93: expanded WAL review button, progress, safe details and zero mutations.');
 })().catch(e=>{console.error(e);process.exitCode=1});

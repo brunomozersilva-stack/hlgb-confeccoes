@@ -1,0 +1,2 @@
+# v99.24 — integridade da prova WAL e financeira
+Leitura indisponível da WAL mantém total desconhecido em vez de zero, nos relatórios e interfaces de conferência. A consulta remota WAL solicita até duas linhas para detectar duplicidade; consulta financeira solicita uma linha adicional e continua rejeitando identidades duplicadas. Invalida relatório anterior ao iniciar nova revisão. Não envia, confirma, apaga ou altera operações; não restaura notas. Testes sintéticos não substituem a evidência real das 28 operações e quatro vínculos do Safari.
