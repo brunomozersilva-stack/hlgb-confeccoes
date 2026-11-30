@@ -246,7 +246,7 @@ function downloadWalReview9593(result=state.lastWalReview9593){
  }finally{setTimeout(()=>URL.revokeObjectURL(url),15000)}
  return true;
 }
-function contingencyActor9915(){try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:typeof currentUser==='function'?currentUser()?.id:'')}catch(_){return ''}}
+function contingencyActor9915(){try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id??(typeof currentUser==='function'?currentUser()?.id:''))}catch(_){return ''}}
 async function readOnlyContingency9915(prep){
  const missing=Array.isArray(prep?.missing)?prep.missing:[];
  if(!authReady()||!missing.length||!missing.every(x=>x==='record-learning-storage'||x==='learning-migration-storage'))return null;
