@@ -44,11 +44,37 @@ function installEarlyGuard(name,kind){
  w.__hlgb9306EarlyBoot=true;w.__hlgb9306EarlyKind=kind;w.__original=f;
  window[name]=w;earlyGuardInstalls++;lastEarlyGuard=new Date().toISOString();return true;
 }
+/* v99.27: share only in-flight record initialization for the same session.
+   No cached success, no interception of explicit refresh or writes. */
+let bootstrapFlight9927=null;
+function bootstrapIdentity9927(){
+ try{const user=typeof cloudUser!=='undefined'?cloudUser:window.cloudUser;
+  const token=typeof cloudAccessToken!=='undefined'?cloudAccessToken:window.cloudAccessToken;
+  const owner=sid(user?.id);return owner&&token?{owner,token}:null;
+ }catch(_){return null}
+}
+function installBootstrapSingleFlight9927(){
+ const f=window.hlgbEnsureRecordsOnlineAfterLogin;
+ if(typeof f!=='function'||chainHasMarker(f,'__hlgbBootstrapSingleFlight9927'))return false;
+ const wrapped=function(){
+  const identity=bootstrapIdentity9927();
+  if(!identity)return f.apply(this,arguments);
+  const active=bootstrapFlight9927;
+  if(active&&active.owner===identity.owner&&active.token===identity.token&&active.source===f)return active.promise;
+  const flight={...identity,source:f,promise:null};
+  const self=this,args=arguments;
+  flight.promise=Promise.resolve().then(()=>f.apply(self,args)).finally(()=>{if(bootstrapFlight9927===flight)bootstrapFlight9927=null});
+  bootstrapFlight9927=flight;return flight.promise;
+ };
+ wrapped.__hlgbBootstrapSingleFlight9927=true;wrapped.__original=f;
+ window.hlgbEnsureRecordsOnlineAfterLogin=wrapped;return true;
+}
 function installEarlyBootGuards(){
  /* Leituras de registros são permitidas durante cloudRestoreStoredAuth -> cloudRefreshSession -> cloudLoad.
     __HLGB_AUTH_READY só é marcado depois que esses dados foram carregados e a interface pode ser exibida.
     Portanto, bloquear hlgbLoadNormalizedCore/hlgbRecordLoadBundle aqui quebraria a restauração e o login manual. */
  installEarlyGuard('syncFinalizedCutsToProduction','cut-sync');
+ installBootstrapSingleFlight9927();
  return true;
 }
 function maintainEarlyBootGuard(){
