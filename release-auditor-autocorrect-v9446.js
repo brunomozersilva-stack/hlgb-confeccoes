@@ -16,7 +16,7 @@ const readJson=(k,f)=>{try{const x=JSON.parse(localStorage.getItem(k)||'null');r
 function storageError9915(e){const name=sid(e?.name||'');return name==='QuotaExceededError'||name==='NS_ERROR_DOM_QUOTA_REACHED'?'quota-exceeded':name==='SecurityError'?'storage-denied':name==='SyntaxError'?'invalid-json':'storage-unavailable'}
 function readLearning9915(){try{const raw=localStorage.getItem(LEARNING_KEY),all=raw===null?{}:JSON.parse(raw);if(!all||typeof all!=='object'||Array.isArray(all))return {ok:false,error:'invalid-learning-shape'};return {ok:true,raw,all}}catch(e){return {ok:false,error:storageError9915(e)}}}
 function saveLearning9915(snapshot,all){try{if(localStorage.getItem(LEARNING_KEY)!==snapshot.raw)return {ok:false,error:'concurrent-learning-change'};const text=JSON.stringify(all);localStorage.setItem(LEARNING_KEY,text);return localStorage.getItem(LEARNING_KEY)===text?{ok:true}:{ok:false,error:'readback-mismatch'}}catch(e){return {ok:false,error:storageError9915(e)}}}
-const REPORT_CACHE_KEYS9917=['hlgb_auditor_autocorrect_latest_report_v9448','hlgb_auditor_autocorrect_latest_report_v9447'];
+const REPORT_CACHE_KEYS9917=['hlgb_auditor_autocorrect_latest_report_v9448','hlgb_auditor_autocorrect_latest_report_v9447','hlgb_auditor_autocorrect_latest_report_v9441'];
 const archiveName9917='hlgb_auditor_report_archive_v9917',archiveStore9917='reports';
 function storageArchive9917(mode,value){
  return new Promise((resolve,reject)=>{
@@ -29,7 +29,7 @@ function storageArchive9917(mode,value){
  });
 }
 let archiveFlight9917=null;
-const archiveActor9917=()=>{try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:typeof currentUser==='function'?currentUser()?.id:'')}catch(_){return ''}};
+const archiveActor9917=()=>{try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id??(typeof currentUser==='function'?currentUser()?.id:''))}catch(_){return ''}};
 async function archiveReportCaches9917(){
  if(!authReady())return {state:'not-authenticated',moved:0,characters:0};
  if(archiveFlight9917)return archiveFlight9917;
@@ -97,7 +97,7 @@ async function isolateProductionRecordLearning(reason='v9446'){
  if(!storage.ok&&storage.error==='quota-exceeded'){const actor=archiveActor9917();archive=await archiveReportCaches9917();if(archive.moved>0&&authReady()&&actor&&archiveActor9917()===actor)storage=saveLearning9915(snapshot,all)}const saved=storage.ok;
  if(saved){state.isolations+=changes.length;state.seeded+=seeded.length}
  const general=all['production-reconcile|general'];
- const out={version:V,reason,changed:saved&&dirty,saved,storageError:storage.error||null,archiveRecovery:archive,changes,seeded,general:general?{recipeId:sid(general.recipeId),confidence:Number(general.confidence)||0,failures:+general.failures||0,attempts:+general.attempts||0}:null,recordRows:Object.entries(all).filter(([k,r])=>isProductionRecordRow(k,r)).length,at:nowIso()};state.lastIsolation=clone(out);return out;
+ const out={version:V,reason,changed:saved&&dirty,saved,storageError:storage.error||null,archiveRecovery:archive,storageCapacity9922:{existingCharacters:snapshot.raw?.length||0,proposedCharacters:JSON.stringify(all).length,existingRows:Object.keys(all).length-seeded.length,newRows:seeded.length,reportCacheCount:REPORT_CACHE_KEYS9917.length},changes,seeded,general:general?{recipeId:sid(general.recipeId),confidence:Number(general.confidence)||0,failures:+general.failures||0,attempts:+general.attempts||0}:null,recordRows:Object.entries(all).filter(([k,r])=>isProductionRecordRow(k,r)).length,at:nowIso()};state.lastIsolation=clone(out);return out;
 }
 async function prepare(reason='auditor-v9446'){
  state.preparations++;

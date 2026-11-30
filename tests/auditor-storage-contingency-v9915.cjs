@@ -14,4 +14,4 @@ const out=await b.run({render:false,download:false});assert.equal(out.auditCompl
 window.hlgbAuditorAutoCorrect9447.prepare=async()=>({ok:false,ready:false,missing:['auth','record-learning-storage']});const blocked=await b.run({render:false});assert.equal(blocked.readOnlyContingency,null);assert.equal(reads,1);assert.equal(repairs,0);console.log('PASS quota, malformed storage, no repair, separate read-only contingency')})().catch(e=>{console.error(e);process.exitCode=1});
 
 // Archive is limited to generated report caches, never learning, WAL or operational records.
-assert.match(fs.readFileSync('release-auditor-autocorrect-v9446.js','utf8'),/REPORT_CACHE_KEYS9917=\['hlgb_auditor_autocorrect_latest_report_v9448','hlgb_auditor_autocorrect_latest_report_v9447'\]/);
+assert.match(fs.readFileSync('release-auditor-autocorrect-v9446.js','utf8'),/REPORT_CACHE_KEYS9917=\['hlgb_auditor_autocorrect_latest_report_v9448','hlgb_auditor_autocorrect_latest_report_v9447','hlgb_auditor_autocorrect_latest_report_v9441'\]/);
