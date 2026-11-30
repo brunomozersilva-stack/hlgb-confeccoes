@@ -7,7 +7,9 @@ window.HLGB_PRODUCTION_RENDER_FIX_9330=V;
 function fixedRenderProduction(){
   db.production=Array.isArray(db.production)?db.production:[];
   const f=document.getElementById('prodFilter')?.value||'';
+  let invalidRows9916=0;
   const arr=db.production.filter(p=>{
+    if(!p||typeof p!=='object'||Array.isArray(p)){invalidRows9916++;return false}
     try{const doneByQty=(+p.planned||0)>0&&(+p.done||0)>=(+p.planned||0);return !doneByQty&&!(typeof hlgbProductionDone9196==='function'&&hlgbProductionDone9196(p))&&(!f||p.stage===f)}
     catch(e){return !((+p.planned||0)>0&&(+p.done||0)>=(+p.planned||0))&&(!f||p.stage===f)}
   });
@@ -30,9 +32,9 @@ function fixedRenderProduction(){
       `${ord?`<button type="button" class="secondary" onclick="viewOrderDetails(${ord.id})">Ver pedido</button> `:''}<button type="button" class="secondary" onclick="openProductionDestination(${p.id})">Definir local</button> ${typeof window.splitProduction==='function'?`<button type="button" class="secondary" onclick="splitProduction(${p.id})">↔ Dividir produção</button> `:''}<button type="button" class="secondary" onclick="advanceProd(${p.id})">+ produção</button>`
     ];
   });
-  el.innerHTML=rows.length
+  el.innerHTML=(invalidRows9916?'<div role="alert" class="sub">'+invalidRows9916+' registro(s) de produção com formato inválido. Não foram excluídos; confira no Auditor.</div>':'')+(rows.length
     ? table(['OP','Cliente','Produto','Planejado','Produzido','Falta','Local de produção','Enviado em','Previsão entrega','Prioridade','Etapa','Ações'],rows)
-    : '<div class="empty">Nenhum corte finalizado aguardando produção.</div>';
+    : '<div class="empty">Nenhum corte finalizado aguardando produção.</div>');
 }
 function install(){
   if(typeof window.renderProduction!=='function')return false;
