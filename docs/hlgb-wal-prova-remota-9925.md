@@ -1,0 +1,2 @@
+# v99.25 — autoridade WAL: prova remota inequívoca
+Uma resposta não-array, duplicada, sem identidade/revisão ou tombstone inválido não prova ausência nem autoriza poda. Exclusão pendente sem tombstone continua na fila; o replay confirmado permanece independente. Substituição de produção somente quando há um único candidato equivalente e resposta completa validada. Testes cobrem respostas inválidas, duplicidades, ausência sem tombstone e preservam caminhos positivos e edição concorrente. Sem operações no banco comercial; a conciliação real exige evidência atual do navegador.

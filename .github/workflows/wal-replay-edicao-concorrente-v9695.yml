@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'release-wal-confirmed-replay-v9333.js'
+      - 'release-wal-single-authority-v9339.js'
+      - 'tests/wal-atomic-payload-v9486.cjs'
+      - 'tests/audit-wal-equivalent-production-regression.cjs'
+      - 'tests/audit-wal-idb-only-regression.cjs'
       - 'tests/wal-replay-edicao-concorrente-v9695.cjs'
       - '.github/workflows/wal-replay-edicao-concorrente-v9695.yml'
 permissions:
@@ -17,5 +21,7 @@ jobs:
         with: {node-version: '22'}
       - run: node tests/wal-replay-edicao-concorrente-v9695.cjs
       - run: node tests/wal-atomic-payload-v9486.cjs
+      - run: node tests/audit-wal-equivalent-production-regression.cjs
+      - run: node tests/audit-wal-idb-only-regression.cjs
       - run: node tests/wal-replay-idb-confirmation-v9469.cjs
       - run: node tests/wal-cut-split-replay-guard-v9485.cjs

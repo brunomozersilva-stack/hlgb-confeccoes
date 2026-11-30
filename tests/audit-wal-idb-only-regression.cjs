@@ -35,7 +35,7 @@ const entry={key:'production|1793032272043',opId:'op-idb-only',module:'productio
     const localStorage={getItem:k=>mem.has(k)?mem.get(k):null,setItem:(k,v)=>mem.set(k,String(v)),removeItem:k=>mem.delete(k)};
     const idb=fakeIdb([entry]);
     const remote={...pending,id:1793032752538,cutEffectiveQtyV9246:true,cutQuantityLinkedV9246:true};
-    const window={HLGB_RELEASE_VERSION:'93.50',addEventListener(){},hlgb955FlushSilent:async()=>true,hlgbWalConfirmedReplay9333:{version:'93.50',state:{busy:false},run:async()=>true},cloudRequest:async q=>q.includes('entity_id=eq.1793032272043')?[]:q.includes('data->>cutProductKey=eq.')?[{module:'production',entity_id:'1793032752538',data:remote,deleted_at:null}]:[]};
+    const window={HLGB_RELEASE_VERSION:'93.50',addEventListener(){},hlgb955FlushSilent:async()=>true,hlgbWalConfirmedReplay9333:{version:'93.50',state:{busy:false},run:async()=>true},cloudRequest:async q=>q.includes('entity_id=eq.1793032272043')?[]:q.includes('data->>cutProductKey=eq.')?[{module:'production',entity_id:'1793032752538',data:remote,deleted_at:null,revision:5}]:[]};
     const ctx=baseContext(idb.indexedDB,window,localStorage);vm.createContext(ctx);vm.runInContext(src,ctx);
     const out=await window.hlgbWalSingleAuthority9339.pruneConfirmed(true,8);
     assert.strictEqual(out.removed,1,'equivalente IDB-only deveria ser podado');
