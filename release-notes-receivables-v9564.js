@@ -109,7 +109,8 @@ function clientNotes9710(clientId,rows=allNotes()){
 function pendingProtection9710(){
  try{
   const guard=window.hlgbWalIdbGuard9536,fn=window.hlgbRecordPendingIdentitySet9535,status=guard?.status?.();
-  if(!status||status.readFailed!==false||!(Number(status.probes)>0)||typeof guard.ids!=='function'||typeof fn!=='function')return null;
+  const age=Date.now()-Date.parse(status?.lastProbeAt||'');
+  if(!status||status.readFailed!==false||status.localReadFailed!==false||status.unsupported!==false||!(Number(status.probes)>0)||!Number.isFinite(age)||age<0||age>120000||typeof guard.ids!=='function'||typeof fn!=='function')return null;
   return new Set([...guard.ids(),...fn()].map(sid));
  }catch(_){return null}
 }

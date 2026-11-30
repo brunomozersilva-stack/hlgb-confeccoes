@@ -142,6 +142,7 @@
  assert.equal(await singleGrade.isVisible(),true);
  await p.locator('#hlgbCutSort9712').selectOption('value');
  const order=await p.evaluate(()=>[getComputedStyle(document.querySelector('[data-hlgb-cut-model-id="19"]')).order,getComputedStyle(document.getElementById('legacy9712')).order]);assert.deepEqual(order,['1','2']);
+ await p.evaluate(()=>{db.orders[0].priority='Urgentíssimo';db.cuts[0].pieces=101;window.hlgbCutOrganization.apply()});await p.locator('#hlgbCutSort9712').selectOption('priority');assert.equal(await p.locator('#legacy9712').evaluate(x=>getComputedStyle(x).order),'1');await p.locator('#hlgbCutSort9712').selectOption('pieces');assert.equal(await p.locator('#legacy9712').evaluate(x=>getComputedStyle(x).order),'1');await p.evaluate(()=>{db.cuts[0].pieces=null;window.hlgbCutOrganization.apply()});assert.match(await p.locator('#hlgbCutFilterCount').innerText(),/1 sem quantidade confirmada/);await p.evaluate(()=>{db.cuts[0].pieces=100;delete db.orders[0].priority;window.hlgbCutOrganization.apply()});
  await p.locator('#hlgbCutMaterial9908').fill('Malha');assert.equal(await p.locator('#legacy9712').isVisible(),true);assert.equal(await p.locator('[data-hlgb-cut-model-id="19"]').isVisible(),false);
  await p.locator('#hlgbCutMaterial9908').fill('Renda');assert.equal(await p.locator('#legacy9712').isVisible(),false);assert.equal(await p.locator('[data-hlgb-cut-model-id="19"]').isVisible(),true);
  await p.locator('#hlgbCutMaterial9908').fill('');
