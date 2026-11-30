@@ -207,6 +207,7 @@ function renderWalModules9708(r){
 async function reviewWalAll9593(onProgress){
  const owner=contingencyActor9915();
  if(!authReady())throw new Error('Entre no HLGB antes de conferir a WAL.');
+ state.lastWalReview9593=null;state.lastWalReviewOwner9918=null;
  const verify=window.hlgbAuditorAutoCorrect9447?.verifyWalReadOnly9593;
  if(typeof verify!=='function')throw new Error('Verificador ampliado indisponível.');
  let snapshot=null;
@@ -220,7 +221,8 @@ async function reviewWalAll9593(onProgress){
  return result;
 }
 function walReviewText9593(r){
- return 'Conferidas '+Number(r?.checked||0)+' de '+Number(r?.total||0)+
+ if(!Number.isSafeInteger(r?.total)||r.total<0)return 'Quantidade de operações desconhecida: não foi possível confirmar a leitura da WAL. Removidas: 0. Status: '+sid(r?.status||'desconhecido')+'.';
+ return 'Conferidas '+Number(r?.checked||0)+' de '+r.total+
   ' · Conteúdo igual (não é ACK): '+Number(r?.matched||0)+
   ' · Diferentes: '+Number(r?.different||0)+' · Ausentes: '+Number(r?.missing||0)+
   ' · Sem prova: '+Number(r?.unverified||0)+' · Removidas: 0. Status: '+sid(r?.status||'desconhecido')+'.'+
