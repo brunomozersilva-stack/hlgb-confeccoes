@@ -16,6 +16,45 @@ const readJson=(k,f)=>{try{const x=JSON.parse(localStorage.getItem(k)||'null');r
 function storageError9915(e){const name=sid(e?.name||'');return name==='QuotaExceededError'||name==='NS_ERROR_DOM_QUOTA_REACHED'?'quota-exceeded':name==='SecurityError'?'storage-denied':name==='SyntaxError'?'invalid-json':'storage-unavailable'}
 function readLearning9915(){try{const raw=localStorage.getItem(LEARNING_KEY),all=raw===null?{}:JSON.parse(raw);if(!all||typeof all!=='object'||Array.isArray(all))return {ok:false,error:'invalid-learning-shape'};return {ok:true,raw,all}}catch(e){return {ok:false,error:storageError9915(e)}}}
 function saveLearning9915(snapshot,all){try{if(localStorage.getItem(LEARNING_KEY)!==snapshot.raw)return {ok:false,error:'concurrent-learning-change'};const text=JSON.stringify(all);localStorage.setItem(LEARNING_KEY,text);return localStorage.getItem(LEARNING_KEY)===text?{ok:true}:{ok:false,error:'readback-mismatch'}}catch(e){return {ok:false,error:storageError9915(e)}}}
+const REPORT_CACHE_KEYS9917=['hlgb_auditor_autocorrect_latest_report_v9448','hlgb_auditor_autocorrect_latest_report_v9447'];
+const archiveName9917='hlgb_auditor_report_archive_v9917',archiveStore9917='reports';
+function storageArchive9917(mode,value){
+ return new Promise((resolve,reject)=>{
+  if(typeof indexedDB==='undefined'){reject(Error('Arquivo técnico indisponível'));return}
+  let db=null,done=false;const timer=setTimeout(()=>finish(false,Error('Tempo excedido no arquivo técnico')),5000);
+  function finish(ok,v){if(done)return;done=true;clearTimeout(timer);try{db?.close()}catch(_){}ok?resolve(v):reject(v)}
+  try{const open=indexedDB.open(archiveName9917,1);open.onupgradeneeded=()=>{if(!open.result.objectStoreNames.contains(archiveStore9917))open.result.createObjectStore(archiveStore9917,{autoIncrement:true})};open.onerror=()=>finish(false,Error('Não foi possível abrir arquivo técnico'));open.onblocked=()=>finish(false,Error('Arquivo técnico bloqueado'));
+   open.onsuccess=()=>{db=open.result;if(done){db.close();return}try{const tx=db.transaction(archiveStore9917,mode==='add'?'readwrite':'readonly'),store=tx.objectStore(archiveStore9917),req=mode==='add'?store.add(value):mode==='get'?store.get(value):store.getAll();let result;req.onsuccess=()=>{result=req.result};tx.oncomplete=()=>finish(true,result);tx.onabort=tx.onerror=()=>finish(false,Error('Arquivo técnico não confirmado'))}catch(e){finish(false,e)}};
+  }catch(e){finish(false,e)}
+ });
+}
+let archiveFlight9917=null;
+const archiveActor9917=()=>{try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:typeof currentUser==='function'?currentUser()?.id:'')}catch(_){return ''}};
+async function archiveReportCaches9917(){
+ if(!authReady())return {state:'not-authenticated',moved:0,characters:0};
+ if(archiveFlight9917)return archiveFlight9917;
+ const actor=archiveActor9917();
+ archiveFlight9917=(async()=>{let moved=0,characters=0;
+  try{
+   if(!actor||typeof navigator==='undefined'||!navigator.locks?.request)return {state:'session-lock-unavailable',moved,characters};
+   return await navigator.locks.request('hlgb-auditor-report-archive-v9917',{ifAvailable:true},async lock=>{
+    if(!lock)return {state:'busy',moved,characters};
+    for(const key of REPORT_CACHE_KEYS9917){
+     if(!authReady()||archiveActor9917()!==actor)break;
+     const raw=localStorage.getItem(key);if(!raw)continue;let report;try{report=JSON.parse(raw)}catch(_){continue}
+     if(report?.kind!=='hlgb_autocorrect_report'||typeof report.run?.runId!=='string')continue;
+     const entry={key,raw,actor,archivedAt:new Date().toISOString()};const id=await storageArchive9917('add',entry),proof=await storageArchive9917('get',id);
+     if(proof?.raw!==raw||proof?.key!==key||proof?.actor!==actor)continue;
+     if(!authReady()||archiveActor9917()!==actor||localStorage.getItem(key)!==raw)continue;
+     localStorage.removeItem(key);if(localStorage.getItem(key)===null){moved++;characters+=raw.length}
+    }
+    return {state:moved?'archived':'nothing-moved',moved,characters};
+   });
+  }catch(_){return {state:'archive-unavailable',moved,characters}}
+ })().finally(()=>{archiveFlight9917=null});
+ return archiveFlight9917;
+}
+async function archivedReports9917(){const actor=archiveActor9917();if(!authReady()||!actor)return [];const rows=await storageArchive9917('list');if(!authReady()||archiveActor9917()!==actor)return [];return rows.filter(x=>x.actor===actor&&REPORT_CACHE_KEYS9917.includes(x.key));}
 const nowIso=()=>new Date().toISOString();
 function authReady(){return window.__HLGB_AUTH_READY===true}
 function stamp(){try{if((parseFloat(sid(window.HLGB_RELEASE_VERSION))||0)<94.46)window.HLGB_RELEASE_VERSION=V;const el=document.querySelector?.('#appShell .logo small');if(el&&(parseFloat(sid(el.textContent).replace(/^v/i,''))||0)<94.46)el.textContent='v'+V}catch(e){}}
@@ -54,10 +93,11 @@ async function isolateProductionRecordLearning(reason='v9446'){
   }
   const at=nowIso();all[key]={recipeId:'production-reconcile-record',parentRecipeId:'production-reconcile',fingerprint:'production|'+id,scope:'record',level:'B',observations:0,attempts:0,verifiedSuccesses:0,failures:0,recurrences:0,confidence:0.85,firstSeenAt:at,firstSeenVersion:V,lastSeenAt:at,lastSeenVersion:V,proofType:'',seededBy:'94.46-record-learning-scope'};dirty=true;seeded.push({key,id,confidence:0.85});
  }
- const storage=dirty?saveLearning9915(snapshot,all):{ok:true};const saved=storage.ok;
+ let storage=dirty?saveLearning9915(snapshot,all):{ok:true};let archive=null;
+ if(!storage.ok&&storage.error==='quota-exceeded'){const actor=archiveActor9917();archive=await archiveReportCaches9917();if(archive.moved>0&&authReady()&&actor&&archiveActor9917()===actor)storage=saveLearning9915(snapshot,all)}const saved=storage.ok;
  if(saved){state.isolations+=changes.length;state.seeded+=seeded.length}
  const general=all['production-reconcile|general'];
- const out={version:V,reason,changed:saved&&dirty,saved,storageError:storage.error||null,changes,seeded,general:general?{recipeId:sid(general.recipeId),confidence:Number(general.confidence)||0,failures:+general.failures||0,attempts:+general.attempts||0}:null,recordRows:Object.entries(all).filter(([k,r])=>isProductionRecordRow(k,r)).length,at:nowIso()};state.lastIsolation=clone(out);return out;
+ const out={version:V,reason,changed:saved&&dirty,saved,storageError:storage.error||null,archiveRecovery:archive,changes,seeded,general:general?{recipeId:sid(general.recipeId),confidence:Number(general.confidence)||0,failures:+general.failures||0,attempts:+general.attempts||0}:null,recordRows:Object.entries(all).filter(([k,r])=>isProductionRecordRow(k,r)).length,at:nowIso()};state.lastIsolation=clone(out);return out;
 }
 async function prepare(reason='auditor-v9446'){
  state.preparations++;
@@ -95,6 +135,6 @@ async function run(opts={}){
 }
 async function activate(reason='post-auth'){if(!authReady())return false;stamp();const p=await prepare(reason);return !!p.ok}
 window.addEventListener?.('hlgb:authenticated',()=>setTimeout(()=>activate('authenticated-event'),0));
-window.hlgbAuditorAutoCorrect9446={version:V,state,run,prepare,ensureBase,isolateProductionRecordLearning,learning:()=>clone(learningStore()),render,activate,status:()=>({...state,authReady:authReady(),baseReady:baseReady(),preparation:clone(state.lastPreparation),isolation:clone(state.lastIsolation)})};
+window.hlgbAuditorAutoCorrect9446={version:V,state,run,prepare,ensureBase,isolateProductionRecordLearning,archiveReportCaches9917,archivedReports9917,learning:()=>clone(learningStore()),render,activate,status:()=>({...state,authReady:authReady(),baseReady:baseReady(),preparation:clone(state.lastPreparation),isolation:clone(state.lastIsolation)})};
 stamp();if(authReady())setTimeout(()=>activate('loaded-after-auth'),0);console.info('[HLGB] v'+V+' Auditor ativo · confiança global separada da evidência por registro');
 })();
