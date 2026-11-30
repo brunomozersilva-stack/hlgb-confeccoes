@@ -14,7 +14,7 @@ function scenario(auth=false){
   createElement(){return {setAttribute(k,v){this.attribute=v}}}
  };
  const c={window:win,document:doc,console,Date,JSON,Map,Set,Number,String,
-  setTimeout(fn){timers.push(fn);return timers.length},localStorage:{setItem(...args){writes.push(args)}},indexedDB:{open(){throw Error('no WAL access permitted')}}};
+  setTimeout(fn,ms){if(ms!==15000&&ms!==1200)timers.push(fn);return timers.length},localStorage:{setItem(...args){writes.push(args)}},indexedDB:{open(){throw Error('no WAL access permitted')}}};
  vm.createContext(c);vm.runInContext(source,c);
  return {win,events,timers,scripts,writes,flush(){while(timers.length)timers.shift()()}};
 }
@@ -74,3 +74,5 @@ test('both optional 3D modules and recoverer are loaded once in canonical boot l
  const list=loader.match(/const files=\[(.*?)\];\/\* A base pode trazer/s)?.[1]||'';
  for(const file of [...urls,'release-printer3d-module-recovery-v9596.js'])assert.equal(list.split("'"+file+"'").length-1,1,file);
 });
+
+test('failed optional script can retry without concurrent duplicates',()=>{const x=scenario(true),api=x.win.hlgbPrinter3dModuleRecovery9596;x.flush();assert.equal(x.scripts.length,2);x.scripts[0].onerror();api.check('immediate');assert.equal(x.scripts.length,2);assert.equal(api.status().failed.length,1);assert.equal(x.writes.length,0)});
