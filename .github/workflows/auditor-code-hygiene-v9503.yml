@@ -20,17 +20,17 @@ permissions:
   contents: read
 jobs:
   audit-hygiene:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: '20'}
+        with: {node-version: '22'}
       - run: node --check release-auditor-authority-map-v9374.js
       - run: node --check release-auditor-shell-v9382.js
       - run: node tests/auditor-code-hygiene-v9503.cjs
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     strategy:
       fail-fast: false
@@ -39,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: '20'}
+        with: {node-version: '22'}
       - name: Install Playwright
         run: |
           npm install --no-save playwright@1.55.0

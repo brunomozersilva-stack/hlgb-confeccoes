@@ -48,4 +48,16 @@ const payrollMarkerMissing=api.responsibilityState('payroll-save',inv);
 assert.strictEqual(payrollMarkerMissing.authorityConfirmed,false,'folha permaneceu confirmada sem marker runtime');
 assert.strictEqual(payrollMarkerMissing.conflict,true,'ausência do marker final não gerou conflito');
 report=api.scan();assert.strictEqual(report.families.find(x=>x.id==='sync').status,'warn','família sync não alertou quando autoridade final sumiu');
+// Current runtime is 94.51, not the old 93.56 marker; require real owner on both paths.
+ctx.HLGB_PAYROLL_WAL_RACE_9346='94.51';recordPayroll.__hlgbPayrollGuardOwner9493=true;reliablePayroll.__hlgbPayrollGuardOwner9493=true;
+assert.strictEqual(api.responsibilityState('payroll-save',inv).authorityConfirmed,true);
+assert.strictEqual(api.responsibilityState('payroll-save',inv).runtimeObserved,'94.51');
+const alias=function(){};alias.__original=recordPayroll;alias.__hlgb955Original=recordProduction;ctx.hlgbRecordSaveWithRetry=alias;
+assert.strictEqual(api.responsibilityState('payroll-save',inv).authorityConfirmed,true,'convergent pointers are not cycles');
+const duplicate=function(){};duplicate.__original=alias;duplicate.__hlgbPayrollWalRace9346=true;duplicate.__hlgbPayrollGuardOwner9493=true;ctx.hlgbRecordSaveWithRetry=duplicate;
+assert.strictEqual(api.responsibilityState('payroll-save',inv).authorityConfirmed,false,'duplicate owner is not a confirmed single authority');
+ctx.hlgbRecordSaveWithRetry=alias;recordBase.__original=alias;
+assert.strictEqual(api.responsibilityState('payroll-save',inv).authorityConfirmed,false,'actual cycle remains unconfirmed');
+delete recordBase.__original;ctx.hlgbRecordSaveWithRetry=recordPayroll;delete reliablePayroll.__hlgbPayrollGuardOwner9493;
+assert.strictEqual(api.responsibilityState('payroll-save',inv).authorityConfirmed,false,'modern runtime without real owner remains unconfirmed');
 console.log('AUDITOR_AUTHORITY_RESPONSIBILITY_V9398_OK',JSON.stringify({transport:transport.status,production:production.status,payroll:payroll.status,wrapperMissing:payrollWrapperMissing.status,markerMissing:payrollMarkerMissing.status}));
