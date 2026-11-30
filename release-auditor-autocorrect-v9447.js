@@ -411,19 +411,20 @@ function jointWorkspaceEvidence9714(){
 }
 // Read-only finance/projection evidence: never infer deletion from an empty result.
 async function financeLinkEvidence9720(audit){
+ const actor=()=>{try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id??(typeof currentUser==='function'?currentUser()?.id:''))}catch(_){return ''}};const owner=actor(),sameSession=()=>authReady()&&actor()===owner;
  const findings=(Array.isArray(audit?.main?.checks)?audit.main.checks:[]).filter(x=>x?.status==='fail'&&sid(x?.code)==='data:finance-projection-orphan');
  const validId=x=>/^[A-Za-z0-9_-]{1,100}$/.test(sid(x));
  const ids=[...new Set(findings.flatMap(x=>(Array.isArray(x.refs)?x.refs:[]).filter(y=>y?.module==='finance'&&validId(y.id)).map(y=>sid(y.id))))];
  const selected=ids.slice(0,20),base={mode:'read-only',findings:findings.length,distinctFinanceIds:ids.length,checked:0,unverified:findings.length,canRepair:false,items:[]};
  if(!findings.length)return {...base,state:'no-findings'};
- if(!selected.length||!authReady()||navigator?.onLine===false||typeof window.cloudRequest!=='function')return {...base,state:'unavailable'};
+ if(!selected.length||!sameSession()||navigator?.onLine===false||typeof window.cloudRequest!=='function')return {...base,state:'unavailable'};
  async function read(module,keys){
   if(!keys.length)return new Map();
-  if(!authReady())throw Error('session');
+  if(!sameSession())throw Error('session');
   const query='hlgb_records?select=module,entity_id,data,deleted_at,revision&module=eq.'+module+'&entity_id=in.('+keys.map(encodeURIComponent).join(',')+')&limit='+keys.length;
   let timer;const controller=typeof AbortController==='function'?new AbortController():null;
   let rows;try{rows=await Promise.race([Promise.resolve(window.cloudRequest(query,{method:'GET',...(controller?{signal:controller.signal}:{})})),new Promise((_,reject)=>{timer=setTimeout(()=>{controller?.abort();reject(Error('timeout'))},12000)})])}finally{clearTimeout(timer)}
-  if(!authReady()||!Array.isArray(rows)||rows.length>keys.length)throw Error('invalid-response');
+  if(!sameSession()||!Array.isArray(rows)||rows.length>keys.length)throw Error('invalid-response');
   const out=new Map();
   for(const row of rows){const id=sid(row?.entity_id);if(row?.module!==module||!keys.includes(id)||out.has(id)||!Number.isSafeInteger(Number(row.revision))||Number(row.revision)<1||!Object.prototype.hasOwnProperty.call(row,'deleted_at'))throw Error('invalid-identity');out.set(id,row)}
   return out;
@@ -432,6 +433,7 @@ async function financeLinkEvidence9720(audit){
   const finance=await read('finance',selected);
   const projectionIds=[...new Set([...finance.values()].filter(x=>!x.deleted_at&&validId(x.data?.projectionInvoiceId)&&sid(x.data?.id)===sid(x.entity_id)).map(x=>sid(x.data.projectionInvoiceId)))];
   const projections=await read('projectionInvoices',projectionIds);
+  if(!sameSession())return {...base,state:'session-changed'};
   const items=selected.map(financeId=>{
    const f=finance.get(financeId);if(!f)return {financeId,state:'finance-not-returned'};
    if(f.deleted_at)return {financeId,state:'finance-deleted',financeRevision:Number(f.revision)};
@@ -445,7 +447,7 @@ async function financeLinkEvidence9720(audit){
   });
   const checked=items.filter(x=>['finance-deleted','projection-logically-deleted','projection-active'].includes(x.state)).length;
   return {...base,state:'read-completed',checked,unverified:Math.max(0,findings.length-checked),items};
- }catch(_){return {...base,state:'read-failed'}}
+ }catch(_){return {...base,state:sameSession()?'read-failed':'session-changed'}}
 }
 function makeReport(summary,audit,t){
  const report={kind:'hlgb_autocorrect_report',version:V,auditCompleted:summary.auditCompleted===true,generatedAt:nowIso(),appVersion:V,browser:sid(navigator?.userAgent||''),operationalCoverage:clone(t.coverage),cutUiEvidence9709:cutUiEvidence9709(),jointWorkspaceEvidence9714:jointWorkspaceEvidence9714(),factionChecklistEvidence9729:factionChecklistEvidence9729(),destinationSelectorEvidence9713:destinationSelectorEvidence9713(),notesUiEvidence9710:notesUiEvidence9710(),knownGaps:knownGaps9474(t),run:clone(summary),fastConvergence:{repairSkipped:!!summary.repairSkipped,operationalQueue:clone(t.signal.operationalQueue),pendingBusiness:t.signal.pendingBusiness,pendingTechnicalRecent:t.signal.pendingTechnicalRecent,structureEvidence:clone(t.structureEvidence||{}),needsCode:clone(t.needsCode),businessBlocked:clone(t.businessBlocked),historicalBacklog:clone(t.historicalBacklog)},finalAudit:{summary:audit?.main?.summary||null,checks:unresolvedChecks(audit).map(compactFinding),metrics:metrics(),operations:clone(audit?.operations||{})},rules:{repairTrigger:'Somente sinal técnico vivo',historical:'Resumido, não reparado',business:'Bloqueado para decisão humana',neverInvent:['valores','quantidades','observações','vínculos sem fonte']}};

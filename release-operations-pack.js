@@ -206,31 +206,39 @@ function routeLocations(){
    Realtime continua como canal rápido; leitura pontual cobre perda de eventos e reconexão.
    Somente este módulo é atualizado, sem renderAll nem gravação remota. */
 const routeSync9453={busy:false,lastCheck:0,lastSuccess:'',lastError:'',reads:0,changed:0};
-function routePending9453(id){
- try{if(window.hlgbWalIdbGuard9536?.ids?.()?.has('routePlans::'+sid(id)))return true}catch(_){}
- try{
-  const p=JSON.parse(localStorage.getItem('hlgb_records_pending_v91')||'null');
-  if((p?.modules?.routePlans||[]).some(x=>sid(x?.id)===sid(id)))return true;
- }catch(e){}
- try{
-  const w=JSON.parse(localStorage.getItem('hlgb_durable_wal_v1')||'null');
-  const a=w?.entries||{};
-  if(Object.values(a).some(x=>x?.module==='routePlans'&&sid(x?.id)===sid(id)))return true;
- }catch(e){}
- return false;
+function routeActor9919(){try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id??(typeof currentUser==='function'?currentUser()?.id:''))}catch(_){return ''}}
+async function routePendingSnapshot9919(){
+ const guard=window.hlgbWalIdbGuard9536;
+ if(typeof guard?.probe!=='function'||typeof guard?.ids!=='function')throw Error('Proteção da fila de rotas indisponível');
+ await guard.probe();const status=guard.status?.();
+ if(!status||status.readFailed!==false||status.localReadFailed!==false||status.unsupported!==false||!(status.probes>0))throw Error('Fila de rotas não confirmada');
+ const ids=new Set([...guard.ids()].filter(k=>typeof k==='string'&&k.startsWith('routePlans::')).map(k=>k.slice('routePlans::'.length)));
+ for(const [key,kind] of [['hlgb_durable_wal_v1','wal'],['hlgb_records_pending_v91','pending']]){
+  const raw=localStorage.getItem(key);if(raw===null)continue;
+  const value=JSON.parse(raw),container=kind==='wal'?value?.entries:value?.modules;
+  if(!container||typeof container!=='object'||Array.isArray(container))throw Error('Fila local inválida');
+  const rows=kind==='wal'?Object.values(container).filter(x=>x?.module==='routePlans'):container.routePlans??[];
+  if(!Array.isArray(rows))throw Error('Fila de rotas inválida');
+  for(const row of rows){const id=sid(row?.id??row?.entity_id);if(!id||row.id!=null&&row.entity_id!=null&&sid(row.id)!==sid(row.entity_id))throw Error('Identidade de rota pendente inválida');ids.add(id)}
+ }
+ return ids;
 }
 async function refreshRoutes9453(force=false){
- if(routeSync9453.busy||document.hidden||typeof cloudRequest!=='function'||!cloudAccessToken)return false;
+ if(routeSync9453.busy||document.hidden||window.__HLGB_AUTH_READY!==true||typeof cloudRequest!=='function'||!cloudAccessToken)return false;
+ const owner=routeActor9919(),sameSession=()=>window.__HLGB_AUTH_READY===true&&routeActor9919()===owner;
  if(!force&&Date.now()-routeSync9453.lastCheck<8000)return false;
  routeSync9453.busy=true;routeSync9453.lastCheck=Date.now();
  try{
+  const pendingBefore=await routePendingSnapshot9919();if(!sameSession())return false;
   const rows=await cloudRequest('hlgb_records?select=module,entity_id,data,revision,updated_at,deleted_at,updated_by&module=eq.routePlans&order=updated_at.desc&limit=100',{method:'GET'});
-  if(!Array.isArray(rows))throw new Error('Resposta de rotas inválida');
+  const pendingAfter=await routePendingSnapshot9919();if(!sameSession()||document.hidden)return false;
+  const pending=new Set([...pendingBefore,...pendingAfter]);
+  if(!Array.isArray(rows)||rows.length>100||rows.some(row=>row?.module!=='routePlans'||!sid(row.entity_id)||!Number.isSafeInteger(Number(row.revision))||Number(row.revision)<1||!Object.prototype.hasOwnProperty.call(row,'deleted_at')||(!row.deleted_at&&(!row.data||typeof row.data!=='object'||Array.isArray(row.data)||row.data.id!=null&&sid(row.data.id)!==sid(row.entity_id))))||new Set(rows.map(row=>sid(row.entity_id))).size!==rows.length)throw new Error('Resposta de rotas inválida');
   const local=arr('routePlans'),snap=typeof hlgbRecordSnapshots!=='undefined'?hlgbRecordSnapshots?.routePlans:null;
   let changes=0;
   for(const row of rows){
    const id=sid(row?.entity_id),revision=Number(row?.revision)||0;
-   if(!id||routePending9453(id))continue;
+   if(!id||pending.has(id))continue;
    const idx=local.findIndex(x=>sid(x?.id)===id);
    const old=snap?.get?.(id);
    if(old&&Number(old.revision||0)>revision)continue;

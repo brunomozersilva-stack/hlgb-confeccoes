@@ -47,5 +47,6 @@ vm.createContext(ctx);vm.runInContext(source,ctx);
  assert(!JSON.stringify(proof).includes('NEVER_EXPORT'));assert.equal(saveCalls,0);
  win.cloudRequest=async()=>[{module:'finance',entity_id:'WRONG',revision:1,deleted_at:null}];
  assert.equal((await win.hlgbAuditorAutoCorrect9447.financeLinkEvidence9720(audit)).state,'read-failed');
+ win.cloudUser={id:'A'};let n=0;win.cloudRequest=async()=>{n++;win.cloudUser={id:'B'};return []};const changed=await win.hlgbAuditorAutoCorrect9447.financeLinkEvidence9720(audit);assert.equal(changed.state,'session-changed');assert.equal(changed.items.length,0);assert.equal(n,1);assert.equal(saveCalls,0);
  console.log('PASS v94.81: finance/projection orphans are visible, safely blocked and never auto-repaired');
 })().catch(err=>{console.error(err);process.exitCode=1});
