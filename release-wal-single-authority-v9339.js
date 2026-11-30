@@ -91,13 +91,14 @@ async function confirmRemove(key,expected){
  return didDelete;
 }
 async function cloudRows(query){const req=window.cloudRequest;if(typeof req!=='function')throw new Error('Consulta da nuvem indisponível');return await Promise.race([Promise.resolve(req(query,{method:'GET'})),new Promise((_,rej)=>setTimeout(()=>rej(new Error('Timeout conferindo WAL na nuvem')),12000))])}
-async function cloudRow(module,id){const q=`hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at&module=eq.${encodeURIComponent(sid(module))}&entity_id=eq.${encodeURIComponent(sid(id))}&limit=1`;const out=await cloudRows(q);return Array.isArray(out)&&out.length?out[0]:null}
+function validCloudRow9925(row,module,id){return !!row&&sid(row.module)===sid(module)&&sid(row.entity_id)===sid(id)&&!!sid(row.entity_id)&&Number.isSafeInteger(Number(row.revision))&&Number(row.revision)>0&&Object.prototype.hasOwnProperty.call(row,'deleted_at')&&(row.deleted_at===null?!!row.data&&typeof row.data==='object'&&!Array.isArray(row.data):typeof row.deleted_at==='string'&&Number.isFinite(Date.parse(row.deleted_at)))}
+async function cloudRow(module,id){const q=`hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at&module=eq.${encodeURIComponent(sid(module))}&entity_id=eq.${encodeURIComponent(sid(id))}&limit=2`;const out=await cloudRows(q);if(!Array.isArray(out)||out.length>1||(out.length===1&&!validCloudRow9925(out[0],module,id)))throw Error('Resposta remota inválida ou ambígua; WAL preservada');return out.length?out[0]:null}
 async function equivalentProductionRow(op){
  if(sid(op?.module)!=='production'||op?.deleted===true)return null;
  const identity=productionIdentity(op?.data);if(!identity)return null;
- const q=`hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at&module=eq.production&deleted_at=is.null&data->>cutProductKey=eq.${encodeURIComponent(identity.key)}&limit=8`;
- const out=await cloudRows(q);if(!Array.isArray(out))return null;
- return out.find(row=>sid(row?.entity_id)!==sid(op?.id)&&!row?.deleted_at&&sameProductionReplacement(row?.data,op?.data))||null;
+ const q=`hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at&module=eq.production&deleted_at=is.null&data->>cutProductKey=eq.${encodeURIComponent(identity.key)}&limit=9`;
+ const out=await cloudRows(q);if(!Array.isArray(out)||out.length>8||out.some(row=>!validCloudRow9925(row,'production',row?.entity_id)||row.deleted_at!==null||sid(row.data?.id)!==sid(row.entity_id)||sid(row.data?.cutProductKey)!==identity.key)||new Set(out.map(row=>sid(row.entity_id))).size!==out.length)throw Error('Produção remota ambígua; WAL preservada');
+ const matches=out.filter(row=>sid(row.entity_id)!==sid(op.id)&&sameProductionReplacement(row.data,op.data));return matches.length===1?matches[0]:null;
 }
 async function pruneConfirmed(force=false,max=8){
  if(scanBusy||navigator.onLine===false||!loggedIn())return {removed:0,skipped:true};
@@ -110,7 +111,7 @@ async function pruneConfirmed(force=false,max=8){
    if(!op?.module||op?.id==null){kept.push(key);continue}
    try{
     const row=await cloudRow(op.module,op.id);
-    let same=op.deleted===true?(!row||!!row.deleted_at):!!(row&&!row.deleted_at&&sameMeaning(row.data,op.data));
+    let same=op.deleted===true?!!(row&&row.deleted_at):!!(row&&!row.deleted_at&&sameMeaning(row.data,op.data));
     let replacement=null;
     if(!same&&!row&&sid(op.module)==='production'&&op.deleted!==true){replacement=await equivalentProductionRow(op);same=!!replacement}
     if(same&&sid(op.module)==='routePlans'&&sid(row?.data?.opId||row?.data?.operationId)!==sid(op.opId)){unproven.push({key,reason:'route-content-match-without-remote-operation-receipt'});kept.push(key);continue}

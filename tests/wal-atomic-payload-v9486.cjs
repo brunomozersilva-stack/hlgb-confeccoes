@@ -69,6 +69,14 @@ function boot(file,entry,cloudData,opts={}){
  assert.equal(racedResult.removed,0,'same opId, newer payload: cannot remove');
  assert.equal(raced.idb.deletes,0);
  assert.equal(raced.idb.store.get(production.key).data.planned,99);
+ for(const mode of ['invalid','duplicate','wrong-id','no-revision','empty-delete','bad-tombstone']){
+  const op=mode==='empty-delete'||mode==='bad-tombstone'?{...production,deleted:true}:production;
+  const x=boot('release-wal-single-authority-v9339.js',op,production.data);
+  const row={module:'production',entity_id:production.id,data:production.data,revision:1,deleted_at:null};
+  x.window.cloudRequest=async q=>{assert.match(q,/limit=2/);return mode==='invalid'?{error:'unavailable'}:mode==='duplicate'?[row,row]:mode==='wrong-id'?[{...row,entity_id:'wrong'}]:mode==='no-revision'?[{...row,revision:null}]:mode==='bad-tombstone'?[{...row,deleted_at:'invalid'}]:[]};
+  const res=await x.window.hlgbWalSingleAuthority9339.pruneConfirmed(true,8);
+  assert.equal(res.removed,0,mode);assert.equal(x.idb.store.size,1,mode);
+ }
  const replay=boot('release-wal-confirmed-replay-v9333.js',route,route.data,{race:true});
  const attempted=await replay.window.hlgbWalConfirmedReplay9333.run('atomic-race',true);
  assert.equal(attempted,false,'an applied ACK cannot clear a newer local edit');
