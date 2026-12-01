@@ -14,7 +14,7 @@ async function scenario(remote,available=true,idbRows=[sample],reviewAll=false,c
      objectStoreNames:{contains:x=>x==='entries'},
      transaction(store,mode){
       assert.equal(store,'entries');transactionModes.push(mode);
-      return {objectStore(){return {getAll(){const g={};queueMicrotask(()=>{g.result=structuredClone(idbRows);if(changeAfterFull&&fullSnapshotCaptured){g.result[0].opId='new-op';g.result[0].data.driver='changed local'}g.onsuccess?.()});return g}}}}
+      return {objectStore(){return {getAll(){const g={};queueMicrotask(()=>{g.result=structuredClone(idbRows);if(changeAfterFull&&fullSnapshotCaptured){if(changeAfterFull==='retry'){g.result[0].attempts=17;g.result[0].lastAttemptAt='new-time';g.result[0].lastError='retry';g.result[0].state='conflict';g.result[0].updatedAt='new-envelope-time'}else if(changeAfterFull==='payload'){g.result[0].data.updatedAt='new-business-time'}else if(changeAfterFull==='base'){g.result[0].baseData={driver:'different base'}}else {g.result[0].opId='new-op';g.result[0].data.driver='changed local'}}g.onsuccess?.()});return g}}}}
      },
      close(){}
     };
@@ -132,6 +132,14 @@ async function scenario(remote,available=true,idbRows=[sample],reviewAll=false,c
  assert(complete.requests.every(x=>x.method==='GET'));
  const changed=await scenario(sample.data,true,[sample],true,true);
  assert.equal(changed.full.status,'snapshot-changed');assert.equal(changed.full.snapshotStable,false);assert.equal(changed.full.matched,0);assert.equal(changed.full.unverified,1);assert.equal(changed.full.items[0].status,'snapshot-changed');assert.equal(changed.full.removed,0);assert.equal(changed.fullReviewWrites,0);assert.equal(changed.full.currentTotal,1);assert(!JSON.stringify(changed.full).includes('changed local'));
+ const retry=await scenario(sample.data,true,[sample],true,'retry');
+ assert.equal(retry.full.snapshotStable,true,'retry bookkeeping must not invalidate unchanged intent');
+ assert.equal(retry.full.status,'all-content-matched');assert.equal(retry.full.matched,1);assert.equal(retry.full.removed,0);assert.equal(retry.fullReviewWrites,0);
+ for(const change of ['payload','base']){
+  const modified=await scenario(sample.data,true,[sample],true,change);
+  assert.equal(modified.full.snapshotStable,false,'every payload/base change must invalidate proof');
+  assert.equal(modified.full.status,'snapshot-changed');assert.equal(modified.full.matched,0);assert.equal(modified.full.unverified,1);assert.equal(modified.full.removed,0);assert.equal(modified.fullReviewWrites,0);
+ }
  const duplicate=await scenario(()=>Array.from({length:2},()=>({module:'routePlans',entity_id:'route-1',revision:1,deleted_at:null,data:sample.data})));assert.equal(duplicate.out.walProof.status,'partially-unverified');assert.equal(duplicate.out.walProof.matched,0);assert.equal(duplicate.out.walProof.unverified,1);assert.equal(duplicate.out.walProof.removed,0);
  const disconnected=await scenario(sample.data,false);
  assert.equal(disconnected.out.walProof.status,'cloud-api-unavailable');
