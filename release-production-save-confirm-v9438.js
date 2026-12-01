@@ -89,13 +89,16 @@ async function verifyAndReconcile(id,desired,deleted=false,source='verify',base=
  updateSnapshot(server);const localSafe=normalizeLocalIfSafe(id,desired,server,deleted);if(localSafe)saveLocal();recomputeNormalized();delegateWalReconcile(source);state.verified++;state.lastId=sid(id);state.lastAt=new Date().toISOString();return {applied:true,module:'production',entity_id:sid(id),data:clone(server.data),deleted_at:server.deleted_at||null,revision:+server.revision||0,updated_at:server.updated_at||'',updated_by:server.updated_by||null,verifiedBy:'v94.38',alreadyApplied:true};
 }
 const POINTERS=['__original','__hlgb955Original','__hlgb9307Original','__hlgb9320Original','__hlgbReliableOriginal','__hlgb9313Original','__hlgb9339Original'];
-function chainHas(fn){const seen=new Set();let cur=fn,n=0;while(typeof cur==='function'&&!seen.has(cur)&&n++<80){if(cur.__hlgbProductionConfirm9438)return true;seen.add(cur);let next=null;for(const p of POINTERS){try{if(typeof cur[p]==='function'){next=cur[p];break}}catch(e){}}cur=next}return false}
+function chainHas(fn,marker='__hlgbProductionConfirm9438'){const seen=new Set();let cur=fn,n=0;while(typeof cur==='function'&&!seen.has(cur)&&n++<80){if(cur[marker])return true;seen.add(cur);let next=null;for(const p of POINTERS){try{if(typeof cur[p]==='function'){next=cur[p];break}}catch(e){}}cur=next}return false}
 function install(){
  if(!authReady())return false;let fn=window.hlgbRecordSaveWithRetry;try{if(typeof hlgbRecordSaveWithRetry==='function')fn=hlgbRecordSaveWithRetry}catch(e){}if(typeof fn!=='function')return false;if(chainHas(fn))return true;
+ const delegatePostSave=!chainHas(fn,'__hlgbProductionPostSave9439');
  const wrapped=async function(module,id,data,deleted=false){
   if(sid(module)!=='production')return fn.apply(this,arguments);
+  const self=this,args=arguments;
+  const confirm=async()=>{
   state.calls++;const desired=clone(data),base=clone(snapshotRow(id)?.data??null);let out;
-  try{out=await fn.apply(this,arguments)}catch(err){
+  try{out=await fn.apply(self,args)}catch(err){
    try{const recovered=await verifyAndReconcile(id,desired,deleted===true,'recovered-after-error',base,err);if(recovered){state.recoveredLostAck++;return recovered}}catch(vErr){state.lastError=sid(vErr?.message||vErr)}
    throw err;
   }
@@ -105,8 +108,13 @@ function install(){
   }
   try{const recovered=await verifyAndReconcile(id,desired,deleted===true,'recovered-after-unconfirmed',base,out?.reason||'applied=false');if(recovered){state.recoveredLostAck++;return recovered}}catch(err){state.lastError=sid(err?.message||err)}
   return out;
+  };
+  // The confirmation wrapper also delivers the post-save notification; preserve
+  // a standalone legacy post-save wrapper if it was installed first.
+  const notify=(out,error)=>{if(delegatePostSave){try{window.hlgbProductionPostSave9439?.afterSave?.(out,error)}catch(_){}}};
+  try{const out=await confirm();notify(out,null);return out}catch(err){notify(null,err);throw err}
  };
- wrapped.__hlgbProductionConfirm9438=true;wrapped.__original=fn;try{window.hlgbRecordSaveWithRetry=wrapped}catch(e){}try{hlgbRecordSaveWithRetry=wrapped}catch(e){}state.installs++;return true;
+ wrapped.__hlgbProductionConfirm9438=true;if(delegatePostSave)wrapped.__hlgbProductionPostSaveDelegated9928=true;wrapped.__original=fn;try{window.hlgbRecordSaveWithRetry=wrapped}catch(e){}try{hlgbRecordSaveWithRetry=wrapped}catch(e){}state.installs++;return true;
 }
 function queueCandidates(){
  const map=new Map(),add=(id,data,deleted,source,base)=>{id=sid(id);if(!id)return;const key=id+'|'+(deleted?'1':'0');const cur=map.get(key);const row={id,data:clone(data),deleted:deleted===true,source,base:clone(base??null)};if(!cur||source==='wal')map.set(key,row)};
