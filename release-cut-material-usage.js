@@ -65,9 +65,135 @@ function extraProfit(e){
  if(typeof materialMathCore?.extraProfit==='function')try{return materialMathCore.extraProfit(e)}catch(_){}
  return extraProfitLegacy(e);
 }
+
+/* v99.32 — aproveitamento detalhado, independente da grade do pedido. */
+const PHOTO_LIMIT9932=3,PHOTO_BYTES9932=180*1024;
+const clone9932=x=>JSON.parse(JSON.stringify(x));
+const stable9932=x=>Array.isArray(x)?x.map(stable9932):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable9932(x[k])])):x;
+const equal9932=(a,b)=>JSON.stringify(stable9932(a))===JSON.stringify(stable9932(b));
+function summarizeExtraProducts9932(rows){
+ if(!Array.isArray(rows)||rows.length>30)throw Error('Limite de 30 produtos de aproveitamento.');
+ const products=[],seen=new Set();
+ let qty=0,revenueCents=0,costCents=0;
+ for(const r of rows){
+  const productId=sid(r.productId).trim(),name=sid(r.name).trim();
+  if(!name||name.length>180)throw Error('Informe o nome de cada produto aproveitado.');
+  const k=productId?'id:'+productId:'name:'+norm(name);
+  if(seen.has(k))throw Error('Produto repetido: '+name+'. Use uma grade única por produto.');seen.add(k);
+  const cents=v=>{const n=Number(v);if(!Number.isFinite(n)||n<0||n>1000000||Math.abs(n*100-Math.round(n*100))>0.00001)throw Error('Informe valores válidos com até dois centavos.');return Math.round(n*100)};
+  const sale=cents(r.saleUnitPrice),cost=cents(r.costUnitPrice),grade=[],keys=new Set();
+  if(!Array.isArray(r.grade)||r.grade.length>200)throw Error('Grade inválida ou muito extensa.');
+  let count=0;
+  for(const g of r.grade){
+   const color=sid(g.color).trim(),size=sid(g.size).trim(),n=Number(g.qty);
+   if(!Number.isSafeInteger(n)||n<0||n>1000000)throw Error('Quantidades devem ser inteiras e não negativas.');
+   if(!n)continue;
+   if(!color||!size||color.length>80||size.length>40)throw Error('Preencha cor e tamanho nas linhas com quantidade.');
+   const gk=JSON.stringify([norm(color),norm(size)]);if(keys.has(gk))throw Error('Cor/tamanho repetido na grade de '+name+'.');keys.add(gk);
+   grade.push({color,size,qty:n});count+=n;
+  }
+  if(!count)throw Error('Preencha a grade de '+name+'.');
+  qty+=count;revenueCents+=count*sale;costCents+=count*cost;
+  products.push({productId:productId||null,name,grade,qty:count,saleUnitPrice:sale/100,costUnitPrice:cost/100,revenue:count*sale/100,cost:count*cost/100,profit:count*(sale-cost)/100});
+ }
+ if(!Number.isSafeInteger(revenueCents)||!Number.isSafeInteger(costCents))throw Error('Valor total fora do limite.');
+ return {products,qty,description:products.map(x=>x.name).join(' + '),saleUnitPrice:qty?revenueCents/100/qty:0,costUnitPrice:qty?costCents/100/qty:0,revenue:revenueCents/100,cost:costCents/100,profit:(revenueCents-costCents)/100};
+}
+function extraProductEditor9932(host,extra,refresh){
+ const legacy=document.getElementById('hlgbExtraLegacy9932');
+ function toggle(){const exists=host.children.length>0;legacy.hidden=exists;refresh()}
+ function line(card,g={}){
+  const holder=card.querySelector('.hlgbExtraGrade9932'),row=document.createElement('div');row.className='hlgbExtraGradeRow9932';row.style.cssText='display:grid;grid-template-columns:minmax(90px,1fr) minmax(68px,0.65fr) minmax(65px,0.65fr) auto;gap:6px;margin:5px 0;align-items:center';
+  row.innerHTML='<input aria-label="Cor" class="hlgbExtraColor9932" placeholder="Cor" value="'+escSafe(g.color||'')+'"><input aria-label="Tamanho" class="hlgbExtraSize9932" placeholder="P, M, G..." value="'+escSafe(g.size||'')+'"><input aria-label="Quantidade" class="hlgbExtraCount9932" type="number" min="0" step="1" value="'+escSafe(g.qty??0)+'"><button type="button" class="secondary" aria-label="Remover linha">×</button>';
+  row.querySelector('button').onclick=()=>{row.remove();refresh()};holder.appendChild(row);
+ }
+ function add(p={}){
+  if(host.children.length>=30)return alert('Limite de 30 produtos.');
+  const card=document.createElement('section');card.className='panel hlgbExtraProduct9932';card.style.cssText='margin:8px 0;padding:10px';
+  const list=arr('products').slice().sort((a,b)=>sid(a.name).localeCompare(sid(b.name),'pt-BR'));
+  const opts=list.map(x=>'<option value="'+escSafe(x.id)+'" '+(sid(x.id)===sid(p.productId)?'selected':'')+'>'+escSafe(x.name||'Produto')+'</option>').join('');
+  card.innerHTML='<div class="grid"><div class="field"><label>Produto aproveitado</label><select class="hlgbExtraProductId9932"><option value="">Outro / digitar</option>'+opts+'</select></div><div class="field"><label>Nome do produto</label><input class="hlgbExtraName9932" maxlength="180" value="'+escSafe(p.name||'')+'"></div><div class="field"><label>Venda por peça (R$)</label><input class="hlgbExtraSale9932" type="number" min="0" step=".01" value="'+escSafe(p.saleUnitPrice??0)+'"></div><div class="field"><label>Custo por peça (R$)</label><input class="hlgbExtraCost9932" type="number" min="0" step=".01" value="'+escSafe(p.costUnitPrice??0)+'"></div></div><b>Grade de aproveitamento · cor, tamanho e quantidade</b><div class="hlgbExtraGrade9932"></div><button type="button" class="secondary hlgbExtraAddGrade9932">+ Cor / tamanho</button> <button type="button" class="secondary hlgbExtraRemoveProduct9932">Remover produto</button><p class="sub hlgbExtraProductTotal9932"></p>';
+  host.appendChild(card);const select=card.querySelector('.hlgbExtraProductId9932');
+  select.onchange=()=>{const x=product(select.value);if(x)card.querySelector('.hlgbExtraName9932').value=x.name||'';refresh()};
+  card.querySelector('.hlgbExtraAddGrade9932').onclick=()=>{if(card.querySelector('.hlgbExtraGrade9932').children.length<200)line(card);refresh()};
+  card.querySelector('.hlgbExtraRemoveProduct9932').onclick=()=>{if(!confirm('Remover este produto e sua grade do rascunho de aproveitamento?'))return;card.remove();if(!host.children.length){for(const id of ['hlgbExtraDesc','hlgbExtraQty','hlgbExtraSale','hlgbExtraCost'])document.getElementById(id).value='';}toggle()};
+  const grades=Array.isArray(p.grade)&&p.grade.length?p.grade:[{}];grades.forEach(g=>line(card,g));toggle();
+ }
+ host.addEventListener('input',refresh);
+ document.getElementById('hlgbExtraAddProduct9932').onclick=()=>{
+  if(!host.children.length&&q(document.getElementById('hlgbExtraQty')?.value)>0&&!confirm('A grade detalhada substituirá a quantidade e os valores gerais anteriores. Preencha todas as peças aproveitadas. Continuar?'))return;
+  if(!host.children.length)add({name:document.getElementById('hlgbExtraDesc')?.value||'',saleUnitPrice:q(document.getElementById('hlgbExtraSale')?.value),costUnitPrice:q(document.getElementById('hlgbExtraCost')?.value)});else add();
+ };
+ (Array.isArray(extra.products)?extra.products:[]).forEach(add);toggle();
+}
+function collectExtraProducts9932(host){
+ return [...host.querySelectorAll('.hlgbExtraProduct9932')].map(card=>({
+  productId:card.querySelector('.hlgbExtraProductId9932').value,name:card.querySelector('.hlgbExtraName9932').value,
+  saleUnitPrice:card.querySelector('.hlgbExtraSale9932').value,costUnitPrice:card.querySelector('.hlgbExtraCost9932').value,
+  grade:[...card.querySelectorAll('.hlgbExtraGradeRow9932')].map(row=>({color:row.querySelector('.hlgbExtraColor9932').value,size:row.querySelector('.hlgbExtraSize9932').value,qty:row.querySelector('.hlgbExtraCount9932').value}))
+ }));
+}
+function validPhoto9932(photo){
+ return !!photo&&typeof photo.name==='string'&&photo.name.length<=120&&photo.mime==='image/jpeg'&&typeof photo.base64==='string'&&photo.base64.length<=Math.ceil(PHOTO_BYTES9932/3)*4&&/^\/9j\/[A-Za-z0-9+/=]+$/.test(photo.base64);
+}
+async function photoFromFile9932(file){
+ if(!file||file.size<12||file.size>15*1024*1024)throw Error('Escolha uma foto de até 15 MB.');
+ const h=new Uint8Array(await file.slice(0,12).arrayBuffer());
+ const jpeg=h[0]===255&&h[1]===216&&h[2]===255,png=h[0]===137&&h[1]===80&&h[2]===78&&h[3]===71,webp=String.fromCharCode(...h.slice(0,4))==='RIFF'&&String.fromCharCode(...h.slice(8,12))==='WEBP';
+ if(!jpeg&&!png&&!webp)throw Error('Use uma foto JPEG, PNG ou WebP.');
+ const url=URL.createObjectURL(file);
+ try{
+  const im=await new Promise((resolve,reject)=>{const x=new Image();x.onload=()=>resolve(x);x.onerror=()=>reject(Error('Foto ilegível.'));x.src=url});
+  if(!im.naturalWidth||!im.naturalHeight||im.naturalWidth*im.naturalHeight>70000000)throw Error('Dimensões da foto inválidas ou muito grandes.');
+  const canvas=document.createElement('canvas'),ratio=Math.min(1,2200/Math.max(im.naturalWidth,im.naturalHeight));
+  canvas.width=Math.max(1,Math.round(im.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(im.naturalHeight*ratio));
+  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Não foi possível preparar a foto.');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0,canvas.width,canvas.height);
+  for(const quality of [.85,.75,.65,.55,.45]){
+   const base64=canvas.toDataURL('image/jpeg',quality).split(',')[1]||'';
+   const photo={name:sid(file.name||'folha.jpg').replace(/[\\/\x00-\x1f]/g,'_').slice(0,116).replace(/\.[^.]*$/,'')+'.jpg',mime:'image/jpeg',base64};
+   if(validPhoto9932(photo))return photo;
+  }
+  throw Error('Foto ainda muito grande; fotografe apenas a folha, em boa luz, e tente novamente.');
+ }finally{URL.revokeObjectURL(url)}
+}
+function photosEditor9932(host,photos,active){
+ const input=host.querySelector('input'),list=host.querySelector('.hlgbPhotoList9932'),status=host.querySelector('.hlgbPhotoStatus9932');
+ let busy=false;
+ function paint(){list.replaceChildren();photos.forEach((p,i)=>{
+  const line=document.createElement('div');line.style.cssText='display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap';
+  const img=document.createElement('img');img.alt=p.name;img.src='data:image/jpeg;base64,'+p.base64;img.style.cssText='width:84px;max-height:96px;object-fit:contain;border:1px solid #ccc';
+  const link=document.createElement('a');link.textContent=p.name;link.href=img.src;link.download=p.name;
+  const btn=document.createElement('button');btn.type='button';btn.className='secondary';btn.textContent='Remover';btn.onclick=()=>{if(!busy&&active()&&confirm('Remover esta foto do rascunho?')){photos.splice(i,1);paint()}};
+  line.append(img,link,btn);list.append(line);
+ });input.disabled=busy||photos.length>=PHOTO_LIMIT9932}
+ input.onchange=async()=>{
+  if(busy||!active())return;const files=[...input.files];if(photos.length+files.length>PHOTO_LIMIT9932){status.textContent='Máximo de 3 fotos por corte.';input.value='';return}
+  busy=true;paint();status.textContent='Preparando fotos…';
+  try{const next=[];for(const file of files)next.push(await photoFromFile9932(file));if(!active())return;photos.push(...next);status.textContent='Confira a legibilidade das fotos. Serão gravadas ao salvar a ficha.'}
+  catch(e){status.textContent=sid(e?.message||e)}
+  finally{busy=false;input.value='';if(active())paint()}
+ };
+ paint();return ()=>busy;
+}
+async function readExtraCut9932(id){
+ if(window.__HLGB_AUTH_READY!==true||typeof window.cloudRequest!=='function')throw Error('Sessão ou consulta remota indisponível.');
+ const rows=await window.cloudRequest('hlgb_records?select=module,entity_id,data,revision,deleted_at&module=eq.cuts&entity_id=eq.'+encodeURIComponent(id)+'&limit=2',{method:'GET'});
+ const row=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+ if(window.__HLGB_AUTH_READY!==true||row?.module!=='cuts'||sid(row.entity_id)!==id||sid(row.data?.id)!==id||row.deleted_at!==null||!Number.isSafeInteger(Number(row.revision))||Number(row.revision)<1)throw Error('Identidade ou revisão do corte não confirmada.');
+ return row;
+}
+async function assertExtraQueue9932(id){
+ const guard=window.hlgbWalIdbGuard9536;if(typeof guard?.probe!=='function'||typeof guard?.ids!=='function'||typeof window.hlgbRecordPendingIdentitySet9535!=='function')throw Error('Proteção de sincronização indisponível.');
+ await guard.probe({timeoutMs:32000});
+ const state=guard.status?.(),durable=guard.ids(),normal=window.hlgbRecordPendingIdentitySet9535();
+ if(!state||state.readFailed!==false||state.unsupported===true||state.localReadFailed===true||!(state.probes>0)||!durable||state.entryCount!==durable.size||!normal||typeof normal.has!=='function')throw Error('Fila de sincronização não comprovada.');
+ const pending=new Set([...durable,...normal].map(sid));
+ if(pending.has('cuts::'+id)||pending.has('cuts|'+id))throw Error('Existe alteração pendente neste corte. Confira a sincronização antes de salvar.');
+}
+
 function extraHistory(productId){
  const rows=arr('cuts').filter(c=>sid(c?.productId)===sid(productId)&&c?.cutExtraYield&&q(c.cutExtraYield.qty)>0).map(c=>{
-  const e=extraProfit(c.cutExtraYield),base=q(c.originalPieces||c.pieces);
+  const e=Array.isArray(c.cutExtraYield.products)&&c.cutExtraYield.products.length?c.cutExtraYield:extraProfit(c.cutExtraYield),base=q(c.originalPieces||c.pieces);
   return {cutId:c.id,date:c.finishedAt||c.date||'',basePieces:base,extraQty:e.qty,extraPer100:base>0?e.qty/base*100:0,revenue:e.revenue,cost:e.cost,profit:e.profit,description:c.cutExtraYield.description||'Aproveitamento'};
  });
  return rows.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
@@ -132,23 +258,64 @@ function averagesHtml(productId){
  return '<div style="overflow:auto"><table><thead><tr><th>Material</th><th>Cortes medidos</th><th>Média por peça</th><th>Custo médio/pç</th></tr></thead><tbody>'+rows.map(x=>'<tr><td><b>'+escSafe(x.name)+'</b></td><td>'+x.cutCount+'</td><td>'+x.avgGramsPerPiece.toLocaleString('pt-BR',{maximumFractionDigits:3})+' g</td><td>'+(x.avgCostPerPiece==null?'—':moneySafe(x.avgCostPerPiece))+'</td></tr>').join('')+'</tbody></table></div>';
 }
 function openSheet(id){
- const c=cut(id);if(!c)return alert('Corte não encontrado.');
+ const found=cut(id);if(!found)return alert('Corte não encontrado.');const c=clone9932(found);
  const p=product(c.productId),usage=Array.isArray(c.materialUsage)?c.materialUsage:[],extra=c.cutExtraYield||{},hist=extraHistory(c.productId);
+ const photos=Array.isArray(c.cutExtraYieldPhotos9932)?clone9932(c.cutExtraYieldPhotos9932):[];let photoBusy=()=>false,saving=false,attempt=null;const owner=()=>{try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id)}catch(_){return ''}};const openedOwner=owner();let root=null;const active=()=>!!root&&root.isConnected&&document.getElementById('hlgbExtraProducts9932')===root&&owner()===openedOwner;
  const histHtml=hist.length?'<div style="overflow:auto"><table><thead><tr><th>Data</th><th>Aproveitamento</th><th>Extras</th><th>Extras/100</th><th>Lucro extra</th></tr></thead><tbody>'+hist.slice(0,12).map(h=>'<tr><td>'+escSafe(h.date||'-')+'</td><td>'+escSafe(h.description)+'</td><td>'+h.extraQty.toLocaleString('pt-BR')+'</td><td>'+h.extraPer100.toLocaleString('pt-BR',{maximumFractionDigits:1})+'</td><td>'+moneySafe(h.profit)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Ainda não há histórico de aproveitamento deste produto.</div>';
- openModal('⚖️ Materiais e aproveitamento do corte','<div class="panel" style="margin-top:0;background:#fff8fb"><div><b>'+escSafe(p?.name||c.product||'Produto')+'</b> · '+q(c.pieces).toLocaleString('pt-BR')+' peças</div><div class="sub">Informe o peso real usado. O sistema calcula pç/kg, g/pç, custo total e custo por peça.</div><input id="hlgbCutPiecesRef" type="hidden" value="'+q(c.pieces)+'"></div><div id="hlgbCutMaterialLines"></div><button type="button" class="secondary" onclick="hlgbCutMaterialAddLine()">+ Adicionar material</button><div class="panel" style="margin-top:14px;background:#fff"><h3 style="margin-top:0">♻️ Aproveitamento / peças extras</h3><div class="grid"><div class="field"><label>Tipo / descrição</label><input id="hlgbExtraDesc" value="'+escSafe(extra.description||'')+'" placeholder="Ex.: Calcinha de aproveitamento"></div><div class="field"><label>Quantidade extra</label><input id="hlgbExtraQty" type="number" min="0" step="1" value="'+q(extra.qty)+'"></div><div class="field"><label>Valor de venda por peça</label><input id="hlgbExtraSale" type="number" min="0" step=".01" value="'+q(extra.saleUnitPrice)+'"></div><div class="field"><label>Custo por peça extra</label><input id="hlgbExtraCost" type="number" min="0" step=".01" value="'+q(extra.costUnitPrice)+'"></div></div><div id="hlgbExtraSummary" class="sub" style="margin-top:8px"></div></div><h3 style="margin-top:16px">Média medida deste produto</h3><div id="hlgbCutMaterialAverage">'+averagesHtml(c.productId)+'</div><h3 style="margin-top:16px">Histórico de aproveitamento</h3>'+histHtml+'<button type="button" class="primary modalSave" style="margin-top:14px">☁️ Salvar ficha do corte</button>',async()=>{
-   const rows=collect();if(!rows.length){alert('Adicione pelo menos um material com peso.');return false}
-   const extraData={description:document.getElementById('hlgbExtraDesc')?.value?.trim()||'',qty:q(document.getElementById('hlgbExtraQty')?.value),saleUnitPrice:q(document.getElementById('hlgbExtraSale')?.value),costUnitPrice:q(document.getElementById('hlgbExtraCost')?.value)};
-   const ep=extraProfit(extraData);extraData.revenue=ep.revenue;extraData.cost=ep.cost;extraData.profit=ep.profit;extraData.recordedAt=new Date().toISOString();
-   const next={...c,materialUsage:rows,cutExtraYield:extraData,materialUsageRecordedAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+ openModal('⚖️ Materiais e aproveitamento do corte','<div class="panel" style="margin-top:0;background:#fff8fb"><div><b>'+escSafe(p?.name||c.product||'Produto')+'</b> · '+q(c.pieces).toLocaleString('pt-BR')+' peças</div><div class="sub">Informe o peso real usado. O sistema calcula pç/kg, g/pç, custo total e custo por peça.</div><input id="hlgbCutPiecesRef" type="hidden" value="'+q(c.pieces)+'"></div><div id="hlgbCutMaterialLines"></div><button type="button" class="secondary" onclick="hlgbCutMaterialAddLine()">+ Adicionar material</button><div class="panel" style="margin-top:14px;background:#fff"><h3 style="margin-top:0">♻️ Aproveitamento / peças extras</h3><div id="hlgbExtraLegacy9932" class="grid"><div class="field"><label>Tipo / descrição</label><input id="hlgbExtraDesc" value="'+escSafe(extra.description||'')+'" placeholder="Ex.: Calcinha de aproveitamento"></div><div class="field"><label>Quantidade extra</label><input id="hlgbExtraQty" type="number" min="0" step="1" value="'+q(extra.qty)+'"></div><div class="field"><label>Valor de venda por peça</label><input id="hlgbExtraSale" type="number" min="0" step=".01" value="'+q(extra.saleUnitPrice)+'"></div><div class="field"><label>Custo por peça extra</label><input id="hlgbExtraCost" type="number" min="0" step=".01" value="'+q(extra.costUnitPrice)+'"></div></div><p class="sub">Grade separada do pedido original. Adicione um ou vários produtos aproveitados.</p><div id="hlgbExtraProducts9932"></div><button type="button" class="secondary" id="hlgbExtraAddProduct9932">+ Adicionar produto aproveitado</button><div id="hlgbExtraSummary" class="sub" style="margin-top:8px"></div></div><div id="hlgbExtraPhotos9932" class="panel"><h3>📎 Fotos das folhas de corte</h3><p class="sub">Até 3 fotos JPEG, PNG ou WebP. O sistema compacta para JPEG; confira a legibilidade antes de salvar.</p><input type="file" multiple accept="image/jpeg,image/png,image/webp"><div class="hlgbPhotoStatus9932 sub" role="status"></div><div class="hlgbPhotoList9932"></div></div><h3 style="margin-top:16px">Média medida deste produto</h3><div id="hlgbCutMaterialAverage">'+averagesHtml(c.productId)+'</div><h3 style="margin-top:16px">Histórico de aproveitamento</h3>'+histHtml+'<button type="button" class="primary modalSave" style="margin-top:14px">☁️ Salvar ficha do corte</button>',async()=>{
+   if(saving||photoBusy())return false;
+   saving=true;const btn=document.querySelector('#modal .modalSave');if(btn)btn.disabled=true;
    try{
-    const saved=await saveRecord('cuts',next);const i=db.cuts.findIndex(x=>sid(x.id)===sid(c.id));if(i>=0)db.cuts[i]=saved;
-    const pp=syncMissingMaterialsIntoProduct(syncProductMeasuredSheet(c.productId),saved);if(pp){const savedP=await saveRecord('products',pp);const pi=db.products.findIndex(x=>sid(x.id)===sid(pp.id));if(pi>=0)db.products[pi]=savedP}
+    if(!active())throw Error('A ficha ou sessão mudou.');
+    const rows=collect(),products=collectExtraProducts9932(root);
+    const extraData={...extra,description:document.getElementById('hlgbExtraDesc')?.value?.trim()||'',qty:q(document.getElementById('hlgbExtraQty')?.value),saleUnitPrice:q(document.getElementById('hlgbExtraSale')?.value),costUnitPrice:q(document.getElementById('hlgbExtraCost')?.value)};
+    if(products.length)Object.assign(extraData,summarizeExtraProducts9932(products));
+    else{delete extraData.products;const ep=extraProfit(extraData);Object.assign(extraData,{revenue:ep.revenue,cost:ep.cost,profit:ep.profit})}
+    if(photos.length>PHOTO_LIMIT9932||!photos.every(validPhoto9932))throw Error('Há foto inválida ou ilegível. Confira os anexos.');
+    if(!rows.length&&(usage.length||(!extraData.qty&&!photos.length)))throw Error('Adicione material com peso ou informe o aproveitamento/anexo.');
+    const enhanced=products.length>0||Array.isArray(extra.products)||photos.length>0||Array.isArray(c.cutExtraYieldPhotos9932);
+    const draft={rows,extraData,photos:clone9932(photos)};
+    let saved;
+    if(enhanced){
+     const id=sid(c.id);
+     if(window.__HLGB_AUTH_READY!==true||typeof hlgbRecordSaveWithRetry!=='function'||(typeof hlgbRecordCanWrite==='function'&&!hlgbRecordCanWrite('cuts')))throw Error('Sem autorização para gravar o corte.');
+     if(attempt&&!equal9932(attempt.draft,draft))throw Error('Há envio anterior; restaure os campos enviados para conferir sem duplicar.');
+     if(!attempt){
+      await assertExtraQueue9932(id);const before=await readExtraCut9932(id);
+      const snap=typeof hlgbRecordSnapshots!=='undefined'?hlgbRecordSnapshots.cuts?.get(id):window.hlgbRecordSnapshots?.cuts?.get(id);
+      if(!snap||Number(snap.revision)!==Number(before.revision)||!equal9932(snap.data,before.data)||!equal9932(before.data,c)||!equal9932(cut(id),c)||!active()||!equal9932(collectExtraProducts9932(root),products)||!equal9932(photos,draft.photos)||!equal9932(collect(),rows))throw Error('A versão do corte ou da ficha mudou. Atualize antes de salvar.');
+      const stamp=new Date().toISOString(),next={...c,materialUsage:rows,cutExtraYield:{...extraData,recordedAt:stamp},cutExtraYieldPhotos9932:draft.photos,materialUsageRecordedAt:stamp,updatedAt:stamp};
+      attempt={draft,next,revision:Number(before.revision)};
+      try{await hlgbRecordSaveWithRetry('cuts',id,next,false)}catch(e){console.warn('[HLGB aproveitamento] gravação sem confirmação imediata')}
+     }
+     const proof=await readExtraCut9932(id);
+     if(Number(proof.revision)<=attempt.revision||!equal9932(proof.data,attempt.next))throw Error('A nuvem ainda não confirmou a ficha. Use Conferir salvamento, sem reenviar.');
+     if(!active()||(!equal9932(cut(id),c)&&!equal9932(cut(id),proof.data)))throw Error('O corte recebeu outra atualização. Confira a ficha antes de fechar.');
+     saved=proof.data;
+    }else{
+     extraData.recordedAt=new Date().toISOString();
+     const next={...c,materialUsage:rows,cutExtraYield:extraData,materialUsageRecordedAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+     saved=await saveRecord('cuts',next);
+    }
+    const i=db.cuts.findIndex(x=>sid(x.id)===sid(c.id));if(i>=0)db.cuts[i]=saved;
+    if(rows.length&&!equal9932(rows,usage)){const pp=syncMissingMaterialsIntoProduct(syncProductMeasuredSheet(c.productId),saved);if(pp){const savedP=await saveRecord('products',pp);const pi=db.products.findIndex(x=>sid(x.id)===sid(pp.id));if(pi>=0)db.products[pi]=savedP}}
     try{localSaveOnly?.()}catch(e){}
-    closeModal();try{renderCuts?.();renderProducts?.()}catch(e){};return true;
-   }catch(e){alert('Não foi possível salvar a ficha de materiais.\n\n'+String(e?.message||e));return false}
+    if(active()){closeModal();try{renderCuts?.();renderProducts?.()}catch(e){}}return true;
+   }catch(e){alert('Não foi possível concluir a ficha de materiais.\n\n'+sid(e?.message||e));return false}
+   finally{saving=false;if(btn?.isConnected){btn.disabled=false;btn.textContent=attempt?'Conferir salvamento na nuvem':'☁️ Salvar ficha do corte'}}
  });
- const refreshExtra=()=>{const ep=extraProfit({qty:document.getElementById('hlgbExtraQty')?.value,saleUnitPrice:document.getElementById('hlgbExtraSale')?.value,costUnitPrice:document.getElementById('hlgbExtraCost')?.value}),box=document.getElementById('hlgbExtraSummary');if(box)box.textContent='Receita extra: '+moneySafe(ep.revenue)+' · custo extra: '+moneySafe(ep.cost)+' · lucro extra: '+moneySafe(ep.profit)};
- setTimeout(()=>{if(usage.length)usage.forEach(x=>addLine(x,q(c.pieces)));else addLine({},q(c.pieces));document.querySelectorAll('#hlgbExtraQty,#hlgbExtraSale,#hlgbExtraCost').forEach(x=>x.addEventListener('input',refreshExtra));refreshExtra()},0);
+ const refreshExtra=()=>{
+  const box=document.getElementById('hlgbExtraSummary');if(!box||!root)return;
+  const products=collectExtraProducts9932(root);
+  let ep;
+  if(products.length){
+   const cards=[...root.querySelectorAll('.hlgbExtraProduct9932')];
+   cards.forEach((card,i)=>{try{const p=summarizeExtraProducts9932([products[i]]);card.querySelector('.hlgbExtraProductTotal9932').textContent=p.qty+' peças · lucro '+moneySafe(p.profit)}catch(_){card.querySelector('.hlgbExtraProductTotal9932').textContent='Preencha a grade.'}});
+   try{ep=summarizeExtraProducts9932(products)}catch(e){box.textContent=sid(e?.message||e);return}
+  }else ep=extraProfit({qty:document.getElementById('hlgbExtraQty')?.value,saleUnitPrice:document.getElementById('hlgbExtraSale')?.value,costUnitPrice:document.getElementById('hlgbExtraCost')?.value});
+  box.textContent=ep.qty+' peças extras · receita '+moneySafe(ep.revenue)+' · custo '+moneySafe(ep.cost)+' · lucro '+moneySafe(ep.profit);
+ };
+ setTimeout(()=>{root=document.getElementById('hlgbExtraProducts9932');if(!root)return;if(usage.length)usage.forEach(x=>addLine(x,q(c.pieces)));else addLine({},q(c.pieces));document.querySelectorAll('#hlgbExtraQty,#hlgbExtraSale,#hlgbExtraCost').forEach(x=>x.addEventListener('input',refreshExtra));extraProductEditor9932(root,extra,refreshExtra);photoBusy=photosEditor9932(document.getElementById('hlgbExtraPhotos9932'),photos,active);refreshExtra()},0);
 }
 function idFromRow(tr){
  for(const b of tr.querySelectorAll('button[onclick]')){
@@ -180,7 +347,7 @@ function decorateProducts(){
 }
 window.hlgbCutMaterialAddLine=()=>addLine({},q(document.getElementById('hlgbCutPiecesRef')?.value));
 window.openHlgbCutMaterialSheet=openSheet;
-window.hlgbCutMaterialUsage={grams,kg,usageStats,avgForProduct,syncProductMeasuredSheet,syncMissingMaterialsIntoProduct,extraProfit,extraHistory,collect,averagesHtml,openSheet};
+window.hlgbCutMaterialUsage={grams,kg,usageStats,avgForProduct,syncProductMeasuredSheet,syncMissingMaterialsIntoProduct,extraProfit,extraHistory,collect,averagesHtml,openSheet,summarizeExtraProducts9932,validPhoto9932,readExtraCut9932};
 const oldCuts=window.renderCuts;if(typeof oldCuts==='function'&&!oldCuts.__hlgbMaterialUsageV1){const w=function(){const r=oldCuts.apply(this,arguments);setTimeout(decorate,0);return r};w.__hlgbMaterialUsageV1=true;w.__original=oldCuts;window.renderCuts=w}
 const oldDaily=window.renderDailyCuts;if(typeof oldDaily==='function'&&!oldDaily.__hlgbMaterialUsageV1){const w=function(){const r=oldDaily.apply(this,arguments);setTimeout(decorate,0);return r};w.__hlgbMaterialUsageV1=true;w.__original=oldDaily;window.renderDailyCuts=w}
 const oldProducts=window.renderProducts;if(typeof oldProducts==='function'&&!oldProducts.__hlgbMaterialUsageV1){const w=function(){const r=oldProducts.apply(this,arguments);setTimeout(decorateProducts,0);return r};w.__hlgbMaterialUsageV1=true;w.__original=oldProducts;window.renderProducts=w}
