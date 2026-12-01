@@ -45,9 +45,17 @@ function settle(reason,delay=140){
   reconcile(why).catch(()=>{});
  },Math.max(80,+delay||140));
 }
+function chainHas9935(fn,marker){
+ const seen=new Set(),todo=[fn];
+ while(todo.length){const cur=todo.pop();if(typeof cur!=='function'||seen.has(cur))continue;seen.add(cur);
+  if(cur[marker]===true)return true;
+  for(const k of ['__original','__hlgb9307Original','__hlgb9312Original','__hlgb9313Original','__hlgb9306Original','__hlgb9320Original','__hlgb955Original','__hlgbRecordIntegrityOriginal','__hlgbReliableOriginal','__hlgb9339Original','__originalGradeLink']){try{if(typeof cur[k]==='function')todo.push(cur[k])}catch(_){}}
+ }
+ return false;
+}
 function install(){
  const f=window.syncFinalizedCutsToProduction;
- if(typeof f!=='function'||f.__hlgb9307)return false;
+ if(typeof f!=='function'||chainHas9935(f,'__hlgb9307'))return false;
  const wrapped=function(){
   if(!appReady()){skippedNotReady++;return false}
   if(!needsCutSync()){skippedNoWork++;return false}
@@ -75,7 +83,7 @@ function stamp(){
   if(cur<93.07){window.HLGB_RELEASE_VERSION=V;const l=document.querySelector('#appShell .logo small');if(l)l.textContent='v'+V}
  }catch(e){}
 }
-function status(){return {version:V,installs,runs,lastRun,lastReason,wrapped:!!window.syncFinalizedCutsToProduction?.__hlgb9307,appReady:appReady(),needsCutSync:needsCutSync(),skippedNotReady,skippedNoWork,guard:window.hlgbSyncGuard9306?.status?.()||null}}
+function status(){return {version:V,installs,runs,lastRun,lastReason,wrapped:chainHas9935(window.syncFinalizedCutsToProduction,'__hlgb9307'),appReady:appReady(),needsCutSync:needsCutSync(),skippedNotReady,skippedNoWork,guard:window.hlgbSyncGuard9306?.status?.()||null}}
 function boot(){
  install();stamp();
  [250,800,1800,3500].forEach(ms=>setTimeout(install,ms));
@@ -155,15 +163,23 @@ function scheduleConfirmation(reason='save',delay=320,force=false){
  confirmTimer=setTimeout(()=>{confirmTimer=null;flushConfirmed(reason,force).catch(e=>{lastConfirmError=sid(e?.message||e);setStatus('☁️ Alteração protegida · confirmação pendente','warn')})},Math.max(80,+delay||320));
  return true;
 }
+function chainHas9935(fn,marker){
+ const seen=new Set(),todo=[fn];
+ while(todo.length){const cur=todo.pop();if(typeof cur!=='function'||seen.has(cur))continue;seen.add(cur);
+  if(cur[marker]===true)return true;
+  for(const k of ['__original','__hlgb9307Original','__hlgb9312Original','__hlgb9313Original','__hlgb9306Original','__hlgb9320Original','__hlgb955Original','__hlgbRecordIntegrityOriginal','__hlgbReliableOriginal','__hlgb9339Original','__originalGradeLink']){try{if(typeof cur[k]==='function')todo.push(cur[k])}catch(_){}}
+ }
+ return false;
+}
 function installPersistGuard(){
  const f=window.persistDb;
- if(typeof f!=='function'||f.__hlgb9312)return false;
+ if(typeof f!=='function'||chainHas9935(f,'__hlgb9312'))return false;
  const w=function(){const out=f.apply(this,arguments);scheduleConfirmation('persistDb',450,false);return out};
  w.__hlgb9312=true;w.__hlgb9312Original=f;window.persistDb=w;return true;
 }
 function installPermissionGuard(){
  const f=window.hlgbRecordCanWrite;
- if(typeof f!=='function'||f.__hlgb9312)return false;
+ if(typeof f!=='function'||chainHas9935(f,'__hlgb9312'))return false;
  const w=function(module){
   const base=!!f.apply(this,arguments);if(base)return true;
   if(module==='separations'){try{if(typeof window.hasAccess==='function'&&window.hasAccess('pedidos'))return true}catch(e){}}
@@ -186,7 +202,7 @@ function refreshSeparationSoon(reason='incoming'){
 }
 function installIncomingGuard(){
  const f=window.hlgbRenderIncomingRecord;
- if(typeof f!=='function'||f.__hlgb9312)return false;
+ if(typeof f!=='function'||chainHas9935(f,'__hlgb9312'))return false;
  const w=function(module){const out=f.apply(this,arguments);if(module==='separations'||module==='orders')refreshSeparationSoon(module);return out};
  w.__hlgb9312=true;w.__hlgb9312Original=f;window.hlgbRenderIncomingRecord=w;return true;
 }
@@ -195,7 +211,7 @@ function resetSeparationUi(pid){
 }
 function installSeparationGuard(){
  const f=window.applySeparationProgress938;
- if(typeof f!=='function'||f.__hlgb9312)return false;
+ if(typeof f!=='function'||chainHas9935(f,'__hlgb9312'))return false;
  const w=async function(orderId,pid,finish=false){
   if(sepBusy){setStatus('☁️ Separação já está sendo salva…','warn');return false}
   sepBusy=true;
@@ -222,7 +238,7 @@ function installSeparationGuard(){
 }
 function installHubRendererGuard(){
  const f=window.renderHubFinance;
- if(typeof f!=='function'||f.__hlgb9312)return false;
+ if(typeof f!=='function'||chainHas9935(f,'__hlgb9312'))return false;
  const w=function(){
   const args=arguments,ctx=this,now=Date.now();
   if(hubRenderBusy){hubRenderQueued=true;hubRenderSkipped++;return false}
@@ -234,7 +250,7 @@ function installHubRendererGuard(){
 }
 function installHubMasterGuard(){
  const master=window.hlgbHubMaster9258,f=master?.renderAll;
- if(typeof f!=='function'||f.__hlgb9312)return false;
+ if(typeof f!=='function'||chainHas9935(f,'__hlgb9312'))return false;
  const w=function(){
   const args=arguments,ctx=this,now=Date.now();
   if(masterRenderBusy){masterRenderQueued=true;return false}
@@ -245,7 +261,7 @@ function installHubMasterGuard(){
  w.__hlgb9312=true;w.__hlgb9312Original=f;master.renderAll=w;return true;
 }
 function stamp(){try{const cur=Number(window.HLGB_RELEASE_VERSION)||0;if(cur<93.13){window.HLGB_RELEASE_VERSION=V;const l=document.querySelector('#appShell .logo small');if(l)l.textContent='v'+V}}catch(e){}}
-function status(){return {version:V,persistGuard:!!window.persistDb?.__hlgb9312,separationGuard:!!window.applySeparationProgress938?.__hlgb9312,incomingGuard:!!window.hlgbRenderIncomingRecord?.__hlgb9312,permissionGuard:!!window.hlgbRecordCanWrite?.__hlgb9312,hubRendererGuard:!!window.renderHubFinance?.__hlgb9312,hubMasterGuard:!!window.hlgbHubMaster9258?.renderAll?.__hlgb9312,pending:pending(),confirmBusy,confirmRuns,lastConfirm,lastConfirmReason,lastConfirmError,sepTimeouts,recoveryBusy:recoveryBusy(),hubRenderRuns,hubRenderSkipped,masterRenderRuns}}
+function status(){return {version:V,persistGuard:chainHas9935(window.persistDb,'__hlgb9312'),separationGuard:chainHas9935(window.applySeparationProgress938,'__hlgb9312'),incomingGuard:chainHas9935(window.hlgbRenderIncomingRecord,'__hlgb9312'),permissionGuard:chainHas9935(window.hlgbRecordCanWrite,'__hlgb9312'),hubRendererGuard:chainHas9935(window.renderHubFinance,'__hlgb9312'),hubMasterGuard:chainHas9935(window.hlgbHubMaster9258?.renderAll,'__hlgb9312'),pending:pending(),confirmBusy,confirmRuns,lastConfirm,lastConfirmReason,lastConfirmError,sepTimeouts,recoveryBusy:recoveryBusy(),hubRenderRuns,hubRenderSkipped,masterRenderRuns}}
 function install(){installPersistGuard();installPermissionGuard();installIncomingGuard();installSeparationGuard();installHubMasterGuard();installHubRendererGuard();stamp();return status()}
 function boot(){install();setTimeout(install,350);setTimeout(install,1400);window.addEventListener('online',()=>scheduleConfirmation('online',180,true));window.addEventListener('focus',()=>{install();if(totalPending()>0)scheduleConfirmation('focus',220,false)});window.hlgbSaveIntegrity9312={version:V,status,install,flush:()=>flushConfirmed('manual',true),refreshSeparation:refreshSeparationSoon};console.info('[HLGB] v'+V+' salvamento estável ativo — confirmação serializada e separação com timeout')}
 if(typeof window.hlgbAfterLogin==='function')window.hlgbAfterLogin(()=>setTimeout(boot,250),0);else setTimeout(boot,700);

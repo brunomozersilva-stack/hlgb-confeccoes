@@ -131,5 +131,16 @@ const src=fs.readFileSync('release-production-cut-reconcile-v9307.js','utf8');
   assert.strictEqual(prod.wrapped,true);
   assert(prod.runs>0,'production diagnostic status must record reconciliation runs');
 
+  // A later module wrapping an already-installed protection must not trigger
+  // another copy of the same guard at every focus/install callback.
+  const targets=[[window,'syncFinalizedCutsToProduction'],[window,'persistDb'],[window,'hlgbRecordCanWrite'],[window,'hlgbRenderIncomingRecord'],[window,'applySeparationProgress938'],[window,'renderHubFinance'],[window.hlgbHubMaster9258,'renderAll']];
+  const outer=targets.map(([obj,key])=>{const inner=obj[key];const wrapper=function(){return inner.apply(this,arguments)};wrapper.__original=inner;obj[key]=wrapper;return wrapper});
+  for(let n=0;n<8;n++){window.hlgbProductionCutReconcile9307.install();window.hlgbSaveIntegrity9312.install()}
+  targets.forEach(([obj,key],i)=>assert.strictEqual(obj[key],outer[i],'existing guard must not be reinstalled: '+key));
+  const nested=window.hlgbSaveIntegrity9312.status();for(const k of ['persistGuard','permissionGuard','incomingGuard','separationGuard','hubRendererGuard','hubMasterGuard'])assert.strictEqual(nested[k],true,k+' remains detectable under wrapper');
+  assert.strictEqual(window.hlgbProductionCutReconcile9307.status().wrapped,true);
+  const beforeSep=separationCalls;assert.strictEqual(await window.applySeparationProgress938(123,'p1',false),'separation-ok');assert.strictEqual(separationCalls,beforeSep+1,'nested separation must not deadlock itself or execute twice');
+  const beforePersist=persistCalls;window.persistDb();assert.strictEqual(persistCalls,beforePersist+1);
+  window.persistDb=function(){persistCalls++;return true};window.hlgbSaveIntegrity9312.install();assert.strictEqual(window.persistDb.__hlgb9312,true,'genuine replacement must receive protection');
   console.log('PASS v93.13 save integrity: authenticated cut sync preserves legacy return; current settle timing, single recovery flush, separation and Hub guards preserved.');
 })().catch(err=>{console.error(err);process.exit(1)});
