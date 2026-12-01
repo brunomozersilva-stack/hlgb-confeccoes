@@ -32,6 +32,8 @@ jobs:
         run: node --check release-login-confirm-gate-v9407.js
       - name: Sintaxe guarda Safari
         run: node --check release-safari-resume-v9266.js
+      - name: Autoridade única da confirmação e reconciliação pós-save
+        run: node tests/production-save-delegation-v9928.cjs
       - name: Regressão de login
         run: node tests/runtime-login-ready-v9378.js
   browser:
