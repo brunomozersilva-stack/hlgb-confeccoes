@@ -96,6 +96,7 @@ function closeChecklist9907(){
  document.getElementById('hlgbFullCutChecklist9820')?.remove();
 }
 function checkChecklistSource9907(idx){
+ if(window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942)return;
  const item=activeChecklist9907;if(!item)return;
  if(!item.host.isConnected){activeChecklist9907=null;return}
  if(!requiredCutAllowed9820()||conferenceIdentity9828()!==item.owner||JSON.stringify(cutActionProof9820(idx.cuts.get(item.id),idx))!==item.signature)closeChecklist9907();
@@ -281,7 +282,7 @@ function openFullCutChecklist9820(id){
   const page='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Checklist de separação</title><style>@page{size:A4;margin:10mm}body{font:12px Arial;color:#222}h2{font-size:19px}h3{font-size:14px}h2,h3{margin:8px 0}p{margin:4px 0}table{border-collapse:collapse;width:100%;margin:6px 0}td,th{border:1px solid #aaa;padding:4px}th{background:#eee}tr{break-inside:avoid}thead{display:table-header-group}</style><body><h1 style="font-size:20px;margin:0 0 8px">HLGB Confecções</h1>'+html.innerHTML+'<p>Responsável: _____________________ Data: ____/____/____</p><p>Faltas / observações: __________________________________________</p></body></html>';
   let popup;try{popup=window.open('','_blank')}catch(_){}
   if(popup){try{popup.document.open();popup.document.write(page);popup.document.close();popup.focus?.();popup.print?.();return}catch(_){try{popup.close()}catch(_){}}}
-  if(typeof window.hlgbCutterSheetV9523?.previewOnPage9523==='function'){host.remove();window.hlgbCutterSheetV9523.previewOnPage9523(page)}else alert('Permita a abertura da janela para imprimir o checklist.');
+  if(typeof window.hlgbCutterSheetV9523?.previewOnPage9523==='function'){closeChecklist9907();window.hlgbCutterSheetV9523.previewOnPage9523(page)}else alert('Permita a abertura da janela para imprimir o checklist.');
  };
  const sep=el('button','Abrir separação e confirmar quantidades');sep.type='button';sep.onclick=()=>{
   if(!separationAllowed9643()||!host.isConnected){alert('Confira as permissões da separação.');return}
@@ -330,19 +331,46 @@ function ensureMaterialAction9937(row,c,model){
  if(!host)return false;
  return addMaterialAction9937(host,c.id,()=>row.isConnected&&cutIdentity9709(row)===sid(c.id));
 }
+// Each action is reconciled independently: a later removal/replacement of
+// a native action must not leave an empty wrapper with no print button.
+function reconcileChecklistActions9941(host,id,stillCurrent,nativeRoot=null,history=false){
+ if(!host?.querySelector||typeof document.createElement!=='function')return false;
+ const defs=[['checklist','Checklist completo da peça',openFullCutChecklist9820,'.hlgb-native-cut-checklist9823'],['print','Imprimir checklist',printCutChecklist9824,'.hlgb-native-cut-checklist-print9824'],['sheet','Imprimir folha de pedido do corte',printRequiredCut9820,'.hlgb-native-cut-print9822,.hlgbSheetMaterials9523']];
+ for(const [key,label,fn,selector] of defs){
+  const found=host.querySelector('[data-hlgb-checklist-action9941="'+key+'"]');
+  const native=Array.from(nativeRoot?.querySelectorAll?.(selector)||[]).some(n=>n.isConnected&&!n.disabled&&!n.hidden&&n.style?.display!=='none'&&!n.closest?.('details:not([open]),[hidden]'));
+  if(native){found?.remove();continue}
+  if(found&&found.dataset.hlgbChecklistCut9941===sid(id))continue;
+  found?.remove();
+  const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label;b.dataset.hlgbChecklistAction9941=key;b.dataset.hlgbChecklistCut9941=sid(id);
+  if(key==='sheet')b.dataset.hlgbPrintRequired9822='1';
+  b.onclick=()=>{
+   if(!host.isConnected||!stillCurrent()||!requiredCutAllowed9820())return;
+   const idx=cutIndex9709(),c=idx.cuts.get(sid(id));if(!cutLive9819(c)||c.modelSplitParentV1||c.hiddenByModelSplitV1||/cancel|desmembrado/.test(norm(c.status))){alert('Corte indisponível. Confira a listagem atual.');return}
+   // Keep the action visible even with incomplete grade; report the reason
+   // rather than printing an inferred grade or hiding the action.
+   if(!cutActionProof9820(c,idx)){alert('Não foi possível conferir a grade deste corte com o modelo cadastrado. Confira a grade e o pedido antes de imprimir.');return}
+   return fn(id);
+  };
+  host.appendChild(b);
+ }
+ return true;
+}
 function ensureRequiredCutActions9820(row,c,model){
  if(!row?.querySelectorAll||typeof document.createElement!=='function')return;
  const existing=Array.from(row.querySelectorAll('[data-hlgb-required-cut9820]')).filter(x=>x.hasAttribute?.('data-hlgb-required-cut9820'));
- if(!requiredCutAllowed9820()||!cutLive9819(c)||c.modelSplitParentV1||c.hiddenByModelSplitV1||/cancel|desmembrado|finalizado/.test(norm(c.status))){existing.forEach(x=>x.remove());return}
+ if(!requiredCutAllowed9820()||!cutLive9819(c)||c.modelSplitParentV1||c.hiddenByModelSplitV1||/cancel|desmembrado/.test(norm(c.status))){existing.forEach(x=>x.remove());return}
  const host=model?(Array.from(row.querySelectorAll('.toolbar')).find(n=>!n.closest('details'))||row):Array.from(row.children).filter(x=>!x.hasAttribute('data-hlgb-cut-summary9761')).at(-1);
  if(!host)return;
- let actions=existing[0];if(!actions){actions=document.createElement('div');actions.dataset.hlgbRequiredCut9820=sid(c.id);actions.className='toolbar';actions.style.cssText='display:flex;flex-wrap:wrap;gap:6px';host.appendChild(actions);
- const required=[];if(!row.querySelector('.hlgb-native-cut-checklist9823'))required.push(['Checklist completo da peça',openFullCutChecklist9820]);
- if(!row.querySelector('.hlgb-native-cut-checklist-print9824'))required.push(['Imprimir checklist',printCutChecklist9824]);
- if(!row.querySelector('.hlgb-native-cut-print9822,.hlgbSheetMaterials9523'))required.push(['Imprimir folha de pedido do corte',printRequiredCut9820]);
- for(const [label,fn] of required){const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=label;if(fn===printRequiredCut9820)button.dataset.hlgbPrintRequired9822='1';button.onclick=()=>{if(!row.isConnected||cutIdentity9709(row)!==sid(c.id))return;fn(c.id)};actions.appendChild(button)}
- }
+ let actions=existing[0];
+ if(actions&&actions.dataset.hlgbRequiredCut9820!==sid(c.id)){actions.remove();actions=null}
+ if(!actions){actions=document.createElement('div');actions.dataset.hlgbRequiredCut9820=sid(c.id);actions.className='toolbar';actions.style.cssText='display:flex;flex-wrap:wrap;gap:6px';host.appendChild(actions)}
  existing.slice(1).forEach(x=>x.remove());
+ reconcileChecklistActions9941(actions,c.id,()=>row.isConnected&&cutIdentity9709(row)===sid(c.id),row);
+}
+function historyChecklistActions9941(card,id){
+ if(!requiredCutAllowed9820())return false;
+ return reconcileChecklistActions9941(card,id,()=>card.isConnected&&card.dataset.completedCutId===sid(id),null,true);
 }
 function cutWorkVisible9799(meta,filters,invalid){return !meta.completed&&!invalid&&matchesCut9709(meta,filters)}
 function matchesCut9709(meta,filters){
@@ -741,10 +769,10 @@ function ensureGradeAction9722(row,cut,model){
   const all=completedCutHistory(arr('cuts'),idx),signature=JSON.stringify(filters);
   if(signature!==completedFilterSignature){completedFilterSignature=signature;completedOffset=0}
   const page=historyPage9799(all,filters,invalid,completedOffset),rows=page.rows;completedOffset=page.pageOffset;
-  const paintSignature=JSON.stringify([page.signature,typeof window.hlgbCutWeight9579?.show==='function',rows.slice(completedOffset,completedOffset+25).map(r=>[!!materialActionProof9937(r.id,idx),idx.cuts.get(r.id)?.extraSourceCutId9939?!!cutActionProof9820(idx.cuts.get(r.id),idx):false])]);
+  const paintSignature=JSON.stringify([page.signature,typeof window.hlgbCutWeight9579?.show==='function',rows.slice(completedOffset,completedOffset+25).map(r=>[!!materialActionProof9937(r.id,idx),requiredCutAllowed9820(),!!cutActionProof9820(idx.cuts.get(r.id),idx)])]);
   const count=document.getElementById('hlgbCutFilterCount');if(count)count.textContent=rows.length+' cortes finalizados no filtro · '+all.rows.length+' identificados · '+rows.reduce((n,r)=>n+(r.meta.pieces??0),0).toLocaleString('pt-BR')+' peças conhecidas'+(rows.some(r=>r.meta.pieces===null)?' · '+rows.filter(r=>r.meta.pieces===null).length+' sem quantidade confirmada':'');
   // Same page and evidence: retain expanded grades, focused buttons and DOM nodes.
-  if(host.__hlgbHistoryPaint9799===paintSignature)return;
+  if(host.__hlgbHistoryPaint9799===paintSignature){for(const card of host.querySelectorAll('[data-completed-cut-id]'))historyChecklistActions9941(card,card.dataset.completedCutId);return;}
   // A change elsewhere on this page must not close a grade that is unchanged.
   const expanded=new Map();
   for(const card of host.querySelectorAll('[data-completed-cut-id]')){
@@ -760,7 +788,7 @@ function ensureGradeAction9722(row,cut,model){
    el('strong',r.meta.model,card);el('p','Pedido #'+(r.meta.orderNumber||'—')+' · '+(r.meta.client||'Cliente não identificado')+' · '+(r.meta.pieces===null?'Quantidade a conferir':r.meta.pieces+' pç')+' · '+(r.meta.date||'Sem data de conclusão')+' · '+r.meta.cutterName,card);
    if(r.reasons.length)el('p',r.reasons.join(' · '),card);
    addMaterialAction9937(card,r.id,()=>card.isConnected&&card.dataset.completedCutId===r.id);
-   if(idx.cuts.get(r.id)?.extraSourceCutId9939&&cutActionProof9820(idx.cuts.get(r.id),idx)){const b=el('button','Checklist de separação do aproveitamento',card);b.type='button';b.className='secondary';b.onclick=()=>{if(card.isConnected)openFullCutChecklist9820(r.id)}}
+   historyChecklistActions9941(card,r.id);
    if(r.grade.length){const d=el('details','',card);d.dataset.hlgbHistoryGrade9819=JSON.stringify(r.grade);d.open=expanded.get(r.id)===d.dataset.hlgbHistoryGrade9819;el('summary','Ver grade realmente cortada',d);for(const g of r.grade)el('p',g.model+' · '+g.color+' '+g.size+': '+g.qty,d)}
    if(typeof window.hlgbCutWeight9579?.show==='function'){
     const b=el('button',r.weight?'Consultar / atualizar peso':'Registrar peso do corte',card);b.type='button';b.className='secondary';
@@ -772,7 +800,9 @@ function ensureGradeAction9722(row,cut,model){
   if(completedOffset+25<rows.length){const b=el('button','Mais cortes finalizados');b.type='button';b.onclick=()=>{completedOffset+=25;apply()}}
   if(all.review.length){const d=el('details','');el('summary','Identidades que exigem conferência',d);for(const r of all.review)el('p',(r.id||'Sem ID')+' · '+r.reason,d)}
  }
+let deferredApply9942=false;
 function apply(){
+ if(window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942){if(!deferredApply9942){deferredApply9942=true;Promise.resolve().then(()=>{deferredApply9942=false;if(window.__HLGB_AUTH_READY===true&&!window.__hlgbFilteredProductionRender9940&&!window.__hlgbFilteredOrdersRender9942)apply()})}return}
  ensureToolbar();syncCutters();syncCutStages9908();
  const root=document.getElementById('cutTable'),panel=document.getElementById('hlgbCutSplitPanel');if(!root)return;
  const filters={q:norm(document.getElementById('hlgbCutSearch')?.value||'').replace(/#/g,'').trim(),priority:document.getElementById('hlgbCutPriority')?.value||'',cutter:document.getElementById('hlgbCutCutter')?.value||'',date:document.getElementById('hlgbCutDate')?.value||''};
@@ -1180,7 +1210,7 @@ function applyExtraState(){
   secondaryPanels().forEach(p=>{if(!p.dataset.hlgbCutOriginalDisplay)p.dataset.hlgbCutOriginalDisplay=p.style.display||'';p.style.display=open?p.dataset.hlgbCutOriginalDisplay:'none'});
 }
 function toggleExtra(){let open=false;try{open=localStorage.getItem('hlgb_cut_extra_open_v1')==='1';localStorage.setItem('hlgb_cut_extra_open_v1',open?'0':'1')}catch(e){}applyExtraState()}
-window.hlgbCutApplyFilters=apply;window.hlgbCutClearFilters=clearFilters;window.hlgbCutToggleExtra=toggleExtra;window.hlgbCutOrganization={openJointSimulation9837,apply,cutActionProof9820,materialActionProof9937,addMaterialAction9937,ensureMaterialAction9937,openFullCutChecklist9820,printCutChecklist9824,printRequiredCut9820,completedCutHistory,historyPage9799,cutWorkVisible9799,secondaryPanels,merchandiseEvidence9755,organizeMerchandise9755,cutIdentity9709,cutMeta9709,cutIndex9709,matchesCut9709,compareCut9712,status:()=>({...filterEvidence9709}),renderMaterials:renderSeparationWorkspace9643,scheduleMaterials:scheduleMaterials9711,materialsStatus9711:()=>({...materialsEvidence9711}),separationDockStatus9715:()=>({...separationDockEvidence9715}),dockSeparation9715,openModelSeparation9715};
+window.hlgbCutApplyFilters=apply;window.hlgbCutClearFilters=clearFilters;window.hlgbCutToggleExtra=toggleExtra;window.hlgbCutOrganization={openJointSimulation9837,apply,cutActionProof9820,materialActionProof9937,addMaterialAction9937,ensureMaterialAction9937,reconcileChecklistActions9941,historyChecklistActions9941,openFullCutChecklist9820,printCutChecklist9824,printRequiredCut9820,completedCutHistory,historyPage9799,cutWorkVisible9799,secondaryPanels,merchandiseEvidence9755,organizeMerchandise9755,cutIdentity9709,cutMeta9709,cutIndex9709,matchesCut9709,compareCut9712,status:()=>({...filterEvidence9709}),renderMaterials:renderSeparationWorkspace9643,scheduleMaterials:scheduleMaterials9711,materialsStatus9711:()=>({...materialsEvidence9711}),separationDockStatus9715:()=>({...separationDockEvidence9715}),dockSeparation9715,openModelSeparation9715};
 const old=window.renderCuts;if(typeof old==='function'&&!old.__hlgbOrgV1){const w=function(){const r=old.apply(this,arguments);setTimeout(()=>{apply();applyExtraState();scheduleMaterials9711();organizeMerchandise9755()},0);return r};w.__hlgbOrgV1=true;w.__original=old;window.renderCuts=w}
 function boot(){try{apply();applyExtraState();renderSeparationWorkspace9643();organizeMerchandise9755()}catch(e){console.warn('[HLGB corte organização]',e)}}try{if(typeof hlgbAfterLogin==='function')hlgbAfterLogin(()=>setTimeout(boot,1000),0)}catch(e){}setTimeout(boot,1700);
 window.HLGB_CUT_ORGANIZATION_GUARD=V;

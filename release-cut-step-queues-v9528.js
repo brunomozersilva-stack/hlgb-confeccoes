@@ -76,14 +76,65 @@ function waitingTrackingRows(){
  return [...pending,...empty];
 }
 let showAlreadyAssigned=false;
+/* v99.40 — do not paint destination rows from a temporary projection.
+   Identical DOM output stays mounted; selection, focus and scroll survive. */
+let scheduled9940=false,epoch9940=0;
+function deferQueue9940(){
+ if(scheduled9940)return;
+ scheduled9940=true;const epoch=epoch9940;
+ Promise.resolve().then(()=>{
+  if(epoch!==epoch9940)return;scheduled9940=false;
+  if(window.__HLGB_AUTH_READY!==true||(window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942))return;
+  try{window.renderCutAssignmentQueue?.();window.renderCutTracking9173?.()}catch(e){console.warn('[HLGB fila]',e)}
+ });
+}
+const stable9940=x=>Array.isArray(x)?x.map(stable9940):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable9940(x[k])])):x;
+function signature9940(rows,mode,search){
+ return JSON.stringify(stable9940([mode,search,rows.map(r=>({c:r.c,o:r.o?{id:r.o.id,orderNumber:r.o.orderNumber,client:r.o.client}:null,p:r.p})),arr('products').map(p=>[p.id,p.name,p.serviceType,p.serviceTypeId]),arr('productionLocations'),arr('factionMasters'),arr('serviceTypes')]));
+}
+function trackingSignature9940(rows){
+ const box=document.getElementById('cutTrackRows9173');
+ const search=document.getElementById('cutTrackSearch9173');
+ if(!box||!search||typeof box.querySelectorAll!=='function')return null;
+ return {box,key:signature9940(rows,showAlreadyAssigned,search.value||'')};
+}
+function samePaint9940(element,key){return !!element&&element.__hlgbDestinationPaint9940===key&&element.childNodes?.length>0}
+function decorateDestinationPrint9940(){
+ const api=window.hlgbCutOrganization;
+ if((window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942)||window.__HLGB_AUTH_READY!==true||typeof api?.cutActionProof9820!=='function'||typeof api?.openFullCutChecklist9820!=='function')return;
+ const idx=api.cutIndex9709();
+ const roots=[document.getElementById('cutTrackRows9173'),document.getElementById('cutAssignmentQueue')].filter(Boolean);
+ for(const root of roots){
+  for(const action of root.querySelectorAll?.('button[onclick]')||[]){
+   const match=sid(action.getAttribute('onclick')).match(/^\s*openCutAssignment\(\s*['"]?(\d+)['"]?\s*\)\s*;?\s*$/);
+   if(!match)continue;
+   const matches=arr('production').filter(p=>sid(p.id)===match[1]),p=matches.length===1?matches[0]:null;
+   if(!p||!isAwaiting(p))continue;
+   const cut=idx.cuts.get(sid(p.cutId));if(!cut)continue;
+   const host=action.parentElement;if(!host||host.querySelector('[data-hlgb-print-destination9940]'))continue;
+   const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Checklist / imprimir';button.dataset.hlgbPrintDestination9940='1';
+   button.onclick=()=>{
+    const fresh=arr('production').filter(x=>sid(x.id)===match[1]);if(fresh.length!==1||!isAwaiting(fresh[0])||sid(fresh[0].cutId)!==sid(cut.id))return alert('A produção mudou. Confira a fila atual.');
+    api.openFullCutChecklist9820(cut.id);
+   };
+   host.appendChild(button);
+  }
+ }
+}
+
 const oldPending=window.hlgb916UnassignedProduction;
 window.hlgb916UnassignedProduction=pendingProductionRows;
 const oldFilter=window.filterCutTracking9173;
 if(typeof oldFilter==='function'&&!oldFilter.__hlgbStepQueue9528){
  const wrapped=function(){
   // A fresh local projection on each interaction avoids restoring an obsolete queue.
+  if((window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942)){deferQueue9940();return}
   window.__cutTrackRows9173=showAlreadyAssigned?trackingSources():waitingTrackingRows();
+  const paint=trackingSignature9940(window.__cutTrackRows9173);
+  if(paint&&samePaint9940(paint.box,paint.key)){updateTrackingTitle();decorateDestinationPrint9940();return}
   const out=oldFilter.apply(this,arguments);
+  if(paint)paint.box.__hlgbDestinationPaint9940=paint.key;
+  decorateDestinationPrint9940();
   // Legacy renderTracking9173 can invoke its own renderer without going through
   // the exported render wrapper. Always restore the active mode here as well.
   updateTrackingTitle();
@@ -93,12 +144,13 @@ if(typeof oldFilter==='function'&&!oldFilter.__hlgbStepQueue9528){
 }
 function updateTrackingTitle(){
  const panel=document.getElementById('cutTracking9173');if(!panel)return;
- const title=panel.querySelector('h2');if(title)title.textContent=showAlreadyAssigned?'🔎 Cortes finalizados — histórico':'📍 Produção aguardando destino';
+ const title=panel.querySelector('h2'),heading=showAlreadyAssigned?'🔎 Cortes finalizados — histórico':'📍 Produção aguardando destino';if(title&&title.textContent!==heading)title.textContent=heading;
  const caption=panel.querySelector('.toolbar .sub');
  if(caption){const count=Array.isArray(window.__cutTrackRows9173)?window.__cutTrackRows9173.length:0;
-  caption.textContent=(showAlreadyAssigned?
+  const message=(showAlreadyAssigned?
   'Histórico de cortes finalizados, incluindo os que já têm local ou facção.':
   'Produção sem destino confirmado, inclusive cortes pendentes.')+' '+count+' registro(s) neste modo, antes da busca. Use a opção ao lado para alternar.';
+  if(caption.textContent!==message)caption.textContent=message;
  }
  let button=panel.querySelector('#hlgbStepQueueShowAssigned9528');
  if(!button){
@@ -120,6 +172,9 @@ function updateTrackingTitle(){
 const oldRender=window.renderCutTracking9173;
 if(typeof oldRender==='function'&&!oldRender.__hlgbStepQueue9528){
  const wrapped=function(){
+  if((window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942)){deferQueue9940();return}
+  const panel=document.getElementById('cutTracking9173'),search=document.getElementById('cutTrackSearch9173'),box=document.getElementById('cutTrackRows9173');
+  if(panel&&search&&box&&typeof window.filterCutTracking9173==='function')return window.filterCutTracking9173();
   const out=oldRender.apply(this,arguments);
   // A rotina antiga limitava a 60 ANTES de filtrar atribuídos, fazendo
   // pendências antigas sumirem. Filtrar primeiro e limitar depois.
@@ -137,7 +192,11 @@ if(typeof oldRender==='function'&&!oldRender.__hlgbStepQueue9528){
 const oldQueue=window.renderCutAssignmentQueue;
 if(typeof oldQueue==='function'&&!oldQueue.__hlgbStepQueue9528){
  const wrapped=function(){
-  const out=oldQueue.apply(this,arguments);
+  if((window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942)){deferQueue9940();return}
+  const box=document.getElementById('cutAssignmentQueue'),cards=document.getElementById('cutAssignmentCards');
+  const index=queueIndex9713(),pending=pendingProductionRows(index),key=signature9940(pending.map(p=>({p,c:index.cuts.get(sid(p.cutId)),o:index.orders.get(sid(p.orderId))})),false,'');
+  let out;if(!samePaint9940(box,key)||cards&&!samePaint9940(cards,key)){out=oldQueue.apply(this,arguments);if(box)box.__hlgbDestinationPaint9940=key;if(cards)cards.__hlgbDestinationPaint9940=key}
+  decorateDestinationPrint9940();
   // Atualiza a segunda lista após atribuição salva, sem alterar o estado de produção.
   try{if(document.getElementById('cutTracking9173')&&
     typeof window.filterCutTracking9173==='function')
@@ -223,11 +282,11 @@ if(typeof oldOpen9713==='function'&&!oldOpen9713.__hlgbDestination9713){
 window.hlgbCutStepQueues9528={version:V,hasDestination,assigned,isAwaiting,
  pendingTrackingRow,trackingSources,waitingTrackingRows,pendingAssignedByCut,pendingProductionRows,updateTrackingTitle,
  status:()=>({...queueEvidence9709}),selectorStatus9713:()=>({...selectorEvidence9713}),decorateSelector9713,refreshOpenDestination9846,
- showAssigned:()=>showAlreadyAssigned,originalPending:oldPending};
+ showAssigned:()=>showAlreadyAssigned,originalPending:oldPending,signature9940,samePaint9940};
 try{if(typeof window.hlgbAfterLogin==='function')window.hlgbAfterLogin(()=>{
  try{window.renderCutAssignmentQueue?.();window.renderCutTracking9173?.()}catch(_){}
 },0)}catch(_){}
 window.addEventListener?.('focus',refreshOpenDestination9846);document.addEventListener?.('visibilitychange',refreshOpenDestination9846);
-window.addEventListener?.('hlgb:logout',()=>{stopDestinationWatch9846();queueEvidence9709={observed:false,waiting:null,missingProduction:null,source:'local-observation',remoteConfirmed:false};showAlreadyAssigned=false;selectorEvidence9713={observed:false,compatible:null,services:null,classification:'not-observed'}});
+window.addEventListener?.('hlgb:logout',()=>{epoch9940++;scheduled9940=false;stopDestinationWatch9846();for(const id of ['cutTrackRows9173','cutAssignmentQueue','cutAssignmentCards']){const el=document.getElementById(id);if(el)delete el.__hlgbDestinationPaint9940}queueEvidence9709={observed:false,waiting:null,missingProduction:null,source:'local-observation',remoteConfirmed:false};showAlreadyAssigned=false;selectorEvidence9713={observed:false,compatible:null,services:null,classification:'not-observed'}});
 console.info('[HLGB] '+V+' avanço automático das filas ativo (histórico preservado)');
 })();
