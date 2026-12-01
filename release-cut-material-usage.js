@@ -198,27 +198,83 @@ function extraHistory(productId){
  });
  return rows.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
 }
-function avgForProduct(productId){
- const groups=new Map();
- for(const c of arr('cuts')){
-  if(!c||sid(c.productId)!==sid(productId)||!Array.isArray(c.materialUsage)||!c.materialUsage.length)continue;
-  const pieces=q(c.pieces);if(pieces<=0)continue;
-  for(const u of c.materialUsage){
-   const g=grams(u.weight,u.unit);if(g<=0)continue;
-   const key=materialKey(u),cur=groups.get(key)||{materialId:u.materialId||null,name:u.name||material(u.materialId)?.name||'Material',totalGrams:0,totalPieces:0,cuts:new Set()};
-   cur.totalGrams+=g;cur.totalPieces+=pieces;cur.cuts.add(sid(c.id));groups.set(key,cur);
+const RECENT_CUTS9933=5;
+function cutHistory9933(productId){
+ const all=arr('cuts').filter(c=>c&&sid(c.productId)===sid(productId)&&!c.modelSplitParentV1&&!c.hiddenByModelSplitV1&&!c.deletedAt&&!c.deleted_at&&c.deleted!==true&&c._deleted!==true&&!/cancel|desmembrado/i.test(sid(c.status)));
+ const counts=new Map();for(const c of all)counts.set(sid(c.id),(counts.get(sid(c.id))||0)+1);
+ return all.filter(c=>sid(c.id)&&counts.get(sid(c.id))===1&&Number.isSafeInteger(Number(c.pieces))&&Number(c.pieces)>0).map(c=>{
+  const materials=new Map();for(const u of (Array.isArray(c.materialUsage)?c.materialUsage:[])){const g=grams(u.weight,u.unit);if(!Number.isFinite(g)||g<=0)continue;const k=materialKey(u),x=materials.get(k)||{materialId:u.materialId||null,name:u.name||material(u.materialId)?.name||'Material',grams:0};x.grams+=g;materials.set(k,x)}
+  return {cutId:c.id,date:c.finishedAt||c.date||c.materialUsageRecordedAt||'',measuredAt:c.materialUsageRecordedAt||'',pieces:Number(c.pieces),status:sid(c.status),materials:[...materials.values()].map(m=>({...m,gramsPerPiece:m.grams/Number(c.pieces),piecesPerKg:Number(c.pieces)*1000/m.grams}))};
+ }).sort((a,b)=>sid(b.date).localeCompare(sid(a.date))||sid(b.measuredAt).localeCompare(sid(a.measuredAt))||sid(b.cutId).localeCompare(sid(a.cutId)));
+}
+function measuredHistory9933(productId){return cutHistory9933(productId).filter(c=>c.materials.length)}
+function avgForProduct(productId,limit=RECENT_CUTS9933){
+ const groups=new Map(),history=measuredHistory9933(productId);
+ for(const c of history.slice(0,limit===Infinity?history.length:Math.max(0,Number(limit)||RECENT_CUTS9933))){
+  for(const u of c.materials){const key=materialKey(u),cur=groups.get(key)||{materialId:u.materialId,name:u.name,totalGrams:0,totalPieces:0,cuts:new Set()};
+   cur.totalGrams+=u.grams;cur.totalPieces+=c.pieces;cur.cuts.add(sid(c.cutId));groups.set(key,cur);
   }
  }
  return [...groups.values()].map(x=>{
-  const avgGrams=x.totalPieces>0?x.totalGrams/x.totalPieces:0,m=material(x.materialId),price=q(m?.price),mu=norm(m?.unit),avgCost=mu==='kg'?price*(avgGrams/1000):mu==='g'?price*avgGrams:null;
-  return {...x,cutCount:x.cuts.size,avgGramsPerPiece:avgGrams,avgKgPerPiece:avgGrams/1000,avgCostPerPiece:avgCost};
+  const avgGrams=x.totalPieces>0?x.totalGrams/x.totalPieces:0,m=material(x.materialId),price=q(m?.price),mu=norm(m?.unit),avgCost=mu==='kg'?price*(avgGrams/1000):mu==='g'||mu==='grama'||mu==='gramas'?price*avgGrams:null;
+  return {...x,cutCount:x.cuts.size,avgGramsPerPiece:avgGrams,avgKgPerPiece:avgGrams/1000,piecesPerKg:avgGrams>0?1000/avgGrams:0,avgCostPerPiece:avgCost};
  }).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+}
+function measuredProductDraft9933(p,averages,stamp){
+ const next=clone9932(p);next.materials=Array.isArray(next.materials)?next.materials:[];
+ for(const a of averages){
+  if(!a.materialId||!(a.avgGramsPerPiece>0))continue;
+  const m=material(a.materialId),matches=next.materials.filter(x=>sid(x.materialId)===sid(a.materialId));
+  if(matches.length>1)continue;
+  const existing=matches[0],unit=norm(existing?.unit||m?.unit);
+  const consumption=unit==='kg'?a.avgKgPerPiece:['g','grama','gramas'].includes(unit)?a.avgGramsPerPiece:null;
+  if(!(consumption>0))continue;
+  // Nonzero manually entered quantities remain untouched. Zero or previously
+  // measured rows are filled using their own consumption/yield mode and unit.
+  if(existing){
+   if(q(existing.qty)>0&&existing.measuredFromCut!==true)continue;
+   if(existing.calcMode&&!['consumption','yield'].includes(existing.calcMode))continue;
+   const qty=existing.calcMode==='yield'?1/consumption:consumption;
+   Object.assign(existing,{qty,measuredFromCut:true,measuredAt:stamp,measuredCutCount:a.cutCount,measuredWindow:RECENT_CUTS9933});
+  }else next.materials.push({materialId:m?.id??a.materialId,name:a.name,cat:m?.cat||'Outro',unit:m?.unit||'kg',price:q(m?.price),qty:1/consumption,loss:0,calcMode:'yield',measuredFromCut:true,measuredAt:stamp,measuredCutCount:a.cutCount,measuredWindow:RECENT_CUTS9933});
+ }
+ next.cutTechnicalSheet=averages.map(x=>({materialId:x.materialId,name:x.name,avgGramsPerPiece:x.avgGramsPerPiece,avgKgPerPiece:x.avgKgPerPiece,avgCostPerPiece:x.avgCostPerPiece,cutCount:x.cutCount,piecesPerKg:x.piecesPerKg,windowCuts:RECENT_CUTS9933,updatedAt:stamp,source:'cut_material_usage'}));
+ next.cutTechnicalSheetUpdatedAt=stamp;return next;
 }
 function syncProductMeasuredSheet(productId){
  const p=product(productId);if(!p)return null;
- p.cutTechnicalSheet=avgForProduct(productId).map(x=>({materialId:x.materialId,name:x.name,avgGramsPerPiece:x.avgGramsPerPiece,avgKgPerPiece:x.avgKgPerPiece,avgCostPerPiece:x.avgCostPerPiece,cutCount:x.cutCount,updatedAt:new Date().toISOString(),source:'cut_material_usage'}));
- p.cutTechnicalSheetUpdatedAt=new Date().toISOString();
- return p;
+ Object.assign(p,measuredProductDraft9933(p,avgForProduct(productId),new Date().toISOString()));return p;
+}
+async function refreshMeasuredProduct9933(productId){
+ const id=sid(productId),p=product(id),owner=()=>{try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id)}catch(_){return ''}},who=owner();
+ if(!p||!id||window.__HLGB_AUTH_READY!==true||typeof window.cloudRequest!=='function'||typeof hlgbRecordSaveWithRetry!=='function'||(typeof hlgbRecordCanWrite==='function'&&!hlgbRecordCanWrite('products')))throw Error('Sem acesso à gravação da ficha técnica.');
+ const base=clone9932(p),guard=window.hlgbWalIdbGuard9536;
+ if(typeof guard?.probe!=='function'||typeof guard?.ids!=='function'||typeof window.hlgbRecordPendingIdentitySet9535!=='function')throw Error('Proteção da fila indisponível.');
+ await guard.probe({timeoutMs:32000});const st=guard.status?.(),ids=guard.ids(),normal=window.hlgbRecordPendingIdentitySet9535();
+ if(!st||st.readFailed!==false||st.localReadFailed===true||st.unsupported===true||!(st.probes>0)||!ids||ids.size!==st.entryCount||!normal)throw Error('Fila não comprovada.');
+ const pending=new Set([...ids,...normal].map(sid));
+ if(pending.has('products::'+id)||pending.has('products|'+id))throw Error('Ficha técnica com alteração pendente; confira a sincronização.');
+ const read=async(module,key)=>{
+  const rows=await window.cloudRequest('hlgb_records?select=module,entity_id,data,revision,deleted_at&module=eq.'+module+'&entity_id=eq.'+encodeURIComponent(key)+'&limit=2',{method:'GET'});
+  const x=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+  if(window.__HLGB_AUTH_READY!==true||owner()!==who||x?.module!==module||sid(x.entity_id)!==key||sid(x.data?.id)!==key||x.deleted_at!==null||!Number.isSafeInteger(Number(x.revision))||Number(x.revision)<1)throw Error('Identidade ou revisão remota não comprovada.');return x;
+ };
+ const samples=measuredHistory9933(id).slice(0,RECENT_CUTS9933);
+ if(!samples.length)throw Error('Nenhuma medição de material disponível.');
+ for(const h of samples){
+  const key=sid(h.cutId);if(pending.has('cuts::'+key)||pending.has('cuts|'+key))throw Error('Um corte medido possui gravação pendente.');
+  const local=cut(key),proof=await read('cuts',key);
+  if(!local||!equal9932(local,proof.data))throw Error('Uma medição ainda não corresponde à nuvem.');
+ }
+ const before=await read('products',id),snap=typeof hlgbRecordSnapshots!=='undefined'?hlgbRecordSnapshots.products?.get(id):window.hlgbRecordSnapshots?.products?.get(id);
+ if(!snap||Number(snap.revision)!==Number(before.revision)||!equal9932(snap.data,before.data)||!equal9932(base,before.data)||!equal9932(product(id),base)||!equal9932(samples,measuredHistory9933(id).slice(0,RECENT_CUTS9933)))throw Error('Ficha ou medições mudaram. Atualize antes de aplicar a média.');
+ const next=measuredProductDraft9933(base,avgForProduct(id),new Date().toISOString());
+ try{await hlgbRecordSaveWithRetry('products',id,next,false)}catch(_){}
+ const proof=await read('products',id);
+ if(Number(proof.revision)<=Number(before.revision)||!equal9932(proof.data,next))throw Error('Atualização da ficha ainda não comprovada. Confira a sincronização antes de repetir.');
+ if(!equal9932(product(id),base)&&!equal9932(product(id),proof.data))throw Error('Outra edição local foi recebida; confira a ficha.');
+ const i=arr('products').findIndex(x=>sid(x.id)===id);if(i>=0)db.products[i]=proof.data;
+ try{localSaveOnly?.()}catch(_){}return proof.data;
 }
 function materialOptions(selected){
  return '<option value="">Outro / digitar</option>'+arr('materials').slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'pt-BR')).map(m=>'<option value="'+escSafe(m.id)+'" '+(sid(selected)===sid(m.id)?'selected':'')+'>'+escSafe(m.name||'Material')+'</option>').join('');
@@ -253,9 +309,13 @@ async function saveRecord(module,row){
  throw new Error('Gravação oficial indisponível.');
 }
 function averagesHtml(productId){
- const rows=avgForProduct(productId);
- if(!rows.length)return '<div class="empty">Ainda não há medições de material para este produto.</div>';
- return '<div style="overflow:auto"><table><thead><tr><th>Material</th><th>Cortes medidos</th><th>Média por peça</th><th>Custo médio/pç</th></tr></thead><tbody>'+rows.map(x=>'<tr><td><b>'+escSafe(x.name)+'</b></td><td>'+x.cutCount+'</td><td>'+x.avgGramsPerPiece.toLocaleString('pt-BR',{maximumFractionDigits:3})+' g</td><td>'+(x.avgCostPerPiece==null?'—':moneySafe(x.avgCostPerPiece))+'</td></tr>').join('')+'</tbody></table></div>';
+ const rows=avgForProduct(productId),history=cutHistory9933(productId),measured=history.filter(h=>h.materials.length),fmt=x=>Number(x).toLocaleString('pt-BR',{maximumFractionDigits:3});
+ const table=rows.length?'<div class="sub">Média ponderada dos últimos '+Math.min(measured.length,RECENT_CUTS9933)+' cortes com medição; '+measured.length+' medidos de '+history.length+' no histórico. Cortes sem peso não entram na média.</div><div style="overflow:auto"><table><thead><tr><th>Material</th><th>Cortes</th><th>Média g/peça</th><th>Peças/kg</th><th>Custo médio/peça</th></tr></thead><tbody>'+rows.map(x=>'<tr><td><b>'+escSafe(x.name)+'</b></td><td>'+x.cutCount+'</td><td>'+fmt(x.avgGramsPerPiece)+'</td><td>'+fmt(x.piecesPerKg)+'</td><td>'+(x.avgCostPerPiece==null?'—':moneySafe(x.avgCostPerPiece))+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Ainda não há medições de material para este produto.</div>';
+ const detail='<details open><summary><b>Histórico dos cortes medidos e sem pesagem</b> · '+history.length+'</summary><div style="overflow:auto"><table><thead><tr><th>Data / Corte</th><th>Situação</th><th>Peças</th><th>Material</th><th>Peso (kg)</th><th>g/peça</th><th>Peças/kg</th></tr></thead><tbody>'+history.flatMap(h=>{
+  const prefix='<tr><td>'+escSafe(h.date||'Sem data')+' · #'+escSafe(h.cutId)+'</td><td>'+escSafe(h.status||'Não informada')+'</td><td>'+fmt(h.pieces)+'</td>';
+  return h.materials.length?h.materials.map(m=>prefix+'<td>'+escSafe(m.name)+'</td><td>'+fmt(m.grams/1000)+'</td><td>'+fmt(m.gramsPerPiece)+'</td><td>'+fmt(m.piecesPerKg)+'</td></tr>'):[prefix+'<td colspan="4">Sem pesagem de material registrada</td></tr>'];
+ }).join('')+'</tbody></table></div></details>';
+ return table+(history.length?detail:'<div class="sub">Nenhum corte elegível no histórico.</div>');
 }
 function openSheet(id){
  const found=cut(id);if(!found)return alert('Corte não encontrado.');const c=clone9932(found);
@@ -298,7 +358,7 @@ function openSheet(id){
      saved=await saveRecord('cuts',next);
     }
     const i=db.cuts.findIndex(x=>sid(x.id)===sid(c.id));if(i>=0)db.cuts[i]=saved;
-    if(rows.length&&!equal9932(rows,usage)){const pp=syncMissingMaterialsIntoProduct(syncProductMeasuredSheet(c.productId),saved);if(pp){const savedP=await saveRecord('products',pp);const pi=db.products.findIndex(x=>sid(x.id)===sid(pp.id));if(pi>=0)db.products[pi]=savedP}}
+    if(rows.length&&!equal9932(rows,usage)){await refreshMeasuredProduct9933(c.productId)}
     try{localSaveOnly?.()}catch(e){}
     if(active()){closeModal();try{renderCuts?.();renderProducts?.()}catch(e){}}return true;
    }catch(e){alert('Não foi possível concluir a ficha de materiais.\n\n'+sid(e?.message||e));return false}
@@ -334,7 +394,8 @@ function decorate(){
 }
 function openProductAverage(id){
  const p=product(id);if(!p)return;
- openModal('⚖️ Ficha técnica medida — '+(p.name||'Produto'),'<div class="sub">Média real baseada nos pesos lançados pelos cortadores. A média é ponderada pelas peças de cada corte.</div><div style="margin-top:10px">'+averagesHtml(id)+'</div><button type="button" class="secondary modalSave">Fechar</button>',()=>closeModal());
+ openModal('⚖️ Ficha técnica medida — '+(p.name||'Produto'),'<div class="sub">Média ponderada dos últimos 5 cortes com medição. A atualização preenche consumos zerados e mantém valores manuais não zerados.</div><div id="hlgbMeasuredHistory9933" style="margin-top:10px">'+averagesHtml(id)+'</div><div class="sub" id="hlgbMeasuredStatus9933" role="status"></div><button id="hlgbApplyMeasured9933" type="button" class="primary">Atualizar ficha técnica com as médias</button> <button type="button" class="secondary modalSave">Fechar</button>',()=>closeModal());
+ const b=document.getElementById('hlgbApplyMeasured9933');if(b)b.onclick=async()=>{if(b.disabled)return;b.disabled=true;const feedback=document.getElementById('hlgbMeasuredStatus9933');try{await refreshMeasuredProduct9933(id);if(feedback?.isConnected)feedback.textContent='Ficha técnica confirmada na nuvem.';renderProducts?.()}catch(e){if(feedback?.isConnected)feedback.textContent=sid(e?.message||e)}finally{if(b.isConnected)b.disabled=false}};
 }
 function decorateProducts(){
  const root=document.getElementById('productTable');if(!root)return;
@@ -347,7 +408,7 @@ function decorateProducts(){
 }
 window.hlgbCutMaterialAddLine=()=>addLine({},q(document.getElementById('hlgbCutPiecesRef')?.value));
 window.openHlgbCutMaterialSheet=openSheet;
-window.hlgbCutMaterialUsage={grams,kg,usageStats,avgForProduct,syncProductMeasuredSheet,syncMissingMaterialsIntoProduct,extraProfit,extraHistory,collect,averagesHtml,openSheet,summarizeExtraProducts9932,validPhoto9932,readExtraCut9932};
+window.hlgbCutMaterialUsage={grams,kg,usageStats,avgForProduct,syncProductMeasuredSheet,syncMissingMaterialsIntoProduct,extraProfit,extraHistory,collect,averagesHtml,openSheet,summarizeExtraProducts9932,validPhoto9932,readExtraCut9932,cutHistory9933,measuredHistory9933,measuredProductDraft9933,refreshMeasuredProduct9933};
 const oldCuts=window.renderCuts;if(typeof oldCuts==='function'&&!oldCuts.__hlgbMaterialUsageV1){const w=function(){const r=oldCuts.apply(this,arguments);setTimeout(decorate,0);return r};w.__hlgbMaterialUsageV1=true;w.__original=oldCuts;window.renderCuts=w}
 const oldDaily=window.renderDailyCuts;if(typeof oldDaily==='function'&&!oldDaily.__hlgbMaterialUsageV1){const w=function(){const r=oldDaily.apply(this,arguments);setTimeout(decorate,0);return r};w.__hlgbMaterialUsageV1=true;w.__original=oldDaily;window.renderDailyCuts=w}
 const oldProducts=window.renderProducts;if(typeof oldProducts==='function'&&!oldProducts.__hlgbMaterialUsageV1){const w=function(){const r=oldProducts.apply(this,arguments);setTimeout(decorateProducts,0);return r};w.__hlgbMaterialUsageV1=true;w.__original=oldProducts;window.renderProducts=w}
