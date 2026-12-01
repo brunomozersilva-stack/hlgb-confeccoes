@@ -7,7 +7,12 @@ const cuts=Array.from({length:6},(_,i)=>({id:'cut'+i,productId:'p',date:'2026-11
 cuts.push({...cuts[0],id:'parent',modelSplitParentV1:true,pieces:10000},{...cuts[0],id:'cancel',status:'Cancelado'},{...cuts[0],id:'dupe'},{...cuts[0],id:'dupe'});
 const ctx={window:{},db:{products:[p],materials:m,cuts},document:{getElementById:()=>null},console,setTimeout(){}};
 vm.createContext(ctx);vm.runInContext(src,ctx);const api=ctx.window.hlgbCutMaterialUsage;
+cuts.push({id:'unmeasured',productId:'p',date:'2026-11-30',pieces:350,status:'Finalizado'},{id:'planned',productId:'p',date:'2026-12-01',pieces:200,status:'Planejado'});
 const hist=api.measuredHistory9933('p'),avg=api.avgForProduct('p');
+const all=api.cutHistory9933('p');assert.equal(all.length,8);assert.equal(all[0].cutId,'planned');assert.equal(all[1].cutId,'unmeasured');assert.equal(all[1].materials.length,0);
+assert.match(api.averagesHtml('p'),/Sem pesagem de material registrada/);assert.match(api.averagesHtml('p'),/350/);assert.match(api.averagesHtml('p'),/Finalizado/);
+ctx.db.cuts.push({id:'no-measure-only',productId:'q',date:'2026-11-30',pieces:88,status:'Finalizado'});
+assert.equal(api.avgForProduct('q').length,0);assert.match(api.averagesHtml('q'),/no-measure-only/);
 assert.equal(hist.length,6);assert.equal(hist[0].cutId,'cut5');
 assert.equal(avg.find(x=>x.materialId==='a').cutCount,5);
 assert.equal(avg.find(x=>x.materialId==='a').totalPieces,2000);
