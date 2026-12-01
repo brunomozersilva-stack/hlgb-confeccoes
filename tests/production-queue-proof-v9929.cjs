@@ -1,0 +1,25 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const script=fs.readFileSync('release-production-reconcile-v9439.js','utf8');
+const pending='hlgb_records_pending_v91',wal='hlgb_durable_wal_v1',store=new Map();let blocked=false,rows=[];
+const win={__HLGB_AUTH_READY:false,addEventListener(){},cloudRequest:async path=>{assert.match(path,/limit=2$/);return rows}};
+const ctx={window:win,localStorage:{getItem:k=>store.get(k)||null,setItem(k,v){if(blocked)throw Error('quota');store.set(k,v)},removeItem(k){if(blocked)throw Error('quota');store.delete(k)}},console,navigator:{onLine:true},setTimeout,clearTimeout,structuredClone};
+vm.createContext(ctx);vm.runInContext(script,ctx);
+const api=win.hlgbProductionReconcile9439,unit=api._test;
+const data={id:'p1',cutId:'c1',orderId:'o1',productId:'m1',cutProductKey:'c1:m1',planned:10};
+const server={module:'production',entity_id:'p1',data,revision:2,updated_at:'2026-12-01T10:00:00Z',deleted_at:null};
+const old={id:'p1',opId:'A',data,deleted:false},newer={...old,opId:'B'},key='production|p1',entry={...old,key,module:'production'};
+const put=(k,v)=>store.set(k,JSON.stringify(v));const get=k=>JSON.parse(store.get(k)||'null');
+(async()=>{
+ put(pending,{modules:{production:[old,newer],employees:[{id:'e1'}]}});
+ assert.equal(unit.removeNormalizedConfirmed({id:'p1',normalized:[old]},server),1);
+ assert.deepEqual(get(pending).modules.production,[newer]);assert.equal(get(pending).modules.employees.length,1);
+ put(pending,{modules:{production:[old]}});blocked=true;assert.equal(unit.removeNormalizedConfirmed({id:'p1',normalized:[old]},server),0);assert.deepEqual(get(pending).modules.production,[old]);blocked=false;
+ put(wal,{entries:{[key]:{...entry,baseUpdatedAt:'new'}}});assert.equal(await unit.removeWalConfirmed({id:'p1',walLocal:[entry],walIdb:[]},server),0);
+ put(wal,{entries:{[key]:entry}});blocked=true;assert.equal(await unit.removeWalConfirmed({id:'p1',walLocal:[entry],walIdb:[]},server),0);assert.ok(get(wal).entries[key]);blocked=false;
+ const noId={...entry,opId:''};put(wal,{entries:{[key]:noId}});assert.equal(await unit.removeWalConfirmed({id:'p1',walLocal:[noId],walIdb:[]},server),0);
+ put(wal,{entries:{[key]:entry}});assert.equal(await unit.removeWalConfirmed({id:'p1',walLocal:[entry],walIdb:[]},server),1);assert.equal(get(wal),null);
+ rows=[server,server];await assert.rejects(unit.cloudRow('p1'),/ambígua/);rows={};await assert.rejects(unit.cloudRow('p1'),/inválida/);rows=[server];assert.equal((await unit.cloudRow('p1')).revision,2);
+ assert.equal(api.state.prunedNormalized,1);assert.equal(api.state.prunedWal,1);
+ console.log('PASS exact inspected normalized entry, nonempty opId, immutable base, committed storage and unique remote row');
+})().catch(e=>{console.error(e);process.exitCode=1});
