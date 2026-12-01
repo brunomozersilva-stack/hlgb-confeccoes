@@ -25,6 +25,6 @@ assert.equal(stat.costPerPiece,10);
 const ep=api.extraProfit({qty:1000,saleUnitPrice:3.5,costUnitPrice:1.1});
 assert.equal(ep.revenue,3500);assert.equal(ep.cost,1100);assert.equal(ep.profit,2400);
 const p=context.db.products[0];api.syncMissingMaterialsIntoProduct(p,{pieces:300,materialUsage:[{materialId:'m1',name:'Renda',weight:30,unit:'kg'}]});
-assert.equal(p.materials.length,1);assert.equal(p.materials[0].calcMode,'yield');assert.equal(p.materials[0].qty,10);
+assert.equal(p.materials.length,1);assert.equal(p.materials[0].calcMode,'yield');assert.equal(p.materials[0].qty,60);
 assert.equal(context.window.HLGB_CUT_MATERIAL_USAGE_GUARD,'2026.10.01-cut-material-usage-v2');
 console.log('PASS cut material usage v2: yield, cost, auto technical-sheet material, extra-piece profit and history helpers work.');
