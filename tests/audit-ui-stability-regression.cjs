@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const src=fs.readFileSync('release-ui-stability.js','utf8');
 
 let now=1000, seq=0,editing=false,modalOpen=false;
-const timers=new Map();
+const timers=new Map(),events={};
 function setTimeoutMock(fn,ms){const id=++seq;timers.set(id,{fn,ms});return id}
 function clearTimeoutMock(id){timers.delete(id)}
 function runOneTimer(){
@@ -31,12 +31,13 @@ const document={
   },
   getElementById(){return null},
   contains(){return true},
-  addEventListener(){}
+  addEventListener(type,fn){events['document:'+type]=fn}
 };
 const window={
   scrollX:7,scrollY:320,
   scrollTo(x,y){this.scrollX=x;this.scrollY=y},
-  addEventListener(){},
+  addEventListener(type,fn){events['window:'+type]=fn},
+  page(){return true},
   renderProduction(){
     renders++;
     this.scrollY=0;
@@ -119,3 +120,15 @@ flushTimers();
 assert.equal(renders,5,'second remote revision within cooldown must update the screen');
 
 console.log('PASS UI stability v8: bursts collapse, hidden redraws skip, manual redraws stay immediate, scroll survives, and edit/modal deferral flushes safely.');
+
+// Regression: delayed render must not cross logout, and a hidden tab must not poll.
+now=26000;window.hlgbUiStabilityMarkRemote();window.renderProduction();
+events['window:hlgb:logout']();flushTimers();assert.equal(renders,5);assert.equal(window.hlgbUiStabilityPending().length,0);
+now=30000;document.visibilityState='hidden';window.hlgbUiStabilityMarkRemote();window.renderProduction();
+flushTimers();assert.equal(renders,5);assert.equal(window.hlgbUiStabilityPending().length,1);
+document.visibilityState='visible';events['document:visibilitychange']();flushTimers();assert.equal(renders,6);
+const oldPage=window.page,outerPage=function(){return oldPage.apply(this,arguments)};outerPage.__hlgb9312Original=oldPage;window.page=outerPage;
+const oldIncoming=window.hlgbRenderIncomingRecord,outerIncoming=function(){return oldIncoming.apply(this,arguments)};outerIncoming.__hlgb9306Original=oldIncoming;window.hlgbRenderIncomingRecord=outerIncoming;
+for(let i=0;i<10;i++)window.hlgbUiStability9938.install();
+assert.equal(window.page,outerPage);assert.equal(window.hlgbRenderIncomingRecord,outerIncoming);
+console.log('PASS UI epoch: logout discards old redraw, hidden tab retains newest without polling, nested navigation and incoming guards stay unique.');

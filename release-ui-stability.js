@@ -9,6 +9,7 @@ let remoteUntil=0;
 let remoteInteractionVersion=0;
 let executingBatch=false;
 let interactionVersion=0;
+let sessionEpoch9938=0, navigationEpoch9938=0;
 let lastInteractionAt=0;
 let localCommitUntil=0;
 const USER_ACTION_WINDOW_MS=180;
@@ -115,7 +116,7 @@ function byPath(root,path){
 function snapshotUi(){
   const root=document.querySelector('.page.active');
   const focus=document.activeElement;
-  const snap={page:root?.id||'',x:window.scrollX||0,y:window.scrollY||0,rootTop:root?.scrollTop||0,rootLeft:root?.scrollLeft||0,focusId:'',focusName:'',selectionStart:null,selectionEnd:null,scrolls:[],interaction:interactionVersion};
+  const snap={page:root?.id||'',x:window.scrollX||0,y:window.scrollY||0,rootTop:root?.scrollTop||0,rootLeft:root?.scrollLeft||0,focusId:'',focusName:'',selectionStart:null,selectionEnd:null,scrolls:[],interaction:interactionVersion,sessionEpoch:sessionEpoch9938,navigationEpoch:navigationEpoch9938,root};
   if(focus&&['INPUT','TEXTAREA','SELECT'].includes(focus.tagName)){
     snap.focusId=focus.id||'';snap.focusName=focus.getAttribute?.('name')||'';
     if(typeof focus.selectionStart==='number'){snap.selectionStart=focus.selectionStart;snap.selectionEnd=focus.selectionEnd}
@@ -133,13 +134,13 @@ function snapshotUi(){
 }
 let restoring=false;
 function restoreUi(snap){
-  if(!snap||snap.interaction!==interactionVersion)return;
+  if(!snap||snap.interaction!==interactionVersion||snap.sessionEpoch!==sessionEpoch9938||snap.navigationEpoch!==navigationEpoch9938||document.visibilityState==='hidden')return;
   const root=document.querySelector('.page.active');
-  if(snap.page&&root?.id!==snap.page)return;
+  if(snap.page&&(root?.id!==snap.page||root!==snap.root))return;
   restoring=true;
   try{
-    window.scrollTo(snap.x,snap.y);
-    if(root){root.scrollTop=snap.rootTop;root.scrollLeft=snap.rootLeft}
+    if((window.scrollX||0)!==snap.x||(window.scrollY||0)!==snap.y)window.scrollTo(snap.x,snap.y);
+    if(root){if(root.scrollTop!==snap.rootTop)root.scrollTop=snap.rootTop;if(root.scrollLeft!==snap.rootLeft)root.scrollLeft=snap.rootLeft}
     for(const s of snap.scrolls||[]){const el=byPath(root,s.path);if(el){el.scrollTop=s.top;el.scrollLeft=s.left}}
     let f=snap.focusId?document.getElementById(snap.focusId):null;
     if(!f&&snap.focusName&&root){try{f=root.querySelector('[name="'+String(snap.focusName).replace(/"/g,'\\\"')+'"]')}catch(e){}}
@@ -151,9 +152,9 @@ function restoreUi(snap){
 function stableCall(fn,ctx,args){
   const snap=snapshotUi();
   let out;
-  executingBatch=true;
+  const beforeBatch=executingBatch;executingBatch=true;
   try{out=fn.apply(ctx,args||[])}
-  finally{executingBatch=false}
+  finally{executingBatch=beforeBatch}
   const v=snap.interaction;
   // Restaura imediatamente depois do redraw para evitar o salto visual.
   if(v===interactionVersion)restoreUi(snap);
@@ -163,6 +164,9 @@ function stableCall(fn,ctx,args){
 }
 function runQueued(name){
   const q=queues.get(name);if(!q)return;
+  q.timer=null;
+  if(q.epoch!==sessionEpoch9938||window.__HLGB_AUTH_READY===false||!relevant(name)){queues.delete(name);return}
+  if(document.visibilityState==='hidden')return; // retain latest redraw; resume only when visible
   if(isEditing()){
     try{cloudRemoteUpdatePending=true}catch(e){}
     q.timer=setTimeout(()=>runQueued(name),QUIET_MS);return;
@@ -174,12 +178,12 @@ function runQueued(name){
 function queueRender(name,fn,ctx,args){
   let q=queues.get(name);
   const now=Date.now();
-  if(!q)q={fn,ctx,args,first:now,timer:null};
+  if(!q)q={fn,ctx,args,first:now,timer:null,epoch:sessionEpoch9938};
   q.fn=fn;q.ctx=ctx;q.args=args;
   if(q.timer)clearTimeout(q.timer);
   const elapsed=now-q.first;
   const delay=Math.max(0,Math.min(QUIET_MS,MAX_WAIT_MS-elapsed));
-  q.timer=setTimeout(()=>runQueued(name),delay);
+  q.timer=document.visibilityState==='hidden'?null:setTimeout(()=>runQueued(name),delay);
   queues.set(name,q);
   return undefined;
 }
@@ -190,14 +194,9 @@ function cancelQueued(name){
   return true;
 }
 function chainHasMarker(fn,marker){
- const seen=new Set(),pointers=['__original','__hlgb9307Original','__hlgb9320Original','__hlgb955Original','__hlgbReliableOriginal'];
- let cur=fn,depth=0;
- while(typeof cur==='function'&&!seen.has(cur)&&depth++<48){
-  if(cur[marker])return true;
-  seen.add(cur);
-  let next=null;
-  for(const key of pointers){try{if(typeof cur[key]==='function'){next=cur[key];break}}catch(e){}}
-  cur=next;
+ const seen=new Set(),todo=[fn],pointers=['__original','__hlgb9307Original','__hlgb9320Original','__hlgb955Original','__hlgbReliableOriginal','__hlgb9312Original','__hlgb9313Original','__hlgb9306Original','__hlgbRecordIntegrityOriginal','__hlgb9339Original','__originalGradeLink'];
+ while(todo.length){const cur=todo.pop();if(typeof cur!=='function'||seen.has(cur))continue;seen.add(cur);if(cur[marker])return true;
+  for(const key of pointers){try{if(typeof cur[key]==='function')todo.push(cur[key])}catch(_){}}
  }
  return false;
 }
@@ -233,18 +232,21 @@ function allowGovernedRender(name){
 function wrapRemoteSource(name){
   const fn=window[name];
   if(typeof fn!=='function'||chainHasMarker(fn,'__hlgbRemoteStabilityV2'))return false;
-  const wrapped=function(){markRemote();let out;try{out=fn.apply(this,arguments)}catch(e){throw e}
-    if(out&&typeof out.then==='function')return out.finally(()=>markRemote());
+  const wrapped=function(){const epoch=sessionEpoch9938;markRemote();let out;try{out=fn.apply(this,arguments)}catch(e){throw e}
+    if(out&&typeof out.then==='function')return out.finally(()=>{if(epoch===sessionEpoch9938&&window.__HLGB_AUTH_READY!==false)markRemote()});
     markRemote();return out;
   };
   wrapped.__hlgbRemoteStabilityV2=true;wrapped.__original=fn;window[name]=wrapped;return true;
 }
 
+function installIncoming9938(){
 const incoming=window.hlgbRenderIncomingRecord;
-if(typeof incoming==='function'&&!incoming.__hlgbUiStabilityV2){
+if(typeof incoming==='function'&&!chainHasMarker(incoming,'__hlgbUiStabilityV2')){
   const wrapped=function(){markRemote();installRenderers();return incoming.apply(this,arguments)};
   wrapped.__hlgbUiStabilityV2=true;wrapped.__original=incoming;window.hlgbRenderIncomingRecord=wrapped;
 }
+}
+installIncoming9938();
 
 ['hlgbHandleNormalizedRealtime','hlgbPullNormalizedCoreChanges','cloudPullRemoteIfNewer','hlgb948AuthoritativeRefresh'].forEach(wrapRemoteSource);
 installRenderers();
@@ -252,7 +254,7 @@ installRenderers();
 // Reinstala por poucos segundos porque alguns módulos antigos ainda substituem renderizadores no boot.
 let tries=0;
 const installTimer=setInterval(()=>{
-  tries++;installRenderers();
+  tries++;installRenderers();installIncoming9938();
   ['hlgbHandleNormalizedRealtime','hlgbPullNormalizedCoreChanges','cloudPullRemoteIfNewer','hlgb948AuthoritativeRefresh'].forEach(wrapRemoteSource);
   if(tries>=40)clearInterval(installTimer);
 },250);
@@ -281,6 +283,7 @@ function ensureSettleStyle(){
 }
 function settleOverlay(show){
   let el=document.getElementById('hlgbPageSettleOverlay');
+  if(!el&&!show)return;
   if(!el){el=document.createElement('div');el.id='hlgbPageSettleOverlay';el.className='hlgb-page-settle-overlay';el.textContent='Carregando tela…';el.hidden=true;document.body.appendChild(el)}
   el.hidden=!show;
 }
@@ -324,10 +327,11 @@ function beginPageSettle(id,expectedToken){
   settleMaxTimer=setTimeout(()=>finishPageSettle(token,target),MAX_MS);
 }
 function installStablePageRouter(){
-  const fn=window.page;if(typeof fn!=='function'||fn.__hlgbStablePageV3)return false;
+  const fn=window.page;if(typeof fn!=='function'||chainHasMarker(fn,'__hlgbStablePageV3'))return false;
   const wrapped=function(id,btn){
-    cancelPageSettle();const token=settleToken;
-    const target=document.getElementById(id),heavy=HEAVY_PAGES.has(id);
+    const alreadyActive=activePage()===id;
+    navigationEpoch9938++;noteInteraction();cancelPageSettle();const token=settleToken;
+    const target=document.getElementById(id),heavy=HEAVY_PAGES.has(id)&&!alreadyActive&&document.visibilityState!=='hidden';
     if(heavy&&target){ensureSettleStyle();settleTarget=target;target.classList.add('hlgb-page-settling');settleOverlay(true)}
     let out,completed=false;
     try{
@@ -345,10 +349,13 @@ function installStablePageRouter(){
   wrapped.__hlgbStablePageV3=true;wrapped.__original=fn;window.page=wrapped;return true;
 }
 installStablePageRouter();
+window.addEventListener('hlgb:logout',()=>{sessionEpoch9938++;navigationEpoch9938++;noteInteraction();remoteUntil=0;localCommitUntil=0;for(const name of [...queues.keys()])cancelQueued(name);cancelPageSettle()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){navigationEpoch9938++;cancelPageSettle();for(const q of queues.values()){if(q.timer!==null)clearTimeout(q.timer);q.timer=null}}else{for(const [name,q] of queues){if(q.timer===null)q.timer=setTimeout(()=>runQueued(name),QUIET_MS)}}});
 let pageWrapTries=0;const pageWrapTimer=setInterval(()=>{pageWrapTries++;installStablePageRouter();if(pageWrapTries>=20)clearInterval(pageWrapTimer)},250);
 window.hlgbUiStabilityMarkRemote=markRemote;
 window.hlgbUiStabilityNoteInteraction=noteInteraction;
 window.hlgbUiStabilityPending=()=>[...queues.keys()];
+window.hlgbUiStability9938={install:()=>{installRenderers();installIncoming9938();installStablePageRouter()},status:()=>({queued:queues.size,sessionEpoch:sessionEpoch9938,navigationEpoch:navigationEpoch9938,settling:!!settleTarget})};
 window.hlgbUiStabilityBeginPageSettle=beginPageSettle;
 window.hlgbUiStabilityCancelPageSettle=cancelPageSettle;
 window.hlgbUiStabilityRenderAllowed=allowGovernedRender;
