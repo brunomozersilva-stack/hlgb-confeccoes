@@ -121,3 +121,18 @@ assert.match(children[0].textContent,/Grade e aproveitamento/);
 children[0].onclick();assert.equal(opened,'done-1');
 context.canOpenPage=()=>false;opened='';children[0].onclick();assert.equal(opened,'');assert.equal(api.addMaterialAction9937(host,'done-1'),false);assert.equal(children.length,0);
 console.log('PASS aproveitamento: access on active and finalized exact model, no duplicate button, permission rechecked');
+
+context.canOpenPage=()=>true;
+const actions=[];
+const card={isConnected:true,dataset:{completedCutId:'done-1'},querySelector(sel){const key=sel.match(/data-hlgb-checklist-action9941="([^"]+)"/)?.[1];return actions.find(x=>x.dataset.hlgbChecklistAction9941===key)||null},appendChild(x){actions.push(x)}};
+context.document.createElement=()=>({dataset:{},remove(){const i=actions.indexOf(this);if(i>=0)actions.splice(i,1)}});
+assert(api.historyChecklistActions9941(card,'done-1'));
+assert.equal(actions.length,3);const print=actions.find(x=>x.dataset.hlgbChecklistAction9941==='print');assert.equal(print.textContent,'Imprimir checklist');
+api.historyChecklistActions9941(card,'done-1');assert.equal(actions.length,3);assert.strictEqual(actions.find(x=>x.dataset.hlgbChecklistAction9941==='print'),print);
+print.remove();api.historyChecklistActions9941(card,'done-1');assert.equal(actions.length,3);assert.notStrictEqual(actions.find(x=>x.dataset.hlgbChecklistAction9941==='print'),print);
+actions.splice(0);const nativePrint={isConnected:true,style:{},closest:()=>null};let nativePresent=true;
+const row={querySelectorAll(sel){return nativePresent&&sel==='.hlgb-native-cut-checklist-print9824'?[nativePrint]:[]}};
+api.reconcileChecklistActions9941(card,'done-1',()=>true,row);assert.equal(actions.length,2);
+nativePresent=false;api.reconcileChecklistActions9941(card,'done-1',()=>true,row);assert.equal(actions.length,3);
+context.canOpenPage=()=>false;assert.equal(api.historyChecklistActions9941(card,'done-1'),false);
+console.log('PASS finalized and active checklist: stable actions, no duplicates, missing native or replaced print restored');

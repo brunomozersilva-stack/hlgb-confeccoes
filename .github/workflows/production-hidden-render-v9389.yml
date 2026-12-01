@@ -25,7 +25,7 @@ jobs:
       - name: Guard pré-login
         run: node tests/production-hidden-render-guard-v9389.js
   webkit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
