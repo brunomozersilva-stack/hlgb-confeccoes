@@ -41,10 +41,6 @@ function scheduleVisibleRefresh(){
 document.addEventListener('click',e=>{
  const nav=e.target?.closest?.('[data-page],button,a,[role="button"]');if(!nav)return;
  if(!relevant(activePage())){refreshStats.unrelatedClicks++;return} // activation observer handles actual navigation
- // Internal actions already invoke their own renderer. Only navigation/explicit refresh
- // should schedule the legacy report rebuild, otherwise every click replaces live inputs.
- const label=String(nav.textContent||'').trim().toLowerCase();
- if(!nav.matches?.('[data-page]')&&!/^(atualizar|recarregar|consultar relatório)\b/.test(label)){refreshStats.unrelatedClicks++;return}
  scheduleVisibleRefresh();
 },true);
 window.addEventListener('hlgb:logout',()=>{refreshEpoch++;if(refreshPending)refreshStats.canceled++;if(refreshTimer!==null)clearTimeout(refreshTimer);refreshTimer=null;refreshPending=false});
