@@ -155,3 +155,19 @@ test('history mode and title survive direct legacy filter and refresh; no duplic
  const before=JSON.stringify(db);button.onclick();assert.equal(api.showAssigned(),false);assert.deepEqual(Array.from(ctx.lastVisible),[5,7]);assert.equal(JSON.stringify(db),before);
  db.cuts.push({id:'hidden-parent',orderId:37,status:'Finalizado',pieces:50,hiddenByModelSplitV1:true});assert(!api.trackingSources().some(r=>r.c.id==='hidden-parent'));
 });
+
+test('destination queue retains Juliana in a complete snapshot and does not redraw from a transient filtered projection',async()=>{
+ const {ctx,db}=fixture();
+ db.cuts.push({id:1793034488838901,orderId:1793015637350,productId:1788436472958,status:'Finalizado',pieces:88});
+ db.production.push({id:1796143010324,cutId:1793034488838901,orderId:1793015637350,productId:'1788436472958',planned:88,done:0,stage:'Aguardando atribuição',factionId:null});
+ ctx.renderCutTracking9173();assert(ctx.lastVisible.includes(1796143010324));
+ const original=db.production;ctx.__hlgbFilteredProductionRender9940=true;db.production=original.filter(p=>p.id!==1796143010324);
+ ctx.filterCutTracking9173();assert(ctx.lastVisible.includes(1796143010324),'filtered view must never replace waiting queue');
+ db.production=original;ctx.__hlgbFilteredProductionRender9940=false;
+ await Promise.resolve();assert(ctx.lastVisible.includes(1796143010324));
+ const api=ctx.hlgbCutStepQueues9528,key=api.signature9940(api.waitingTrackingRows(),false,'');
+ assert(api.samePaint9940({__hlgbDestinationPaint9940:key,childNodes:[{}]},key));
+ assert(!api.samePaint9940({__hlgbDestinationPaint9940:key,childNodes:[]},key));
+ db.production.find(p=>p.id===1796143010324).factionId=200;
+ ctx.filterCutTracking9173();assert(!ctx.lastVisible.includes(1796143010324),'real assignment removes the item');
+});
