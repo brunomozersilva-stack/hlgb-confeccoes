@@ -1,0 +1,15 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const a={id:1793034488838901,orderId:1793015637350,productId:1788436472958,pieces:210,status:'Planejado',actualCutGrade:[{color:'Preto',size:'M',qty:210}]},b={id:1796052265809,orderId:1796052265808,productId:1788436495231,pieces:450,status:'Planejado'};
+const ctx={window:{},db:{cuts:[a,b]},document:{getElementById:()=>null},console,setTimeout(){}};
+vm.createContext(ctx);vm.runInContext(fs.readFileSync('release-cut-material-usage.js','utf8'),ctx);
+const api=ctx.window.hlgbCutMaterialUsage,rows=api.pair9936(),old=JSON.stringify(ctx.db);
+assert.equal(rows.length,2);
+const draft=api.jointDraft9936(rows,{total:'12,456',used:'10',waste:'2.456',note:'mesa'},'2026-12-01T00:00:00Z');
+assert.equal(draft.jointWeight9936.totalGrams,12456);assert.equal(draft.jointWeight9936.members.reduce((n,m)=>n+m.pieces,0),660);assert.equal(draft.pieces,210);assert.equal(draft.status,'Planejado');assert.equal(draft.materialUsage,undefined);assert.equal(draft.cutWeightV9579,undefined);assert.equal(JSON.stringify(ctx.db),old);
+assert.throws(()=>api.jointDraft9936([b,a],{total:'12'},'now'),/autorizada/);
+assert.throws(()=>api.jointDraft9936(rows,{total:'12',used:'10',waste:'3'},'now'),/superar/);
+assert.throws(()=>api.jointDraft9936([draft,b],{total:'12'},'now'),/Já existe/);
+ctx.db.cuts.push({...a});assert.equal(api.pair9936(),null);
+assert.match(fs.readFileSync('release-cut-organization.js','utf8'),/Peso conjunto — Juliana #2 \+ Ana Melia #67/);
+console.log('PASS exact pair, single collective weight, original grades/status untouched, no duplication or allocation');

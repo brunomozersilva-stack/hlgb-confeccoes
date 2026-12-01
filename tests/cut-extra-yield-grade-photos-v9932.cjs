@@ -17,5 +17,10 @@ assert.equal(api.validPhoto9932({name:'folha.jpg',mime:'image/jpeg',base64:'/9j/
 assert.match(src,/id="hlgbExtraAddProduct9932"/);assert.match(src,/id="hlgbExtraPhotos9932"/);
 assert.match(src,/cutExtraYieldPhotos9932:draft.photos/);
 assert.match(src,/Number\(proof.revision\)<=attempt.revision/);
-assert.doesNotMatch(src,/originalGrade\s*:|actualCutGrade\s*:/);
+// The source-cut save and grade editor must never write the original grade.
+const sourceSave=src.slice(src.indexOf('function openSheet(id)'),src.indexOf('function idFromRow(tr)'));
+assert(sourceSave.includes('const stamp=new Date().toISOString(),next={...c,'));
+assert.doesNotMatch(sourceSave,/originalGrade\s*:|actualCutGrade\s*:/);
+// A separate generated child has its own grade; test its identity and immutability in cut-extra-production-flow-v9939.cjs.
+const newChild=src.slice(src.indexOf('function extraChild9939('),src.indexOf('function matchesExtraChild9939('));assert.match(newChild,/originalGrade:clone9932\(item.grade\)/);assert.match(newChild,/actualCutGrade:clone9932\(item.grade\)/);
 console.log('PASS multiple independent extra product grades, cent totals, limits, image type and cloud readback contract');

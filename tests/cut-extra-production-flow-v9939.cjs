@@ -1,0 +1,23 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source={id:1796000000123456,productId:10,orderId:987,pieces:80,status:'Finalizado',actualCutGrade:[{productId:10,color:'Preto',size:'M',qty:80}]};
+const p={id:20,name:'Calcinha',materials:[{name:'Elástico',qty:.5,unit:'m',cat:'Aviamento'}]};
+const remote=new Map(),stamp='2026-12-01T10:00:00Z';let inserts=0,syncs=0;
+const row=(module,data,revision=1)=>({module,entity_id:String(data.id),data:JSON.parse(JSON.stringify(data)),revision,deleted_at:null,updated_at:stamp,updated_by:'u'});
+const ctx={window:{__HLGB_AUTH_READY:true,renderCuts(){},syncFinalizedCutsToProduction(){syncs++}},cloudUser:{id:'u'},canOpenPage:()=>true,hlgbRecordCanWrite:()=>true,db:{cuts:[source],products:[p],orders:[],materials:[]},document:{getElementById:()=>null},console,setTimeout(){},localSaveOnly(){},hlgbRecordRpcSave:async(module,id,data,rev,deleted)=>{assert.equal(rev,0);assert.equal(deleted,false);inserts++;if(!remote.has(module+':'+id))remote.set(module+':'+id,row(module,data));return {applied:true}},hlgbApplyRecordRow:r=>{const a=ctx.db[r.module],i=a.findIndex(x=>String(x.id)===r.entity_id);if(i>=0)a[i]=r.data;else a.push(r.data)}};
+ctx.window.hlgbWalIdbGuard9536={probe:async()=>{},ids:()=>new Set(),status:()=>({readFailed:false,probes:1,entryCount:0})};ctx.window.hlgbRecordPendingIdentitySet9535=()=>new Set();
+ctx.window.cloudRequest=async path=>{const m=path.match(/module=eq\.([^&]+)&entity_id=eq\.([^&]+)/);const x=remote.get(m[1]+':'+decodeURIComponent(m[2]));return x?[x]:[]};
+vm.createContext(ctx);vm.runInContext(fs.readFileSync('release-cut-material-usage.js','utf8'),ctx);const api=ctx.window.hlgbCutMaterialUsage;
+const data=api.summarizeExtraProducts9932([{productId:20,name:'Calcinha',saleUnitPrice:4,costUnitPrice:1,grade:[{color:'Preto',size:'P',qty:10},{color:'Rubi',size:'M',qty:5}]},{productId:'',name:'Avulso',saleUnitPrice:1,costUnitPrice:0,grade:[{color:'Preto',size:'P',qty:2}]}]);
+const plan=api.extraPlan9939(source,data);assert.equal(plan.length,1);assert.equal(plan[0].qty,15);assert.equal(plan[0].id,api.extraCutId9939(source.id,20));assert.notEqual(plan[0].id,api.extraCutId9939(source.id,21));
+const parent={...source,cutExtraYield:data,cutExtraGeneration9939:plan,cutExtraGenerationAt9939:stamp};ctx.db.cuts[0]=parent;remote.set('cuts:'+source.id,row('cuts',parent,2));remote.set('products:'+p.id,row('products',p));
+const child=api.extraChild9939(parent,plan[0]);assert.equal(child.orderId,null);assert.equal(child.pieces,15);assert.equal(child.cutterId,null);assert.equal(child.status,'Finalizado');assert.equal(child.materialUsage,undefined);assert.equal(child.factionId,null);assert.equal(source.pieces,80);
+assert.throws(()=>api.extraPlan9939(parent,{products:[]}),/não pode/);
+(async()=>{
+ await api.generateExtraCuts9939(parent,()=>true);assert.equal(inserts,1);assert.equal(ctx.db.cuts.length,2);assert.equal(syncs,1);
+ await api.generateExtraCuts9939(parent,()=>true);assert.equal(inserts,1);assert.equal(ctx.db.cuts.length,2);
+ vm.runInContext(fs.readFileSync('release-cut-organization.js','utf8'),ctx);
+ const org=ctx.window.hlgbCutOrganization,proof=org.cutActionProof9820(ctx.db.cuts[1],org.cutIndex9709());assert.equal(proof.recovered,true);assert.equal(proof.pieces,15);assert.equal(proof.materials[0].byColor.length,2);assert.equal(proof.materials[0].byColor[0].amount,5);assert.equal(proof.materials[0].byColor[1].amount,2.5);
+ remote.set('cuts:'+child.id,row('cuts',{...child,extraSourceCutId9939:888},2));await assert.rejects(()=>api.generateExtraCuts9939(parent,()=>true),/Conflito|ocupada/);assert.equal(inserts,1);
+ assert.equal(ctx.db.cuts[0].pieces,80);console.log('PASS registered extra generation, idempotent insert, source preserved, no sale order, full checklist by color and collision rejected');
+})().catch(e=>{console.error(e);process.exitCode=1});
