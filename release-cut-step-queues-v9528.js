@@ -84,7 +84,7 @@ function deferQueue9940(){
  scheduled9940=true;const epoch=epoch9940;
  Promise.resolve().then(()=>{
   if(epoch!==epoch9940)return;scheduled9940=false;
-  if(window.__HLGB_AUTH_READY!==true||window.__hlgbFilteredProductionRender9940)return;
+  if(window.__HLGB_AUTH_READY!==true||(window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942))return;
   try{window.renderCutAssignmentQueue?.();window.renderCutTracking9173?.()}catch(e){console.warn('[HLGB fila]',e)}
  });
 }
@@ -101,7 +101,7 @@ function trackingSignature9940(rows){
 function samePaint9940(element,key){return !!element&&element.__hlgbDestinationPaint9940===key&&element.childNodes?.length>0}
 function decorateDestinationPrint9940(){
  const api=window.hlgbCutOrganization;
- if(window.__hlgbFilteredProductionRender9940||window.__HLGB_AUTH_READY!==true||typeof api?.cutActionProof9820!=='function'||typeof api?.openFullCutChecklist9820!=='function')return;
+ if((window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942)||window.__HLGB_AUTH_READY!==true||typeof api?.cutActionProof9820!=='function'||typeof api?.openFullCutChecklist9820!=='function')return;
  const idx=api.cutIndex9709();
  const roots=[document.getElementById('cutTrackRows9173'),document.getElementById('cutAssignmentQueue')].filter(Boolean);
  for(const root of roots){
@@ -128,7 +128,7 @@ const oldFilter=window.filterCutTracking9173;
 if(typeof oldFilter==='function'&&!oldFilter.__hlgbStepQueue9528){
  const wrapped=function(){
   // A fresh local projection on each interaction avoids restoring an obsolete queue.
-  if(window.__hlgbFilteredProductionRender9940){deferQueue9940();return}
+  if((window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942)){deferQueue9940();return}
   window.__cutTrackRows9173=showAlreadyAssigned?trackingSources():waitingTrackingRows();
   const paint=trackingSignature9940(window.__cutTrackRows9173);
   if(paint&&samePaint9940(paint.box,paint.key)){updateTrackingTitle();decorateDestinationPrint9940();return}
@@ -172,7 +172,7 @@ function updateTrackingTitle(){
 const oldRender=window.renderCutTracking9173;
 if(typeof oldRender==='function'&&!oldRender.__hlgbStepQueue9528){
  const wrapped=function(){
-  if(window.__hlgbFilteredProductionRender9940){deferQueue9940();return}
+  if((window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942)){deferQueue9940();return}
   const panel=document.getElementById('cutTracking9173'),search=document.getElementById('cutTrackSearch9173'),box=document.getElementById('cutTrackRows9173');
   if(panel&&search&&box&&typeof window.filterCutTracking9173==='function')return window.filterCutTracking9173();
   const out=oldRender.apply(this,arguments);
@@ -192,7 +192,7 @@ if(typeof oldRender==='function'&&!oldRender.__hlgbStepQueue9528){
 const oldQueue=window.renderCutAssignmentQueue;
 if(typeof oldQueue==='function'&&!oldQueue.__hlgbStepQueue9528){
  const wrapped=function(){
-  if(window.__hlgbFilteredProductionRender9940){deferQueue9940();return}
+  if((window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942)){deferQueue9940();return}
   const box=document.getElementById('cutAssignmentQueue'),cards=document.getElementById('cutAssignmentCards');
   const index=queueIndex9713(),pending=pendingProductionRows(index),key=signature9940(pending.map(p=>({p,c:index.cuts.get(sid(p.cutId)),o:index.orders.get(sid(p.orderId))})),false,'');
   let out;if(!samePaint9940(box,key)||cards&&!samePaint9940(cards,key)){out=oldQueue.apply(this,arguments);if(box)box.__hlgbDestinationPaint9940=key;if(cards)cards.__hlgbDestinationPaint9940=key}

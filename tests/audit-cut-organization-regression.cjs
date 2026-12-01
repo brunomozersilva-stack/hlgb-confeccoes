@@ -131,8 +131,8 @@ assert.equal(actions.length,3);const print=actions.find(x=>x.dataset.hlgbCheckli
 api.historyChecklistActions9941(card,'done-1');assert.equal(actions.length,3);assert.strictEqual(actions.find(x=>x.dataset.hlgbChecklistAction9941==='print'),print);
 print.remove();api.historyChecklistActions9941(card,'done-1');assert.equal(actions.length,3);assert.notStrictEqual(actions.find(x=>x.dataset.hlgbChecklistAction9941==='print'),print);
 actions.splice(0);const nativePrint={isConnected:true,style:{},closest:()=>null};let nativePresent=true;
-const row={querySelectorAll(sel){return nativePresent&&sel==='.hlgb-native-cut-checklist-print9824'?[nativePrint]:[]}};
-api.reconcileChecklistActions9941(card,'done-1',()=>true,row);assert.equal(actions.length,2);
-nativePresent=false;api.reconcileChecklistActions9941(card,'done-1',()=>true,row);assert.equal(actions.length,3);
+const nativeFixtureRow9941={querySelectorAll(sel){return nativePresent&&sel==='.hlgb-native-cut-checklist-print9824'?[nativePrint]:[]}};
+api.reconcileChecklistActions9941(card,'done-1',()=>true,nativeFixtureRow9941);assert.equal(actions.length,2);
+nativePresent=false;api.reconcileChecklistActions9941(card,'done-1',()=>true,nativeFixtureRow9941);assert.equal(actions.length,3);
 context.canOpenPage=()=>false;assert.equal(api.historyChecklistActions9941(card,'done-1'),false);
 console.log('PASS finalized and active checklist: stable actions, no duplicates, missing native or replaced print restored');
