@@ -32,7 +32,11 @@ function cutMeta9709(c,idx){
 // These are required operational actions, independent of separation status.
 function cutActionProof9820(c,idx){
  if(!cutLive9819(c)||!sid(c.id)||idx.cuts.get(sid(c.id))!==c||c.modelSplitParentV1||c.hiddenByModelSplitV1||/cancel|desmembrado/.test(norm(c.status)))return null;
- const order=idx.orders.get(sid(c.orderId));if(!order||!Array.isArray(order.grade))return null;
+ const parent=c.extraSourceCutId9939?idx.cuts.get(sid(c.extraSourceCutId9939)):null;
+ const item=parent?.cutExtraGeneration9939?.find(x=>sid(x.id)===sid(c.id));
+ const recovered=!!item&&!c.orderId&&window.hlgbCutMaterialUsage?.matchesExtraChild9939?.(c,parent,item)===true;
+ if(c.extraSourceCutId9939&&!recovered)return null;
+ const order=recovered?{id:'',orderNumber:'APROV-'+sid(parent.id),client:'Aproveitamento',grade:c.actualCutGrade}:idx.orders.get(sid(c.orderId));if(!order||!Array.isArray(order.grade))return null;
  const ids=[...new Set(order.grade.filter(g=>Number(g?.qty)>0).map(g=>sid(g?.productId)))];
  const pid=sid(c.productId)||(ids.length===1?ids[0]:'');
  const product=idx.products.get(pid);if(!pid||!product)return null;
@@ -61,7 +65,7 @@ function cutActionProof9820(c,idx){
   const roll=n=>linkOK&&Number.isFinite(n)&&Number.isFinite(conversion)&&conversion>0?Math.ceil(n/conversion-1e-9):null;
   return {name,unit,issues,linkOK,amount:Number.isFinite(amount)?amount:null,category:sid(m?.category||m?.cat||cat?.category||cat?.cat||''),color:sid(m?.color||''),rolls:roll(amount??NaN),byColor:[...byColor].map(([color,count])=>{const a=valid?(mode==='yield'?count/q:count*q)*(1+loss/100):null;return {color,pieces:count,amount:Number.isFinite(a)?a:null,rolls:roll(a??NaN)}})};
  });
- return {cutId:sid(c.id),orderId:sid(order.id),productId:sid(product.id),orderNumber:sid(order.orderNumber||order.id),client:sid(order.client||order.clientName||''),model:sid(product.name||c.product),pieces,grade,materials,gradeSource:source===ordered?'pedido':source===c.actualCutGrade?'realizada':'corte',canWrite:false};
+ return {cutId:sid(c.id),orderId:sid(order.id),productId:sid(product.id),orderNumber:sid(order.orderNumber||order.id),client:sid(order.client||order.clientName||''),model:sid(product.name||c.product),pieces,grade,materials,gradeSource:source===ordered?'pedido':source===c.actualCutGrade?'realizada':'corte',...(recovered?{recovered:true,sourceCutId:sid(parent.id)}:{}),canWrite:false};
 }
 function requiredCutAllowed9820(){try{return window.__HLGB_AUTH_READY===true&&canOpenPage('corte')===true&&canOpenPage('pedidos')===true&&canOpenPage('produtos')===true}catch(_){return false}}
 // Same compact grade/material columns used by the existing Facção checklist.
@@ -121,7 +125,7 @@ function openFullCutChecklist9820(id){
  closeChecklist9907();
  const host=document.createElement('section');host.id='hlgbFullCutChecklist9820';host.setAttribute('role','dialog');host.setAttribute('aria-label','Checklist completo da peça');host.style.cssText='position:fixed;inset:10px;z-index:110001;background:white;color:#222;border:1px solid #bbb;border-radius:10px;padding:14px;overflow:auto;max-width:800px;margin:auto;box-shadow:0 0 0 100vmax rgba(0,0,0,.45)';
  const el=(tag,text,parent=host)=>{const x=document.createElement(tag);x.textContent=text;parent.appendChild(x);return x};
- el('h2','Checklist completo da peça');el('p','Pedido #'+v.orderNumber+' · '+v.client+' · '+v.model+' · '+v.pieces+' peças');el('p','Grade: '+v.gradeSource+' · Corte '+v.cutId);
+ el('h2','Checklist completo da peça');el('p',(v.recovered?'Aproveitamento do corte #'+v.sourceCutId:'Pedido #'+v.orderNumber)+' · '+v.client+' · '+v.model+' · '+v.pieces+' peças');if(v.recovered)el('p','Peças já cortadas em aproveitamento. Confira aviamentos e materiais adicionais; tecido já utilizado não deve receber nova baixa. As quantidades da ficha são estimativas, não nova reserva.');el('p','Grade: '+v.gradeSource+' · Corte '+v.cutId);
  const close=el('button','Fechar checklist');close.type='button';close.onclick=()=>{if(activeChecklist9907?.host===host)closeChecklist9907();else host.remove()};
  const top=el('div','');top.className='toolbar';top.style.cssText='position:sticky;top:0;z-index:3;background:white;display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;padding:8px 0;border-bottom:1px solid #ddd';
  top.appendChild(close);close.className='secondary';
@@ -295,6 +299,7 @@ function printRequiredCut9820(id){
  if(!v){alert('Folha indisponível: confira a identificação do corte.');return false}
  // The required action refers to the exact model, not the order-level
  // heuristic used by legacy print callers. Keep the complete existing sheet.
+ if(v.recovered)return printCutChecklist9824(id);
  const api=window.hlgbCutterSheetV9523;
  if(typeof api?.printSheet==='function'){
   const order=idx.orders.get(v.orderId),cut=idx.cuts.get(v.cutId);
@@ -710,7 +715,7 @@ function ensureGradeAction9722(row,cut,model){
    valid=valid&&cells.length>0&&Number.isSafeInteger(sum)&&sum===meta.pieces;
    const models=[...modelIds].map(id=>idx.products.get(id)?.name||id);
    const hasOrder=!!idx.orders.get(sid(c.orderId)),hasProduct=!!idx.products.get(sid(c.productId));
-   const reasons=[];if(!date)reasons.push('Data de conclusão não confirmada');if(!hasOrder)reasons.push('Pedido original não encontrado');if(!valid)reasons.push('Grade realizada a conferir');if(!hasProduct&&!models.length)reasons.push('Modelo não confirmado');
+   const reasons=[];if(!date)reasons.push('Data de conclusão não confirmada');if(!hasOrder&&!c.extraSourceCutId9939)reasons.push('Pedido original não encontrado');if(c.extraSourceCutId9939)reasons.push('Aproveitamento do corte #'+sid(c.extraSourceCutId9939));if(!valid)reasons.push('Grade realizada a conferir');if(!hasProduct&&!models.length)reasons.push('Modelo não confirmado');
    const named=models.length>1?models.join(' + '):meta.model||models[0]||'Modelo não identificado';
    rows.push({id:key,meta:{...meta,model:named,date,search:norm([meta.search,named,raw,'finalizado'].join(' ')),valueCents:models.length>1?null:meta.valueCents},grade:valid?cells:[],reasons,weight:c.cutWeightV9579||null});
   }
@@ -736,7 +741,7 @@ function ensureGradeAction9722(row,cut,model){
   const all=completedCutHistory(arr('cuts'),idx),signature=JSON.stringify(filters);
   if(signature!==completedFilterSignature){completedFilterSignature=signature;completedOffset=0}
   const page=historyPage9799(all,filters,invalid,completedOffset),rows=page.rows;completedOffset=page.pageOffset;
-  const paintSignature=JSON.stringify([page.signature,typeof window.hlgbCutWeight9579?.show==='function',rows.slice(completedOffset,completedOffset+25).map(r=>!!materialActionProof9937(r.id,idx))]);
+  const paintSignature=JSON.stringify([page.signature,typeof window.hlgbCutWeight9579?.show==='function',rows.slice(completedOffset,completedOffset+25).map(r=>[!!materialActionProof9937(r.id,idx),idx.cuts.get(r.id)?.extraSourceCutId9939?!!cutActionProof9820(idx.cuts.get(r.id),idx):false])]);
   const count=document.getElementById('hlgbCutFilterCount');if(count)count.textContent=rows.length+' cortes finalizados no filtro · '+all.rows.length+' identificados · '+rows.reduce((n,r)=>n+(r.meta.pieces??0),0).toLocaleString('pt-BR')+' peças conhecidas'+(rows.some(r=>r.meta.pieces===null)?' · '+rows.filter(r=>r.meta.pieces===null).length+' sem quantidade confirmada':'');
   // Same page and evidence: retain expanded grades, focused buttons and DOM nodes.
   if(host.__hlgbHistoryPaint9799===paintSignature)return;
@@ -755,6 +760,7 @@ function ensureGradeAction9722(row,cut,model){
    el('strong',r.meta.model,card);el('p','Pedido #'+(r.meta.orderNumber||'—')+' · '+(r.meta.client||'Cliente não identificado')+' · '+(r.meta.pieces===null?'Quantidade a conferir':r.meta.pieces+' pç')+' · '+(r.meta.date||'Sem data de conclusão')+' · '+r.meta.cutterName,card);
    if(r.reasons.length)el('p',r.reasons.join(' · '),card);
    addMaterialAction9937(card,r.id,()=>card.isConnected&&card.dataset.completedCutId===r.id);
+   if(idx.cuts.get(r.id)?.extraSourceCutId9939&&cutActionProof9820(idx.cuts.get(r.id),idx)){const b=el('button','Checklist de separação do aproveitamento',card);b.type='button';b.className='secondary';b.onclick=()=>{if(card.isConnected)openFullCutChecklist9820(r.id)}}
    if(r.grade.length){const d=el('details','',card);d.dataset.hlgbHistoryGrade9819=JSON.stringify(r.grade);d.open=expanded.get(r.id)===d.dataset.hlgbHistoryGrade9819;el('summary','Ver grade realmente cortada',d);for(const g of r.grade)el('p',g.model+' · '+g.color+' '+g.size+': '+g.qty,d)}
    if(typeof window.hlgbCutWeight9579?.show==='function'){
     const b=el('button',r.weight?'Consultar / atualizar peso':'Registrar peso do corte',card);b.type='button';b.className='secondary';

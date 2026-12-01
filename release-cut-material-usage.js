@@ -252,6 +252,94 @@ function openJointWeight9936(){
  });
  root=document.getElementById('hlgbJointWeight9936');return !!root;
 }
+/* v99.39 — explicit, recoverable generation of catalogued extra cuts.
+   Source manifest is confirmed first. Child creation is insert-only (revision 0),
+   using the existing authorized RPC, not a merge/retry that could overwrite a collision.
+   No provisional child, order, stock movement or financial record. */
+function extraCutId9939(sourceId,pid){
+ let hash=14695981039346656037n;
+ for(const ch of JSON.stringify(['extra-cut-v9939',sid(sourceId),sid(pid)])){hash^=BigInt(ch.codePointAt(0));hash=BigInt.asUintN(64,hash*1099511628211n)}
+ return 4000000000000000+Number(hash&((1n<<48n)-1n));
+}
+function extraPlan9939(source,extraData){
+ const previous=source.cutExtraGeneration9939;
+ if(previous!=null&&!Array.isArray(previous))throw Error('Vínculo de aproveitamento inválido; confira antes de salvar.');
+ const plan=(Array.isArray(extraData?.products)?extraData.products:[]).filter(x=>sid(x.productId)).map(x=>{
+  const matches=arr('products').filter(p=>sid(p?.id)===sid(x.productId)&&!p.deleted&&!p.deletedAt&&!p.deleted_at&&!p._deleted&&p.active!==false);
+  if(matches.length!==1)throw Error('Produto cadastrado não localizado ou duplicado: '+x.name);
+  const pid=sid(matches[0].id),grade=x.grade.map(g=>({productId:matches[0].id,color:g.color,size:g.size,qty:g.qty})),qty=grade.reduce((n,g)=>n+g.qty,0);
+  if(!Number.isSafeInteger(qty)||qty<=0||qty!==x.qty)throw Error('Grade do aproveitamento inválida.');
+  return {id:extraCutId9939(source.id,pid),productId:matches[0].id,name:sid(matches[0].name),grade,qty};
+ }).sort((x,y)=>sid(x.productId).localeCompare(sid(y.productId)));
+ if(new Set(plan.map(x=>x.id)).size!==plan.length||plan.some(x=>sid(x.id)===sid(source.id)))throw Error('Identidade do novo corte ambígua.');
+ if(previous?.length){
+  // Existing generated grades cannot be silently deleted or reallocated. New
+  // products are allowed; existing names remain frozen even after catalogue rename.
+  for(const item of previous){const next=plan.find(x=>sid(x.productId)===sid(item.productId));
+   if(!next||sid(next.id)!==sid(item.id)||next.qty!==item.qty||!equal9932(next.grade,item.grade))throw Error('A grade de um aproveitamento já vinculado não pode ser removida ou alterada nesta ficha.');
+   next.name=item.name;
+  }
+ }
+ return plan;
+}
+function extraChild9939(source,item){
+ const stamp=sid(source.cutExtraGenerationAt9939);
+ if(!stamp||!Array.isArray(source.cutExtraGeneration9939)||!source.cutExtraGeneration9939.some(x=>equal9932(x,item))||item.id!==extraCutId9939(source.id,item.productId))throw Error('Manifesto de aproveitamento não confirmado.');
+ return {id:item.id,orderId:null,productId:item.productId,product:item.name,client:'',op:'APROV-'+sid(source.id)+'-'+sid(item.productId),status:'Finalizado',cutType:'Aproveitamento',cutterId:null,productionLocationId:null,factionId:null,date:stamp.slice(0,10),finishedAt:stamp.slice(0,10),createdAt:stamp,updatedAt:stamp,pieces:item.qty,originalPieces:item.qty,originalGrade:clone9932(item.grade),actualCutGrade:clone9932(item.grade),extraSourceCutId9939:source.id,extraSourceProductId9939:source.productId||null,extraSourceOrderId9939:source.orderId||null,extraRecoveredFabric9939:true};
+}
+function matchesExtraChild9939(row,source,item){
+ if(!row||row.deleted||row.deletedAt||row.deleted_at||row._deleted||/cancel|desmembrado/i.test(sid(row.status)))return false;
+ return sid(row.id)===sid(item.id)&&sid(row.extraSourceCutId9939)===sid(source.id)&&sid(row.productId)===sid(item.productId)&&!row.orderId&&row.extraRecoveredFabric9939===true&&Number(row.pieces)===item.qty&&equal9932(row.actualCutGrade,item.grade);
+}
+async function readGenerationRow9939(module,id,allowMissing=false){
+ const result=await window.cloudRequest('hlgb_records?select=module,entity_id,data,revision,deleted_at,updated_at,updated_by&module=eq.'+module+'&entity_id=eq.'+encodeURIComponent(sid(id))+'&limit=2',{method:'GET'});
+ if(Array.isArray(result)&&result.length===0&&allowMissing)return null;
+ const row=Array.isArray(result)&&result.length===1?result[0]:null;
+ if(!row||row.module!==module||sid(row.entity_id)!==sid(id)||sid(row.data?.id)!==sid(id)||row.deleted_at!==null||!Number.isSafeInteger(Number(row.revision))||Number(row.revision)<1||!Number.isFinite(Date.parse(row.updated_at)))throw Error('Registro de '+module+' não comprovado ou excluído.');
+ return row;
+}
+let extraGenerating9939=false;
+async function generateExtraCuts9939(source,current){
+ const plan=source.cutExtraGeneration9939||[];
+ if(!plan.length)return [];
+ if(extraGenerating9939)throw Error('Já existe geração de aproveitamento em andamento.');
+ extraGenerating9939=true;
+ try{
+  const owner=()=>{try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id)}catch(_){return ''}},who=owner();
+  const allowed=()=>!!who&&owner()===who&&window.__HLGB_AUTH_READY===true&&current()&&typeof canOpenPage==='function'&&canOpenPage('corte')===true&&typeof hlgbRecordCanWrite==='function'&&hlgbRecordCanWrite('cuts')&&hlgbRecordCanWrite('production');
+  if(!allowed()||typeof hlgbRecordRpcSave!=='function'||typeof hlgbApplyRecordRow!=='function')throw Error('Permissão de Corte/Produção ou confirmação indisponível.');
+  const completed=[];
+  for(const item of plan){
+   if(!allowed())throw Error('Sessão alterada; geração interrompida.');
+   const desired=extraChild9939(source,item),id=sid(item.id);
+   await assertExtraQueue9932(sid(source.id));await assertExtraQueue9932(id);
+   const parent=await readGenerationRow9939('cuts',source.id),catalog=await readGenerationRow9939('products',item.productId);
+   if(!equal9932(parent.data,source)||catalog.data.active===false||!allowed())throw Error('Origem ou produto alterado; reabra a ficha.');
+   let existing=await readGenerationRow9939('cuts',id,true);
+   const local=arr('cuts').filter(c=>sid(c.id)===id);
+   if(local.length>1||local.length===1&&(!existing||!equal9932(local[0],existing.data)))throw Error('Conflito local na identidade do aproveitamento.');
+   if(!existing){
+    if(!allowed())throw Error('Sessão alterada.');
+    // The production server's existing RPC uses INSERT ON CONFLICT DO NOTHING
+    // followed by a revision-checked UPDATE. Expected 0 cannot overwrite an existing row.
+    try{await hlgbRecordRpcSave('cuts',id,desired,0,false)}catch(_){}
+    existing=await readGenerationRow9939('cuts',id,true);
+    if(!existing||!matchesExtraChild9939(existing.data,source,item))throw Error('Novo corte ainda não confirmado. Reabra e salve a mesma ficha para recuperar sem duplicar.');
+   }
+   if(!matchesExtraChild9939(existing.data,source,item))throw Error('Identidade já ocupada ou grade do corte gerado divergente; nenhum registro substituído.');
+   if(!allowed())throw Error('Corte confirmado na nuvem; reabra a ficha para atualizar a tela.');
+   hlgbApplyRecordRow(existing);
+   if(!matchesExtraChild9939(cut(id),source,item))throw Error('Corte confirmado na nuvem, atualização local pendente.');
+   completed.push(existing.data);
+  }
+  try{localSaveOnly?.()}catch(_){}
+  // Existing production authority creates the unassigned source from a finalized
+  // cut. Do not mint an independent production record or auto-assign a faction.
+  try{window.syncFinalizedCutsToProduction?.()}catch(_){}
+  try{window.renderCutAssignmentQueue?.();window.renderProduction?.()}catch(_){}
+  return completed;
+ }finally{extraGenerating9939=false}
+}
 function extraHistory(productId){
  const rows=arr('cuts').filter(c=>sid(c?.productId)===sid(productId)&&c?.cutExtraYield&&q(c.cutExtraYield.qty)>0).map(c=>{
   const e=Array.isArray(c.cutExtraYield.products)&&c.cutExtraYield.products.length?c.cutExtraYield:extraProfit(c.cutExtraYield),base=q(c.originalPieces||c.pieces);
@@ -381,9 +469,9 @@ function averagesHtml(productId){
 function openSheet(id){
  const found=cut(id);if(!found)return alert('Corte não encontrado.');const c=clone9932(found);
  const p=product(c.productId),usage=Array.isArray(c.materialUsage)?c.materialUsage:[],extra=c.cutExtraYield||{},hist=extraHistory(c.productId);
- const photos=Array.isArray(c.cutExtraYieldPhotos9932)?clone9932(c.cutExtraYieldPhotos9932):[];let photoBusy=()=>false,saving=false,attempt=null;const owner=()=>{try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id)}catch(_){return ''}};const openedOwner=owner();let root=null;const active=()=>!!root&&root.isConnected&&document.getElementById('hlgbExtraProducts9932')===root&&owner()===openedOwner;
+ const photos=Array.isArray(c.cutExtraYieldPhotos9932)?clone9932(c.cutExtraYieldPhotos9932):[];let photoBusy=()=>false,saving=false,attempt=null;const owner=()=>{try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id)}catch(_){return ''}};const openedOwner=owner();let root=null;const active=()=>!!openedOwner&&!!root&&root.isConnected&&document.getElementById('hlgbExtraProducts9932')===root&&owner()===openedOwner;
  const histHtml=hist.length?'<div style="overflow:auto"><table><thead><tr><th>Data</th><th>Aproveitamento</th><th>Extras</th><th>Extras/100</th><th>Lucro extra</th></tr></thead><tbody>'+hist.slice(0,12).map(h=>'<tr><td>'+escSafe(h.date||'-')+'</td><td>'+escSafe(h.description)+'</td><td>'+h.extraQty.toLocaleString('pt-BR')+'</td><td>'+h.extraPer100.toLocaleString('pt-BR',{maximumFractionDigits:1})+'</td><td>'+moneySafe(h.profit)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Ainda não há histórico de aproveitamento deste produto.</div>';
- openModal('⚖️ Materiais e aproveitamento do corte','<div class="panel" style="margin-top:0;background:#fff8fb"><div><b>'+escSafe(p?.name||c.product||'Produto')+'</b> · '+q(c.pieces).toLocaleString('pt-BR')+' peças</div><div class="sub">Informe o peso real usado. O sistema calcula pç/kg, g/pç, custo total e custo por peça.</div><input id="hlgbCutPiecesRef" type="hidden" value="'+q(c.pieces)+'"></div><div id="hlgbCutMaterialLines"></div><button type="button" class="secondary" onclick="hlgbCutMaterialAddLine()">+ Adicionar material</button><div class="panel" style="margin-top:14px;background:#fff"><h3 style="margin-top:0">♻️ Aproveitamento / peças extras</h3><div id="hlgbExtraLegacy9932" class="grid"><div class="field"><label>Tipo / descrição</label><input id="hlgbExtraDesc" value="'+escSafe(extra.description||'')+'" placeholder="Ex.: Calcinha de aproveitamento"></div><div class="field"><label>Quantidade extra</label><input id="hlgbExtraQty" type="number" min="0" step="1" value="'+q(extra.qty)+'"></div><div class="field"><label>Valor de venda por peça</label><input id="hlgbExtraSale" type="number" min="0" step=".01" value="'+q(extra.saleUnitPrice)+'"></div><div class="field"><label>Custo por peça extra</label><input id="hlgbExtraCost" type="number" min="0" step=".01" value="'+q(extra.costUnitPrice)+'"></div></div><p class="sub">Grade separada do pedido original. Adicione um ou vários produtos aproveitados.</p><div id="hlgbExtraProducts9932"></div><button type="button" class="secondary" id="hlgbExtraAddProduct9932">+ Adicionar produto cadastrado ou avulso (grade)</button><div id="hlgbExtraSummary" class="sub" style="margin-top:8px"></div></div><div id="hlgbExtraPhotos9932" class="panel"><h3>📎 Fotos das folhas de corte</h3><p class="sub">Até 3 fotos JPEG, PNG ou WebP. O sistema compacta para JPEG; confira a legibilidade antes de salvar.</p><input type="file" multiple accept="image/jpeg,image/png,image/webp"><div class="hlgbPhotoStatus9932 sub" role="status"></div><div class="hlgbPhotoList9932"></div></div><h3 style="margin-top:16px">Média medida deste produto</h3><div id="hlgbCutMaterialAverage">'+averagesHtml(c.productId)+'</div><h3 style="margin-top:16px">Histórico de aproveitamento</h3>'+histHtml+'<button type="button" class="primary modalSave" style="margin-top:14px">☁️ Salvar ficha do corte</button>',async()=>{
+ openModal('⚖️ Materiais e aproveitamento do corte','<div class="panel" style="margin-top:0;background:#fff8fb"><div><b>'+escSafe(p?.name||c.product||'Produto')+'</b> · '+q(c.pieces).toLocaleString('pt-BR')+' peças</div><div class="sub">Informe o peso real usado. O sistema calcula pç/kg, g/pç, custo total e custo por peça.</div><input id="hlgbCutPiecesRef" type="hidden" value="'+q(c.pieces)+'"></div><div id="hlgbCutMaterialLines"></div><button type="button" class="secondary" onclick="hlgbCutMaterialAddLine()">+ Adicionar material</button><div class="panel" style="margin-top:14px;background:#fff"><h3 style="margin-top:0">♻️ Aproveitamento / peças extras</h3><div id="hlgbExtraLegacy9932" class="grid"><div class="field"><label>Tipo / descrição</label><input id="hlgbExtraDesc" value="'+escSafe(extra.description||'')+'" placeholder="Ex.: Calcinha de aproveitamento"></div><div class="field"><label>Quantidade extra</label><input id="hlgbExtraQty" type="number" min="0" step="1" value="'+q(extra.qty)+'"></div><div class="field"><label>Valor de venda por peça</label><input id="hlgbExtraSale" type="number" min="0" step=".01" value="'+q(extra.saleUnitPrice)+'"></div><div class="field"><label>Custo por peça extra</label><input id="hlgbExtraCost" type="number" min="0" step=".01" value="'+q(extra.costUnitPrice)+'"></div></div><p class="sub">Produto cadastrado: ao salvar, confirme as peças já cortadas para gerar corte próprio e checklist de separação, sem destino definido. Produto avulso: apenas registro de aproveitamento.</p><div id="hlgbExtraProducts9932"></div><button type="button" class="secondary" id="hlgbExtraAddProduct9932">+ Adicionar produto cadastrado ou avulso (grade)</button><div id="hlgbExtraSummary" class="sub" style="margin-top:8px"></div></div><div id="hlgbExtraPhotos9932" class="panel"><h3>📎 Fotos das folhas de corte</h3><p class="sub">Até 3 fotos JPEG, PNG ou WebP. O sistema compacta para JPEG; confira a legibilidade antes de salvar.</p><input type="file" multiple accept="image/jpeg,image/png,image/webp"><div class="hlgbPhotoStatus9932 sub" role="status"></div><div class="hlgbPhotoList9932"></div></div><h3 style="margin-top:16px">Média medida deste produto</h3><div id="hlgbCutMaterialAverage">'+averagesHtml(c.productId)+'</div><h3 style="margin-top:16px">Histórico de aproveitamento</h3>'+histHtml+'<button type="button" class="primary modalSave" style="margin-top:14px">☁️ Salvar ficha do corte</button>',async()=>{
    if(saving||photoBusy())return false;
    saving=true;const btn=document.querySelector('#modal .modalSave');if(btn)btn.disabled=true;
    try{
@@ -394,8 +482,10 @@ function openSheet(id){
     else{delete extraData.products;const ep=extraProfit(extraData);Object.assign(extraData,{revenue:ep.revenue,cost:ep.cost,profit:ep.profit})}
     if(photos.length>PHOTO_LIMIT9932||!photos.every(validPhoto9932))throw Error('Há foto inválida ou ilegível. Confira os anexos.');
     if(!rows.length&&(usage.length||(!extraData.qty&&!photos.length)))throw Error('Adicione material com peso ou informe o aproveitamento/anexo.');
-    const enhanced=products.length>0||Array.isArray(extra.products)||photos.length>0||Array.isArray(c.cutExtraYieldPhotos9932);
-    const draft={rows,extraData,photos:clone9932(photos)};
+    const generation=extraPlan9939(c,extraData);
+    if(generation.length&&!attempt&&(!c.cutExtraGeneration9939?.length||generation.length!==c.cutExtraGeneration9939.length)&&!confirm('Confirmar '+generation.reduce((n,x)=>n+x.qty,0)+' peças cadastradas JÁ CORTADAS de aproveitamento? Serão gerados cortes independentes, sem pedido de venda e sem destino definido.'))return false;
+    const enhanced=products.length>0||Array.isArray(extra.products)||photos.length>0||Array.isArray(c.cutExtraYieldPhotos9932)||generation.length>0;
+    const draft={rows,extraData,photos:clone9932(photos),generation};
     let saved;
     if(enhanced){
      const id=sid(c.id);
@@ -405,7 +495,7 @@ function openSheet(id){
       await assertExtraQueue9932(id);const before=await readExtraCut9932(id);
       const snap=typeof hlgbRecordSnapshots!=='undefined'?hlgbRecordSnapshots.cuts?.get(id):window.hlgbRecordSnapshots?.cuts?.get(id);
       if(!snap||Number(snap.revision)!==Number(before.revision)||!equal9932(snap.data,before.data)||!equal9932(before.data,c)||!equal9932(cut(id),c)||!active()||!equal9932(collectExtraProducts9932(root),products)||!equal9932(photos,draft.photos)||!equal9932(collect(),rows))throw Error('A versão do corte ou da ficha mudou. Atualize antes de salvar.');
-      const stamp=new Date().toISOString(),next={...c,materialUsage:rows,cutExtraYield:{...extraData,recordedAt:stamp},cutExtraYieldPhotos9932:draft.photos,materialUsageRecordedAt:stamp,updatedAt:stamp};
+      const stamp=new Date().toISOString(),next={...c,materialUsage:rows,cutExtraYield:{...extraData,recordedAt:stamp},cutExtraYieldPhotos9932:draft.photos,materialUsageRecordedAt:stamp,updatedAt:stamp,...(generation.length?{cutExtraGeneration9939:generation,cutExtraGenerationAt9939:c.cutExtraGenerationAt9939||stamp}:{})};
       attempt={draft,next,revision:Number(before.revision)};
       try{await hlgbRecordSaveWithRetry('cuts',id,next,false)}catch(e){console.warn('[HLGB aproveitamento] gravação sem confirmação imediata')}
      }
@@ -419,9 +509,12 @@ function openSheet(id){
      saved=await saveRecord('cuts',next);
     }
     const i=db.cuts.findIndex(x=>sid(x.id)===sid(c.id));if(i>=0)db.cuts[i]=saved;
-    if(rows.length&&!equal9932(rows,usage)){await refreshMeasuredProduct9933(c.productId)}
+    let generationError=null,measuredError=null;
+    if(saved.cutExtraGeneration9939?.length){try{await generateExtraCuts9939(saved,active)}catch(e){generationError=e}}
+    if(rows.length&&!equal9932(rows,usage)){try{await refreshMeasuredProduct9933(c.productId)}catch(e){measuredError=e}}
     try{localSaveOnly?.()}catch(e){}
-    if(active()){closeModal();try{renderCuts?.();renderProducts?.()}catch(e){}}return true;
+    if(active()){closeModal();try{renderCuts?.();renderProducts?.()}catch(e){}if(generationError||measuredError)alert('Ficha do corte salva. '+(generationError?'Geração de aproveitamento pendente: '+sid(generationError.message||generationError)+' Reabra a ficha e salve para recuperar. ':'')+(measuredError?'Atualização da ficha técnica pendente: '+sid(measuredError.message||measuredError):''));else if(saved.cutExtraGeneration9939?.length)alert('Cortes cadastrados de aproveitamento confirmados. Consulte Corte > Finalizados — histórico completo para checklist e Aguardando destino para atribuição.')}
+    return true;
    }catch(e){alert('Não foi possível concluir a ficha de materiais.\n\n'+sid(e?.message||e));return false}
    finally{saving=false;if(btn?.isConnected){btn.disabled=false;btn.textContent=attempt?'Conferir salvamento na nuvem':'☁️ Salvar ficha do corte'}}
  });
@@ -469,7 +562,7 @@ function decorateProducts(){
 }
 window.hlgbCutMaterialAddLine=()=>addLine({},q(document.getElementById('hlgbCutPiecesRef')?.value));
 window.openHlgbCutMaterialSheet=openSheet;
-window.hlgbCutMaterialUsage={grams,kg,usageStats,avgForProduct,syncProductMeasuredSheet,syncMissingMaterialsIntoProduct,extraProfit,extraHistory,collect,averagesHtml,openSheet,summarizeExtraProducts9932,validPhoto9932,readExtraCut9932,cutHistory9933,measuredHistory9933,measuredProductDraft9933,refreshMeasuredProduct9933,pair9936,jointDraft9936,saveJoint9936,openJointWeight9936};
+window.hlgbCutMaterialUsage={grams,kg,usageStats,avgForProduct,syncProductMeasuredSheet,syncMissingMaterialsIntoProduct,extraProfit,extraHistory,collect,averagesHtml,openSheet,summarizeExtraProducts9932,validPhoto9932,readExtraCut9932,cutHistory9933,measuredHistory9933,measuredProductDraft9933,refreshMeasuredProduct9933,extraCutId9939,extraPlan9939,extraChild9939,matchesExtraChild9939,generateExtraCuts9939,pair9936,jointDraft9936,saveJoint9936,openJointWeight9936};
 const oldCuts=window.renderCuts;if(typeof oldCuts==='function'&&!oldCuts.__hlgbMaterialUsageV1){const w=function(){const r=oldCuts.apply(this,arguments);setTimeout(decorate,0);return r};w.__hlgbMaterialUsageV1=true;w.__original=oldCuts;window.renderCuts=w}
 const oldDaily=window.renderDailyCuts;if(typeof oldDaily==='function'&&!oldDaily.__hlgbMaterialUsageV1){const w=function(){const r=oldDaily.apply(this,arguments);setTimeout(decorate,0);return r};w.__hlgbMaterialUsageV1=true;w.__original=oldDaily;window.renderDailyCuts=w}
 const oldProducts=window.renderProducts;if(typeof oldProducts==='function'&&!oldProducts.__hlgbMaterialUsageV1){const w=function(){const r=oldProducts.apply(this,arguments);setTimeout(decorateProducts,0);return r};w.__hlgbMaterialUsageV1=true;w.__original=oldProducts;window.renderProducts=w}
