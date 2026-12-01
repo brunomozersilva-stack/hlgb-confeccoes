@@ -106,3 +106,18 @@ console.log('PASS 300-piece matrix and material integrity without changing catal
 assert.deepEqual(JSON.parse(JSON.stringify(real.materials[1].byColor.map(x=>[x.color,x.pieces,x.amount]))),[['Preto',120,72],['Branco',60,36],['Rubi',120,72]]);
 assert.deepEqual(JSON.parse(JSON.stringify(real.materials[2].byColor.map(x=>[x.color,x.pieces,Number(x.amount.toFixed(2)),x.rolls]))),[['Preto',120,9.6,1],['Branco',60,4.8,1],['Rubi',120,9.6,1]]);
 console.log('PASS exact per-color requirements and separate roll rounding');
+
+// The new action is available on a unique live model, including finalized cards.
+context.window.__HLGB_AUTH_READY=true;context.canOpenPage=()=>true;
+let opened='';context.window.openHlgbCutMaterialSheet=id=>{opened=String(id)};
+assert.equal(api.materialActionProof9937('cut-48').id,'cut-48');
+assert.equal(api.materialActionProof9937('done-1').id,'done-1');
+assert.equal(api.materialActionProof9937('unknown'),null);
+const children=[];const host={isConnected:true,querySelector:()=>children.find(x=>x.dataset.hlgbMaterialAction9937)||null,appendChild:x=>children.push(x)};
+context.document.createElement=()=>({dataset:{},remove(){const i=children.indexOf(this);if(i>=0)children.splice(i,1)}});
+assert.equal(api.addMaterialAction9937(host,'done-1'),true);
+assert.equal(api.addMaterialAction9937(host,'done-1'),true);assert.equal(children.length,1);
+assert.match(children[0].textContent,/Grade e aproveitamento/);
+children[0].onclick();assert.equal(opened,'done-1');
+context.canOpenPage=()=>false;opened='';children[0].onclick();assert.equal(opened,'');assert.equal(api.addMaterialAction9937(host,'done-1'),false);assert.equal(children.length,0);
+console.log('PASS aproveitamento: access on active and finalized exact model, no duplicate button, permission rechecked');

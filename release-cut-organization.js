@@ -303,6 +303,28 @@ function printRequiredCut9820(id){
  if(typeof window.printCuttingSheet!=='function'){alert('Folha indisponível: recarregue a rotina de impressão.');return false}
  return window.printCuttingSheet(v.orderId,v.cutId);
 }
+// Acesso ao aproveitamento nos cartões reais, inclusive histórico.
+function materialActionProof9937(id,idx=cutIndex9709()){
+ const c=idx.cuts.get(sid(id));
+ if(!requiredCutAllowed9820()||typeof window.openHlgbCutMaterialSheet!=='function'||!cutLive9819(c)||c.modelSplitParentV1||c.hiddenByModelSplitV1||/cancel|desmembrado/.test(norm(c.status))||!sid(c.productId)||!idx.products.get(sid(c.productId)))return null;
+ return c;
+}
+function addMaterialAction9937(host,id,stillCurrent=()=>true){
+ if(!host?.querySelector||typeof document.createElement!=='function')return false;
+ const old=host.querySelector('[data-hlgb-material-action9937]');
+ if(!materialActionProof9937(id)){old?.remove();return false}
+ if(old&&old.dataset.hlgbMaterialAction9937===sid(id))return true;
+ old?.remove();
+ const b=document.createElement('button');b.type='button';b.className='secondary hlgbCutMaterialBtn';b.dataset.hlgbMaterialAction9937=sid(id);b.textContent='Grade e aproveitamento / materiais';
+ b.onclick=()=>{if(!host.isConnected||!stillCurrent()||!materialActionProof9937(id))return;window.openHlgbCutMaterialSheet(id)};
+ host.appendChild(b);return true;
+}
+function ensureMaterialAction9937(row,c,model){
+ if(!row?.querySelectorAll)return false;
+ const host=model?(Array.from(row.querySelectorAll('.toolbar')).find(n=>!n.closest('details'))||row):Array.from(row.children||[]).filter(x=>!x.hasAttribute?.('data-hlgb-cut-summary9761')).at(-1);
+ if(!host)return false;
+ return addMaterialAction9937(host,c.id,()=>row.isConnected&&cutIdentity9709(row)===sid(c.id));
+}
 function ensureRequiredCutActions9820(row,c,model){
  if(!row?.querySelectorAll||typeof document.createElement!=='function')return;
  const existing=Array.from(row.querySelectorAll('[data-hlgb-required-cut9820]')).filter(x=>x.hasAttribute?.('data-hlgb-required-cut9820'));
@@ -714,7 +736,7 @@ function ensureGradeAction9722(row,cut,model){
   const all=completedCutHistory(arr('cuts'),idx),signature=JSON.stringify(filters);
   if(signature!==completedFilterSignature){completedFilterSignature=signature;completedOffset=0}
   const page=historyPage9799(all,filters,invalid,completedOffset),rows=page.rows;completedOffset=page.pageOffset;
-  const paintSignature=JSON.stringify([page.signature,typeof window.hlgbCutWeight9579?.show==='function']);
+  const paintSignature=JSON.stringify([page.signature,typeof window.hlgbCutWeight9579?.show==='function',rows.slice(completedOffset,completedOffset+25).map(r=>!!materialActionProof9937(r.id,idx))]);
   const count=document.getElementById('hlgbCutFilterCount');if(count)count.textContent=rows.length+' cortes finalizados no filtro · '+all.rows.length+' identificados · '+rows.reduce((n,r)=>n+(r.meta.pieces??0),0).toLocaleString('pt-BR')+' peças conhecidas'+(rows.some(r=>r.meta.pieces===null)?' · '+rows.filter(r=>r.meta.pieces===null).length+' sem quantidade confirmada':'');
   // Same page and evidence: retain expanded grades, focused buttons and DOM nodes.
   if(host.__hlgbHistoryPaint9799===paintSignature)return;
@@ -732,6 +754,7 @@ function ensureGradeAction9722(row,cut,model){
    const card=el('article','');card.className='hlgb-completed-card9770';card.dataset.completedCutId=r.id;
    el('strong',r.meta.model,card);el('p','Pedido #'+(r.meta.orderNumber||'—')+' · '+(r.meta.client||'Cliente não identificado')+' · '+(r.meta.pieces===null?'Quantidade a conferir':r.meta.pieces+' pç')+' · '+(r.meta.date||'Sem data de conclusão')+' · '+r.meta.cutterName,card);
    if(r.reasons.length)el('p',r.reasons.join(' · '),card);
+   addMaterialAction9937(card,r.id,()=>card.isConnected&&card.dataset.completedCutId===r.id);
    if(r.grade.length){const d=el('details','',card);d.dataset.hlgbHistoryGrade9819=JSON.stringify(r.grade);d.open=expanded.get(r.id)===d.dataset.hlgbHistoryGrade9819;el('summary','Ver grade realmente cortada',d);for(const g of r.grade)el('p',g.model+' · '+g.color+' '+g.size+': '+g.qty,d)}
    if(typeof window.hlgbCutWeight9579?.show==='function'){
     const b=el('button',r.weight?'Consultar / atualizar peso':'Registrar peso do corte',card);b.type='button';b.className='secondary';
@@ -758,6 +781,7 @@ function apply(){
   const meta=cutMeta9709(cut,idx);
   ensureGradeAction9722(row,cut,model);
   ensureRequiredCutActions9820(row,cut,model);
+  ensureMaterialAction9937(row,cut,model);
   window.hlgbCutWeight9579?.decorateRow?.(row,id,model);
   const completed=meta.completed;
   const visible=cutWorkVisible9799(meta,filters,invalid);entries.push({row,meta,id});if(!completed){stats[model?'modelRows':'legacyRows']++;if(meta.valueCents===null)stats.unknownValue++;}
@@ -1150,7 +1174,7 @@ function applyExtraState(){
   secondaryPanels().forEach(p=>{if(!p.dataset.hlgbCutOriginalDisplay)p.dataset.hlgbCutOriginalDisplay=p.style.display||'';p.style.display=open?p.dataset.hlgbCutOriginalDisplay:'none'});
 }
 function toggleExtra(){let open=false;try{open=localStorage.getItem('hlgb_cut_extra_open_v1')==='1';localStorage.setItem('hlgb_cut_extra_open_v1',open?'0':'1')}catch(e){}applyExtraState()}
-window.hlgbCutApplyFilters=apply;window.hlgbCutClearFilters=clearFilters;window.hlgbCutToggleExtra=toggleExtra;window.hlgbCutOrganization={openJointSimulation9837,apply,cutActionProof9820,openFullCutChecklist9820,printCutChecklist9824,printRequiredCut9820,completedCutHistory,historyPage9799,cutWorkVisible9799,secondaryPanels,merchandiseEvidence9755,organizeMerchandise9755,cutIdentity9709,cutMeta9709,cutIndex9709,matchesCut9709,compareCut9712,status:()=>({...filterEvidence9709}),renderMaterials:renderSeparationWorkspace9643,scheduleMaterials:scheduleMaterials9711,materialsStatus9711:()=>({...materialsEvidence9711}),separationDockStatus9715:()=>({...separationDockEvidence9715}),dockSeparation9715,openModelSeparation9715};
+window.hlgbCutApplyFilters=apply;window.hlgbCutClearFilters=clearFilters;window.hlgbCutToggleExtra=toggleExtra;window.hlgbCutOrganization={openJointSimulation9837,apply,cutActionProof9820,materialActionProof9937,addMaterialAction9937,ensureMaterialAction9937,openFullCutChecklist9820,printCutChecklist9824,printRequiredCut9820,completedCutHistory,historyPage9799,cutWorkVisible9799,secondaryPanels,merchandiseEvidence9755,organizeMerchandise9755,cutIdentity9709,cutMeta9709,cutIndex9709,matchesCut9709,compareCut9712,status:()=>({...filterEvidence9709}),renderMaterials:renderSeparationWorkspace9643,scheduleMaterials:scheduleMaterials9711,materialsStatus9711:()=>({...materialsEvidence9711}),separationDockStatus9715:()=>({...separationDockEvidence9715}),dockSeparation9715,openModelSeparation9715};
 const old=window.renderCuts;if(typeof old==='function'&&!old.__hlgbOrgV1){const w=function(){const r=old.apply(this,arguments);setTimeout(()=>{apply();applyExtraState();scheduleMaterials9711();organizeMerchandise9755()},0);return r};w.__hlgbOrgV1=true;w.__original=old;window.renderCuts=w}
 function boot(){try{apply();applyExtraState();renderSeparationWorkspace9643();organizeMerchandise9755()}catch(e){console.warn('[HLGB corte organização]',e)}}try{if(typeof hlgbAfterLogin==='function')hlgbAfterLogin(()=>setTimeout(boot,1000),0)}catch(e){}setTimeout(boot,1700);
 window.HLGB_CUT_ORGANIZATION_GUARD=V;
