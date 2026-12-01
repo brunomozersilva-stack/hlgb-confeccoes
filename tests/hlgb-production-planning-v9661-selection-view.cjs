@@ -30,7 +30,7 @@ function fixture(){
  const ctx={MutationObserver,window:win,document,db:data,canOpenPage:p=>permission[p]===true,currentUser:()=>({id:userId}),setTimeout:f=>{f();return 0},confirm:()=>confirmAnswer,page:p=>{nav=p},console};
  vm.runInNewContext(fs.readFileSync('hlgb-modules/producao/production-planning-view-v9661.js','utf8'),ctx);
  const host=()=>byId('hlgbJointCut9661'),find=(r,t)=>walk(r).filter(x=>x.tagName==='button'&&x.textContent===t),click=(r,t,i=0)=>{const e=find(r,t)[i];assert.ok(e,t);e.fire('click')},search=v=>{const e=walk(host()).find(x=>x.tagName==='input'&&x.type==='search');e.value=v;e.fire('input')};
- return {host,cut,changePage:target=>{const joint=byId('hlgbJointCutPage9732');for(const x of document.querySelectorAll('.page'))x.classList.remove('active');const page=target==='joint'?joint:cut;page.classList.add('active');pageObserver?.([{target:joint},{target:cut}].filter(x=>x.target));},shortcut:()=>byId('hlgbJointCutShortcut9673'),data,permission,win,find,click,search,counts:()=>({writes,selected,nav,prints}),confirm:v=>{confirmAnswer=v},user:v=>{userId=v},fire:(events,k)=>{for(const f of events[k]||[])f()},docEvents,winEvents};
+ return {host,cut,purchaseTable,changePage:target=>{const joint=byId('hlgbJointCutPage9732');for(const x of document.querySelectorAll('.page'))x.classList.remove('active');const page=target==='joint'?joint:target==='purchase'?purchase:cut;page.classList.add('active');pageObserver?.([{target:joint},{target:cut},{target:purchase}].filter(x=>x.target));},shortcut:()=>byId('hlgbJointCutShortcut9673'),data,permission,win,find,click,search,counts:()=>({writes,selected,nav,prints}),confirm:v=>{confirmAnswer=v},user:v=>{userId=v},fire:(events,k,event)=>{for(const f of events[k]||[])f(event)},docEvents,winEvents};
 }
 const f=fixture(),before=JSON.stringify(f.data);
 assert.equal(f.host(),null);assert.equal(f.cut.children[0],f.shortcut());f.click(f.shortcut(),'Corte Conjunto');assert.equal(f.host().parentNode.id,'hlgbJointCutPage9732');assert.equal(f.cut.classList.contains('active'),false);
@@ -86,3 +86,15 @@ console.log('PASS unique basket, filter, material totals, explicit purchase hand
 })();
 
 (function programmaticNavigation(){const x=fixture();x.click(x.shortcut(),'Corte Conjunto');assert.ok(x.host());x.changePage('joint');x.changePage('cut');assert.equal(x.host(),null);x.changePage('joint');assert.ok(x.host());console.log('PASS planning follows page activation without click');})();
+
+(function scopeAndLogout9944(){
+ const x=fixture(),p=x.win.hlgbPlanningRefresh9944,q=x.win.hlgbOperationalAccess9845;
+ x.changePage('purchase');const before=p.status().executed,quick=q.status().executed;
+ for(let i=0;i<100;i++)x.fire(x.docEvents,'click',{target:x.purchaseTable});
+ assert.equal(p.status().executed,before);assert.equal(q.status().executed,quick);
+ assert.equal(p.status().unrelatedClicks,100);assert.equal(q.status().unrelatedClicks,100);
+ x.changePage('cut');x.click(x.shortcut(),'Corte Conjunto');assert.ok(x.host());
+ x.win.__HLGB_AUTH_READY=false;x.fire(x.winEvents,'hlgb:logout');assert.equal(x.host(),null);assert.equal(p.status().observedPages,0);assert.equal(q.status().observedPages,0);
+ x.fire(x.docEvents,'click');assert.equal(p.status().pending,false);assert.equal(q.status().pending,false);
+ console.log('PASS unrelated clicks no longer refresh planning or quick access; logout releases observers');
+})();

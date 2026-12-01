@@ -769,22 +769,39 @@ for(const [mode,label] of [['combined','Prévia da ficha conjunta'],['individual
   cash.addEventListener('input',e=>{cashOut.replaceChildren();if(e.target!==confirmed)confirmed.checked=false});
  }
 
- function refresh(){jointState9910();if(document.hidden)return;mountCutShortcut();mountCut();mountRemnants();mountDeliveryPlanner9845();observePlanningPages9895();if(!cutAllowed()||!document.getElementById('hlgbJointCut9661'))root.hlgbJointWorkspaceEvidence9714={observed:false}}
- let operationalPending9845=false,planningObserver9895=null;
+ const planningAreas9944=new Set(['corte',jointPage,'produtos','metas']);
+ const refreshStats9944={scheduled:0,executed:0,unrelatedClicks:0,hiddenOrUnauthenticated:0,canceled:0};
+ function refresh(){if(document.hidden||!auth())return;refreshStats9944.executed++;jointState9910();mountCutShortcut();mountCut();mountRemnants();mountDeliveryPlanner9845();observePlanningPages9895();if(!cutAllowed()||!document.getElementById('hlgbJointCut9661'))root.hlgbJointWorkspaceEvidence9714={observed:false}}
+ let operationalPending9845=false,planningObserver9895=null,planningTimer9944=null,planningEpoch9944=0;
 const planningPages9895=new Map();
 function observePlanningPages9895(){
  if(typeof MutationObserver!=='function')return;
  if(!planningObserver9895)planningObserver9895=new MutationObserver(entries=>{if(entries.some(e=>e.target.classList.contains('active')!==planningPages9895.get(e.target))){for(const e of entries)planningPages9895.set(e.target,e.target.classList.contains('active'));scheduleOperational9845()}});
- const pages=[...document.querySelectorAll('.page')];
- if([...planningPages9895.keys()].some(x=>!pages.includes(x))){planningObserver9895.disconnect();planningPages9895.clear()}
+ // Observe page transitions (including programmatic navigation), not page contents.
+ const pages=new Set(document.querySelectorAll('.page'));
+ if([...planningPages9895.keys()].some(x=>!pages.has(x))){planningObserver9895.disconnect();planningPages9895.clear()}
  for(const page of pages)if(!planningPages9895.has(page)){planningPages9895.set(page,page.classList.contains('active'));planningObserver9895.observe(page,{attributes:true,attributeFilter:['class']})}
 }
 function scheduleOperational9845(){
+ if(document.hidden||!auth()){refreshStats9944.hiddenOrUnauthenticated++;return}
  if(operationalPending9845)return;
- operationalPending9845=true;
- setTimeout(()=>{operationalPending9845=false;refresh()},0);
+ operationalPending9845=true;refreshStats9944.scheduled++;const epoch=planningEpoch9944;
+ planningTimer9944=setTimeout(()=>{if(epoch!==planningEpoch9944)return;planningTimer9944=null;operationalPending9845=false;refresh()},0);
 }
-document.addEventListener('click',scheduleOperational9845,true);document.addEventListener('visibilitychange',()=>{
+function planningClick9944(event){
+ const page=event?.target?.closest?.('.page');
+ // A click in an unrelated page cannot require remounting planning. A nav or
+ // global action outside a page keeps the old refresh path; observers cover transitions.
+ if(page?.id&&!planningAreas9944.has(page.id)){refreshStats9944.unrelatedClicks++;return}
+ scheduleOperational9845();
+}
+function stopPlanning9944(){
+ planningEpoch9944++;if(operationalPending9845)refreshStats9944.canceled++;
+ if(planningTimer9944!==null&&typeof clearTimeout==='function')clearTimeout(planningTimer9944);
+ planningTimer9944=null;operationalPending9845=false;planningObserver9895?.disconnect();planningObserver9895=null;planningPages9895.clear();
+}
+root.hlgbPlanningRefresh9944=Object.freeze({status:()=>({...refreshStats9944,pending:operationalPending9845,observedPages:planningPages9895.size})});
+document.addEventListener('click',planningClick9944,true);document.addEventListener('visibilitychange',()=>{
  root.hlgbJointWorkspaceEvidence9714={observed:false};
  const actor=user();
  for(const x of document.querySelectorAll('[data-planning9661]')){
@@ -792,7 +809,7 @@ document.addEventListener('click',scheduleOperational9845,true);document.addEven
   x.remove();
  }
  if(!document.hidden)refresh();
-});root.addEventListener?.('hlgb:logout',clear);root.addEventListener?.('hlgb:authenticated',()=>{clear();refresh()});setTimeout(refresh,1000);
+});root.addEventListener?.('hlgb:logout',()=>{stopPlanning9944();clear()});root.addEventListener?.('hlgb:authenticated',()=>{stopPlanning9944();clear();refresh()});setTimeout(refresh,1000);
 })(typeof window!=='undefined'?window:null);
 
 
@@ -808,7 +825,8 @@ document.addEventListener('click',scheduleOperational9845,true);document.addEven
   metas:[['hlgbDeliveryPlanner9845','Planejamento de produção e entregas']]
  };
  const prefix='hlgb-operational-access-9845-';
- let timer=null,pending=false,observer=null;const watched=new Set();
+ let timer=null,pending=false,observer=null,epoch9944=0;const watched=new Map();
+ const stats9944={scheduled:0,executed:0,unrelatedClicks:0,ignoredMutations:0,canceled:0};
  const auth=()=>root.__HLGB_AUTH_READY===true;
  const can=p=>{try{return auth()&&typeof canOpenPage==='function'&&canOpenPage(p)===true}catch(_){return false}};
  const actor=()=>{try{return String(typeof cloudUser!=='undefined'?cloudUser?.id||'':typeof currentUser==='function'?currentUser()?.id||'':'')}catch(_){return ''}};
@@ -827,7 +845,7 @@ document.addEventListener('click',scheduleOperational9845,true);document.addEven
  const panel=(area,id)=>{const target=document.getElementById(id);return target&&area.contains(target)&&access[id]?.every(can)?target:null};
  function clear(){for(const page of Object.keys(sections))document.getElementById(prefix+page)?.remove()}
  function refresh(){
-  const owner=actor();if(!auth()||!owner){clear();return}
+  const owner=actor();if(!auth()||!owner){clear();return}if(document.hidden)return;stats9944.executed++;
   for(const [page,entries] of Object.entries(sections)){
    const area=document.getElementById(page);let bar=document.getElementById(prefix+page);
    if(!area?.classList.contains('active')||!can(page)||document.hidden){bar?.remove();continue}
@@ -842,15 +860,32 @@ document.addEventListener('click',scheduleOperational9845,true);document.addEven
     b.onclick=()=>{if(!auth()||actor()!==owner||!area.classList.contains('active')||!can(page))return;const target=panel(area,id);if(!target)return;target.setAttribute('tabindex','-1');target.focus?.({preventScroll:true});target.scrollIntoView?.({block:'start',behavior:'auto'})};bar.appendChild(b)}
   }
  }
- function schedule(){if(pending)return;pending=true;timer=setTimeout(()=>{pending=false;timer=null;refresh()},0)}
+ function schedule(){if(pending||document.hidden||!auth())return;pending=true;stats9944.scheduled++;const e=epoch9944;timer=setTimeout(()=>{if(e!==epoch9944)return;pending=false;timer=null;refresh()},0)}
+ function mutations9944(records){
+  let changed=false;
+  for(const r of records){
+   const area=r.target,active=area?.classList?.contains('active')===true;
+   if(r.type==='attributes'){const previous=watched.get(area);watched.set(area,active);if(previous!==active)changed=true;continue}
+   if(active&&r.type==='childList'){
+    const nodes=[...(r.addedNodes||[]),...(r.removedNodes||[])];
+    // The quick-access bar itself must not schedule another global pass.
+    if(nodes.some(n=>n.id!==prefix+area.id))changed=true;
+   }
+  }
+  if(changed)schedule();else stats9944.ignoredMutations++;
+ }
  function observe(){
   if(typeof MutationObserver!=='function')return;
-  if(!observer)observer=new MutationObserver(schedule);
-  for(const page of Object.keys(sections)){const area=document.getElementById(page);if(area&&!watched.has(area)){watched.add(area);observer.observe(area,{attributes:true,attributeFilter:['class'],childList:true})}}
+  const areas=Object.keys(sections).map(page=>document.getElementById(page)).filter(Boolean),current=new Set(areas);
+  if(!observer)observer=new MutationObserver(mutations9944);
+  if([...watched.keys()].some(area=>!current.has(area))){observer.disconnect();watched.clear()}
+  for(const area of areas)if(!watched.has(area)){watched.set(area,area.classList.contains('active'));observer.observe(area,{attributes:true,attributeFilter:['class'],childList:true})}
  }
- root.hlgbOperationalAccess9845={refresh};
- function boot(){observe();schedule()}
- document.addEventListener('click',boot,true);document.addEventListener('visibilitychange',boot);
- root.addEventListener?.('hlgb:authenticated',boot);root.addEventListener?.('hlgb:logout',()=>{if(timer!==null&&typeof clearTimeout==='function')clearTimeout(timer);timer=null;pending=false;clear()});
+ root.hlgbOperationalAccess9845={refresh,status:()=>({...stats9944,pending,observedPages:watched.size})};
+ function boot(){if(!auth()||document.hidden)return;observe();schedule()}
+ function click9944(event){const page=event?.target?.closest?.('.page');if(page?.id&&!Object.prototype.hasOwnProperty.call(sections,page.id)){stats9944.unrelatedClicks++;return}boot()}
+ function stop9944(){epoch9944++;if(pending)stats9944.canceled++;if(timer!==null&&typeof clearTimeout==='function')clearTimeout(timer);timer=null;pending=false;observer?.disconnect();observer=null;watched.clear();clear()}
+ document.addEventListener('click',click9944,true);document.addEventListener('visibilitychange',boot);
+ root.addEventListener?.('hlgb:authenticated',()=>{stop9944();boot()});root.addEventListener?.('hlgb:logout',stop9944);
  boot();setTimeout(boot,1000);
 })(typeof window!=='undefined'?window:null);
