@@ -166,8 +166,23 @@ test('destination queue retains Juliana in a complete snapshot and does not redr
  db.production=original;ctx.__hlgbFilteredProductionRender9940=false;
  await Promise.resolve();assert(ctx.lastVisible.includes(1796143010324));
  const api=ctx.hlgbCutStepQueues9528,key=api.signature9940(api.waitingTrackingRows(),false,'');
- assert(api.samePaint9940({__hlgbDestinationPaint9940:key,childNodes:[{}]},key));
- assert(!api.samePaint9940({__hlgbDestinationPaint9940:key,childNodes:[]},key));
+ const root={childNodes:[{}]};api.rememberPaint9943(root,key);
+ assert(api.samePaint9940(root,key));root.childNodes=[{}];
+ assert(!api.samePaint9940(root,key),'external replacement cannot masquerade as the last stable paint');
+ root.childNodes=[];assert(!api.samePaint9940(root,key));
  db.production.find(p=>p.id===1796143010324).factionId=200;
  ctx.filterCutTracking9173();assert(!ctx.lastVisible.includes(1796143010324),'real assignment removes the item');
+});
+
+
+test('assigned totals are indexed once and ambiguous IDs across cuts never hide a pending row',()=>{
+ const {ctx,db}=fixture(),api=ctx.hlgbCutStepQueues9528;
+ assert(!api.pendingProductionRows().some(p=>p.id===6));
+ db.production.push({id:4,cutId:'C',orderId:37,productId:15,planned:1,stage:'Em produção',factionId:200});
+ assert(api.pendingProductionRows().some(p=>p.id===6),'ambiguous assignment cannot prove full destination');
+ db.production.pop();
+ for(let i=0;i<2000;i++)db.production.push({id:5000+i,cutId:'C',orderId:37,productId:15,planned:1,stage:'Aguardando atribuição'});
+ const before=JSON.stringify(db);
+ assert.equal(api.pendingProductionRows().length,2002);
+ assert.equal(JSON.stringify(db),before);
 });
