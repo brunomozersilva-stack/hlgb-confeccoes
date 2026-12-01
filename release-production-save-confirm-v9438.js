@@ -28,12 +28,12 @@ function sameBusiness(a,b){try{return JSON.stringify(canonical(a))===JSON.string
 function deltaSatisfied(base,desired,server){
  if(!base||!desired||!server||typeof base!=='object'||typeof desired!=='object'||typeof server!=='object')return sameBusiness(desired,server);
  const cb=canonical(base),cd=canonical(desired),cs=canonical(server);
- const keys=new Set([...Object.keys(cb||{}),...Object.keys(cd||{})]);
+ const keys=new Set([...Object.keys(cb||{}),...Object.keys(cd||{})]);let changed=0;
  for(const k of keys){
   let b,d,s;try{b=JSON.stringify(cb?.[k]);d=JSON.stringify(cd?.[k]);s=JSON.stringify(cs?.[k])}catch(e){return false}
-  if(b!==d&&d!==s)return false;
+  if(b!==d){changed++;if(d!==s)return false}
  }
- return true;
+ return changed>0;
 }
 function authReady(){return window.__HLGB_AUTH_READY===true}
 function dbRef(){try{if(typeof db!=='undefined'&&db)return db}catch(e){}return window.db||null}
@@ -55,12 +55,19 @@ function pendingMeta(id){
 async function timed(promise,ms,label){let timer;try{return await Promise.race([Promise.resolve(promise),new Promise((_,rej)=>{timer=setTimeout(()=>rej(new Error(label)),ms)})])}finally{clearTimeout(timer)}}
 async function fetchServer(id){
  if(typeof window.cloudRequest!=='function')throw new Error('cloudRequest indisponível para confirmar Produção');
- const path='hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at,updated_by&module=eq.production&entity_id=eq.'+encodeURIComponent(sid(id))+'&limit=1';
+ const path='hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at,updated_by&module=eq.production&entity_id=eq.'+encodeURIComponent(sid(id))+'&limit=2';
  const rows=await timed(window.cloudRequest(path,{method:'GET'}),VERIFY_TIMEOUT_MS,'Tempo esgotado ao confirmar Produção no Supabase');
- return Array.isArray(rows)&&rows.length?rows[0]:null;
+ if(!Array.isArray(rows)||rows.length>1)throw Error('Resposta remota de Produção inválida ou ambígua');
+ return rows[0]||null;
 }
-function serverSatisfies(server,desired,deleted,base){
- if(!server)return false;if(deleted===true)return !!server.deleted_at;if(server.deleted_at)return false;
+function serverSatisfies(server,desired,deleted,base,id){
+ if(!server||!sid(id)||sid(server.module)!=='production'||sid(server.entity_id)!==sid(id))return false;
+ if(!Number.isSafeInteger(Number(server.revision))||Number(server.revision)<=0||typeof server.updated_at!=='string'||!Number.isFinite(Date.parse(server.updated_at)))return false;
+ const current=snapshotRow(id);
+ if(Number(current?.revision)>Number(server.revision))return false;
+ if(deleted===true)return typeof server.deleted_at==='string'&&Number.isFinite(Date.parse(server.deleted_at));
+ if(server.deleted_at!==null||!server.data||typeof server.data!=='object'||Array.isArray(server.data)||!desired||typeof desired!=='object'||Array.isArray(desired))return false;
+ if((server.data.id!=null&&sid(server.data.id)!==sid(id))||(desired.id!=null&&sid(desired.id)!==sid(id)))return false;
  return sameBusiness(server.data,desired)||deltaSatisfied(base,desired,server.data);
 }
 function updateSnapshot(server){
@@ -79,12 +86,13 @@ function delegateWalReconcile(reason){
  setTimeout(()=>{try{const fn=window.hlgb955ReconcileServer;if(typeof fn==='function')Promise.resolve(fn()).catch(()=>{})}catch(e){}},350);
  state.lastAt=new Date().toISOString();
 }
-function evidence(id,desired,deleted,server,source,error=''){
- const q=pendingMeta(id),row={kind:'production-save-proof',version:V,at:new Date().toISOString(),module:'production',id:sid(id),source,confirmed:!!server&&serverSatisfies(server,desired,deleted,snapshotRow(id)?.data),deleted:deleted===true,serverRevision:+server?.revision||0,serverUpdatedAt:sid(server?.updated_at||''),serverDeletedAt:sid(server?.deleted_at||''),attempts:q.attempts,retryLoop:q.retryLoop,ageMs:q.ageMs,lastAttemptAt:q.lastAttemptAt,lastError:q.lastError||sid(error),normalizedCopies:q.normalizedCopies,walCopies:q.walCopies};writeProof(row);state.lastEvidence=row;return row;
+function evidence(id,deleted,server,source,error='',confirmed=false){
+ const q=pendingMeta(id),row={kind:'production-save-proof',version:V,at:new Date().toISOString(),module:'production',id:sid(id),source,confirmed:confirmed===true,deleted:deleted===true,serverRevision:+server?.revision||0,serverUpdatedAt:sid(server?.updated_at||''),serverDeletedAt:sid(server?.deleted_at||''),attempts:q.attempts,retryLoop:q.retryLoop,ageMs:q.ageMs,lastAttemptAt:q.lastAttemptAt,lastError:q.lastError||sid(error),normalizedCopies:q.normalizedCopies,walCopies:q.walCopies};writeProof(row);state.lastEvidence=row;return row;
 }
 async function verifyAndReconcile(id,desired,deleted=false,source='verify',base=null,error=''){
- const server=await fetchServer(id);const ok=serverSatisfies(server,desired,deleted,base);
- const ev=evidence(id,desired,deleted,server,source,error);ev.confirmed=ok;writeProof({...ev,at:new Date().toISOString()});
+ let server;try{server=await fetchServer(id)}catch(err){state.failedVerify++;evidence(id,deleted,null,source,err?.message||err,false);throw err}
+ const ok=serverSatisfies(server,desired,deleted,base,id);
+ evidence(id,deleted,server,source,error,ok);
  if(!ok){state.failedVerify++;return null}
  updateSnapshot(server);const localSafe=normalizeLocalIfSafe(id,desired,server,deleted);if(localSafe)saveLocal();recomputeNormalized();delegateWalReconcile(source);state.verified++;state.lastId=sid(id);state.lastAt=new Date().toISOString();return {applied:true,module:'production',entity_id:sid(id),data:clone(server.data),deleted_at:server.deleted_at||null,revision:+server.revision||0,updated_at:server.updated_at||'',updated_by:server.updated_by||null,verifiedBy:'v94.38',alreadyApplied:true};
 }
