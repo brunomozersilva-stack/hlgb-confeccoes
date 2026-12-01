@@ -61,6 +61,8 @@ jobs:
         run: node tests/auditor-autocorrect-v9442-behavior.js
       - name: Segurança conservadora de Produção v94.42
         run: node tests/production-v9442-unit.js
+      - name: Prova de fila exata e falha de armazenamento da Produção
+        run: node tests/production-queue-proof-v9929.cjs
       - name: Concorrência aguardável de Produção v94.43
         run: node tests/production-v9443-concurrency.js
       - name: Aprendizado sem dupla penalização v94.44
