@@ -191,6 +191,67 @@ async function assertExtraQueue9932(id){
  if(pending.has('cuts::'+id)||pending.has('cuts|'+id))throw Error('Existe alteração pendente neste corte. Confira a sincronização antes de salvar.');
 }
 
+// Explicitly scoped operational exception: physical pairing confirmed by owner.
+// One weight record on the first existing cut; never duplicated into individual weights.
+const PAIR9936=[{id:'1793034488838901',orderId:'1793015637350',productId:'1788436472958',number:2,name:'Camisola Juliana'},{id:'1796052265809',orderId:'1796052265808',productId:'1788436495231',number:67,name:'Camisola Ana Melia'}];
+function pair9936(){
+ const rows=PAIR9936.map(ref=>{const matches=arr('cuts').filter(c=>sid(c?.id)===ref.id);const c=matches.length===1?matches[0]:null;
+  if(!c||sid(c.orderId)!==ref.orderId||sid(c.productId)!==ref.productId||c.deleted||c.deletedAt||c.deleted_at||c._deleted||c.modelSplitParentV1||c.hiddenByModelSplitV1||/cancel|desmembrado/i.test(sid(c.status))||!Number.isSafeInteger(Number(c.pieces))||Number(c.pieces)<=0)return null;
+  return c;});
+ return rows.every(Boolean)?rows:null;
+}
+function jointDraft9936(rows,input,stamp){
+ if(!Array.isArray(rows)||rows.length!==2||!PAIR9936.every((r,i)=>sid(rows[i]?.id)===r.id&&sid(rows[i]?.orderId)===r.orderId&&sid(rows[i]?.productId)===r.productId))throw Error('Combinação não autorizada.');
+ const parse=(v,required=false)=>{const raw=sid(v).trim().replace(',','.');if(!raw&&!required)return null;if(!/^\d{1,5}(?:\.\d{1,3})?$/.test(raw))throw Error('Informe peso em kg com até 3 casas decimais.');const g=Math.round(Number(raw)*1000);if(!Number.isSafeInteger(g)||g<0||g>20000000||required&&g===0)throw Error('Peso inválido.');return g};
+ const total=parse(input.total,true),used=parse(input.used),waste=parse(input.waste),note=sid(input.note).trim();
+ if((used??0)+(waste??0)>total||note.length>300)throw Error('Utilizado mais refugo não pode superar o total; observação até 300 caracteres.');
+ if(rows.some(c=>c.cutWeightV9579||(Array.isArray(c.materialUsage)&&c.materialUsage.length)))throw Error('Já existe pesagem individual. Confira antes de registrar peso compartilhado.');
+ const members=PAIR9936.map((r,i)=>({cutId:r.id,orderId:r.orderId,productId:r.productId,pieces:Number(rows[i].pieces)}));
+ const previous=rows[0].jointWeight9936;
+ if(previous)throw Error('Já existe pesagem conjunta registrada. Consulte o peso salvo; nenhuma segunda pesagem será criada.');
+ const weight={version:9936,id:'joint-1793034488838901-1796052265809',members,totalGrams:total,usedGrams:used,wasteGrams:waste,note,recordedAt:stamp,individualAllocation:false};
+ return {...clone9932(rows[0]),jointWeight9936:weight,updatedAt:stamp};
+}
+let jointBusy9936=false;
+async function saveJoint9936(rows,input,current){
+ if(jointBusy9936)throw Error('Pesagem em confirmação.');
+ jointBusy9936=true;
+ try{
+  const owner=()=>{try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id)}catch(_){return ''}},who=owner();
+  if(!who||window.__HLGB_AUTH_READY!==true||typeof canOpenPage!=='function'||canOpenPage('corte')!==true||typeof hlgbRecordCanWrite!=='function'||!hlgbRecordCanWrite('cuts')||typeof hlgbRecordSaveWithRetry!=='function')throw Error('Entre com permissão de Corte.');
+  const active=()=>window.__HLGB_AUTH_READY===true&&owner()===who&&current();
+  const next=jointDraft9936(rows,input,new Date().toISOString());
+  const proofs=[];
+  for(const ref of PAIR9936){await assertExtraQueue9932(ref.id);proofs.push(await readExtraCut9932(ref.id))}
+  const snap=typeof hlgbRecordSnapshots!=='undefined'?hlgbRecordSnapshots.cuts?.get(PAIR9936[0].id):window.hlgbRecordSnapshots?.cuts?.get(PAIR9936[0].id);
+  if(!active()||!equal9932(pair9936(),rows)||!proofs.every((p,i)=>equal9932(p.data,rows[i]))||!snap||Number(snap.revision)!==Number(proofs[0].revision)||!equal9932(snap.data,proofs[0].data))throw Error('Corte ou sessão mudou. Reabra para conferir.');
+  try{await hlgbRecordSaveWithRetry('cuts',PAIR9936[0].id,next,false)}catch(_){}
+  const proof=await readExtraCut9932(PAIR9936[0].id);
+  if(Number(proof.revision)<=Number(proofs[0].revision)||!equal9932(proof.data,next))throw Error('Peso ainda não confirmado. Feche e reabra para conferir antes de reenviar.');
+  if(!active())throw Error('Peso confirmado na nuvem; sessão ou janela mudou. Reabra para consultar.');
+  const local=cut(PAIR9936[0].id);if(!equal9932(local,rows[0])&&!equal9932(local,proof.data))throw Error('Peso confirmado na nuvem; outra alteração local deve ser conferida.');
+  const i=arr('cuts').findIndex(c=>sid(c.id)===PAIR9936[0].id);if(i>=0)db.cuts[i]=proof.data;
+  try{localSaveOnly?.()}catch(_){}return proof.data.jointWeight9936;
+ }finally{jointBusy9936=false}
+}
+function openJointWeight9936(){
+ if(window.__HLGB_AUTH_READY!==true||typeof canOpenPage!=='function'||canOpenPage('corte')!==true)return false;
+ const pair=pair9936();if(!pair){alert('Os dois cortes não estão disponíveis. Atualize a página.');return false}
+ const rows=clone9932(pair),saved=rows[0].jointWeight9936,fmt=g=>g==null?'Não informado':(g/1000).toLocaleString('pt-BR',{maximumFractionDigits:3})+' kg';
+ const html='<div id="hlgbJointWeight9936"><p><b>Camisola Juliana — pedido 2</b> · '+Number(rows[0].pieces)+' peças<br><b>Camisola Ana Melia — pedido 67</b> · '+Number(rows[1].pieces)+' peças</p><p><b>Total dos registros: '+(Number(rows[0].pieces)+Number(rows[1].pieces))+' peças</b></p><p class="sub">Pesagem da mesa em conjunto. Não finaliza pedidos, não muda grade, não gera estoque e não atribui peso a cada modelo.</p>'+
+ (saved?'<p>Peso total: <b>'+escSafe(fmt(saved.totalGrams))+'</b> · Utilizado: '+escSafe(fmt(saved.usedGrams))+' · Refugo: '+escSafe(fmt(saved.wasteGrams))+'</p><p>'+escSafe(saved.note||'')+'</p><button type="button" class="secondary modalSave">Fechar</button>':'<div class="grid"><div class="field"><label>Peso total (kg)</label><input id="jw9936total" type="number" min=".001" step=".001"></div><div class="field"><label>Utilizado (kg), opcional</label><input id="jw9936used" type="number" min="0" step=".001"></div><div class="field"><label>Refugo (kg), opcional</label><input id="jw9936waste" type="number" min="0" step=".001"></div></div><div class="field"><label>Observação (material / cor / mesa)</label><textarea id="jw9936note" maxlength="300"></textarea></div><p id="jw9936status" role="status" class="sub"></p><button type="button" class="primary modalSave">Salvar peso conjunto</button>')+'</div>';
+ let root,started=false;
+ openModal('⚖️ Peso conjunto — Juliana + Ana Melia',html,async()=>{
+  if(saved){closeModal();return true}
+  if(started||!root?.isConnected)return false;started=true;
+  const btn=root.querySelector('.modalSave'),feedback=root.querySelector('#jw9936status'),inputs=[...root.querySelectorAll('input,textarea')],v=id=>root.querySelector('#jw9936'+id)?.value||'';
+  const input={total:v('total'),used:v('used'),waste:v('waste'),note:v('note')};
+  btn.disabled=true;inputs.forEach(x=>x.disabled=true);feedback.textContent='Confirmando peso conjunto...';
+  try{await saveJoint9936(rows,input,()=>root.isConnected&&document.getElementById('hlgbJointWeight9936')===root);if(root.isConnected){feedback.textContent='Peso conjunto confirmado na nuvem.';btn.textContent='Salvo — feche e reabra para consultar';}return true}
+  catch(e){if(root.isConnected){feedback.textContent=sid(e?.message||e);btn.textContent='Feche e reabra para conferir';}return false}
+ });
+ root=document.getElementById('hlgbJointWeight9936');return !!root;
+}
 function extraHistory(productId){
  const rows=arr('cuts').filter(c=>sid(c?.productId)===sid(productId)&&c?.cutExtraYield&&q(c.cutExtraYield.qty)>0).map(c=>{
   const e=Array.isArray(c.cutExtraYield.products)&&c.cutExtraYield.products.length?c.cutExtraYield:extraProfit(c.cutExtraYield),base=q(c.originalPieces||c.pieces);
@@ -408,7 +469,7 @@ function decorateProducts(){
 }
 window.hlgbCutMaterialAddLine=()=>addLine({},q(document.getElementById('hlgbCutPiecesRef')?.value));
 window.openHlgbCutMaterialSheet=openSheet;
-window.hlgbCutMaterialUsage={grams,kg,usageStats,avgForProduct,syncProductMeasuredSheet,syncMissingMaterialsIntoProduct,extraProfit,extraHistory,collect,averagesHtml,openSheet,summarizeExtraProducts9932,validPhoto9932,readExtraCut9932,cutHistory9933,measuredHistory9933,measuredProductDraft9933,refreshMeasuredProduct9933};
+window.hlgbCutMaterialUsage={grams,kg,usageStats,avgForProduct,syncProductMeasuredSheet,syncMissingMaterialsIntoProduct,extraProfit,extraHistory,collect,averagesHtml,openSheet,summarizeExtraProducts9932,validPhoto9932,readExtraCut9932,cutHistory9933,measuredHistory9933,measuredProductDraft9933,refreshMeasuredProduct9933,pair9936,jointDraft9936,saveJoint9936,openJointWeight9936};
 const oldCuts=window.renderCuts;if(typeof oldCuts==='function'&&!oldCuts.__hlgbMaterialUsageV1){const w=function(){const r=oldCuts.apply(this,arguments);setTimeout(decorate,0);return r};w.__hlgbMaterialUsageV1=true;w.__original=oldCuts;window.renderCuts=w}
 const oldDaily=window.renderDailyCuts;if(typeof oldDaily==='function'&&!oldDaily.__hlgbMaterialUsageV1){const w=function(){const r=oldDaily.apply(this,arguments);setTimeout(decorate,0);return r};w.__hlgbMaterialUsageV1=true;w.__original=oldDaily;window.renderDailyCuts=w}
 const oldProducts=window.renderProducts;if(typeof oldProducts==='function'&&!oldProducts.__hlgbMaterialUsageV1){const w=function(){const r=oldProducts.apply(this,arguments);setTimeout(decorateProducts,0);return r};w.__hlgbMaterialUsageV1=true;w.__original=oldProducts;window.renderProducts=w}

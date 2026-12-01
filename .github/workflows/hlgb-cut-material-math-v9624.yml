@@ -30,6 +30,7 @@ jobs:
           node --test tests/hlgb-live-cut-material-math-v9624.cjs tests/hlgb-live-monolith-inventory-v9601b.cjs tests/hlgb-live-separation-cut-target-v9618.cjs tests/hlgb-live-separation-progress-v9617.cjs tests/hlgb-live-label-layout-v9602b.cjs tests/hlgb-live-cut-weight-core-v9623.cjs
           node tests/audit-cut-material-usage-regression.cjs
           node tests/cut-measured-history-v9933.cjs
+          node tests/cut-joint-weight-exact-pair-v9936.cjs
           node tests/cut-extra-yield-grade-photos-v9932.cjs
           node tests/cut-weight-after-finish-v9579.cjs
           node tests/audit-cutter-planner-regression.cjs

@@ -600,6 +600,10 @@ function openJointSimulation9837(){
 }
 function ensureJointButton9837(bar){
  if(!bar?.querySelector)return;let b=bar.querySelector('#hlgbJointSimulationButton9837');
+ const api=window.hlgbCutMaterialUsage,existing=bar.querySelector('#hlgbJointWeightButton9936');
+ const pair=window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('corte')===true&&api?.pair9936?.();
+ if(!pair){existing?.remove()}else if(!existing){const btn=document.createElement('button');btn.id='hlgbJointWeightButton9936';btn.type='button';btn.className='primary';btn.textContent='Peso conjunto — Juliana #2 + Ana Melia #67';btn.onclick=()=>api.openJointWeight9936();bar.appendChild(btn)}
+
  if(!jointAllowed9837()||typeof window.HLGBJointCutDiscovery9629?.discover!=='function'){b?.remove();document.getElementById('hlgbJointSimulation9837')?.remove();return}
  if(!b){b=document.createElement('button');b.id='hlgbJointSimulationButton9837';b.type='button';b.className='secondary';b.textContent='Simular corte conjunto';b.onclick=openJointSimulation9837;bar.appendChild(b)}
 }
