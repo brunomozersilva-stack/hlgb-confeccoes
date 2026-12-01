@@ -288,7 +288,7 @@ function extraChild9939(source,item){
  return {id:item.id,orderId:null,productId:item.productId,product:item.name,client:'',op:'APROV-'+sid(source.id)+'-'+sid(item.productId),status:'Finalizado',cutType:'Aproveitamento',cutterId:null,productionLocationId:null,factionId:null,date:stamp.slice(0,10),finishedAt:stamp.slice(0,10),createdAt:stamp,updatedAt:stamp,pieces:item.qty,originalPieces:item.qty,originalGrade:clone9932(item.grade),actualCutGrade:clone9932(item.grade),extraSourceCutId9939:source.id,extraSourceProductId9939:source.productId||null,extraSourceOrderId9939:source.orderId||null,extraRecoveredFabric9939:true};
 }
 function matchesExtraChild9939(row,source,item){
- if(!row||row.deleted||row.deletedAt||row.deleted_at||row._deleted||/cancel|desmembrado/i.test(sid(row.status)))return false;
+ if(!row||row.deleted||row.deletedAt||row.deleted_at||row._deleted||row.modelSplitParentV1||row.hiddenByModelSplitV1||norm(row.status)!=='finalizado')return false;
  return sid(row.id)===sid(item.id)&&sid(row.extraSourceCutId9939)===sid(source.id)&&sid(row.productId)===sid(item.productId)&&!row.orderId&&row.extraRecoveredFabric9939===true&&Number(row.pieces)===item.qty&&equal9932(row.actualCutGrade,item.grade);
 }
 async function readGenerationRow9939(module,id,allowMissing=false){
