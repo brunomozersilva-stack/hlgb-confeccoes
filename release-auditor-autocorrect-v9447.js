@@ -202,8 +202,13 @@ async function walRemoteReadOnlyProof9482(max=8,notify,localEvidence){
  // A full review can take minutes. Re-read the exact operations before treating the initial snapshot as current.
  if(result.checkedLimit>8){
   const again=await walRowsReadOnly9482();
-  const signature=rows=>JSON.stringify(rows.map(x=>JSON.stringify(x)).sort());
-  let stable=false;try{stable=sameSession()&&again.status==='ok'&&signature(again.rows)===signature(idb.rows)}catch(_){}
+  // Retry bookkeeping changes even when the operation's identity, base and
+  // complete payload are unchanged. Compare everything except the five fields
+  // mutated by fail955; do NOT normalize or strip anything inside data/baseData.
+  const volatile=new Set(['attempts','lastAttemptAt','lastError','state','updatedAt']);
+  const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+  const signature=rows=>JSON.stringify(rows.map(x=>JSON.stringify(canonical(Object.fromEntries(Object.entries(x).filter(([k])=>!volatile.has(k)))))).sort());
+  let stable=false;try{stable=sameSession()&&again.status==='ok'&&Array.isArray(again.rows)&&signature(again.rows)===signature(idb.rows)}catch(_){}
   if(!sameSession())return {...result,status:'session-changed',snapshotStable:false,total:null,checked:0,matched:0,different:0,missing:0,unverified:0,items:[],errors:[]};
   result.snapshotStable=stable;result.currentTotal=again.status==='ok'?again.rows.length:null;
   if(!stable){
