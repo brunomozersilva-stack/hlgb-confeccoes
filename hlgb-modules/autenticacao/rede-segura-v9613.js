@@ -16,9 +16,17 @@ function record(stage,e){
  state.lastFailure=report;
  try{sessionStorage.setItem('hlgb_auth_network_failure_v9613',JSON.stringify(report))}catch(_){}
 }
+function chainHas9934(fn,marker){
+ const seen=new Set(),todo=[fn];
+ while(todo.length){const cur=todo.pop();if(typeof cur!=='function'||seen.has(cur))continue;seen.add(cur);
+  if(cur[marker]===true)return true;
+  for(const k of ['__original','__hlgb9320Original','__hlgb9306Original','__hlgb9312Original','__hlgb9313Original','__hlgb955Original','__hlgbRecordIntegrityOriginal','__hlgbReliableOriginal','__hlgb9339Original']){try{if(typeof cur[k]==='function')todo.push(cur[k])}catch(_){}}
+ }
+ return false;
+}
 function install(){
  const signIn=window.cloudSignIn;
- if(typeof signIn==='function'&&!signIn.__hlgbAuthNetwork9613){
+ if(typeof signIn==='function'&&!chainHas9934(signIn,'__hlgbAuthNetwork9613')){
   const wrapped=async function(){
    try{const v=await signIn.apply(this,arguments);state.authConfirmed=true;return v}
    catch(e){
@@ -34,13 +42,15 @@ function install(){
   window.cloudSignIn=wrapped;state.installs++;
  }
  const request=window.cloudRequest;
- if(typeof request==='function'&&!request.__hlgbAuthNetwork9613){
+ if(typeof request==='function'&&!chainHas9934(request,'__hlgbAuthNetwork9613')){
   const wrapped=async function(path,options){
    const method=String(options?.method||'GET').toUpperCase();
    try{return await request.apply(this,arguments)}
    catch(e){
     if(method==='GET'&&!options?.signal?.aborted&&transient(e)&&online()){
-     state.readRetries++;await delay(650);
+     await delay(650);
+     if(options?.signal?.aborted||!online()){record('authenticated-read',e);throw e}
+     state.readRetries++;
      try{return await request.apply(this,arguments)}
      catch(next){record('authenticated-read',next);throw next}
     }
@@ -54,7 +64,7 @@ function install(){
  return state.installs;
 }
 window.hlgbAuthNetwork9613={version:VERSION,install,status:()=>({
- version:VERSION,installed:!!window.cloudSignIn?.__hlgbAuthNetwork9613&&!!window.cloudRequest?.__hlgbAuthNetwork9613,
+ version:VERSION,installed:chainHas9934(window.cloudSignIn,'__hlgbAuthNetwork9613')&&chainHas9934(window.cloudRequest,'__hlgbAuthNetwork9613'),
  authRetries:state.authRetries,readRetries:state.readRetries,authConfirmed:state.authConfirmed,lastFailure:state.lastFailure
 })};
 install();

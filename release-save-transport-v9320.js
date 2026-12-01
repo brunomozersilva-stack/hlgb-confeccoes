@@ -53,9 +53,17 @@ function installRealtimeSingleton(){
   return true;
  }catch(e){lastError=sid(e?.message||e);return false}
 }
+function chainHas9934(fn,marker){
+ const seen=new Set(),todo=[fn];
+ while(todo.length){const cur=todo.pop();if(typeof cur!=='function'||seen.has(cur))continue;seen.add(cur);
+  if(cur[marker]===true)return true;
+  for(const k of ['__original','__hlgb9320Original','__hlgb9306Original','__hlgb9312Original','__hlgb9313Original','__hlgb955Original','__hlgbRecordIntegrityOriginal','__hlgbReliableOriginal','__hlgb9339Original']){try{if(typeof cur[k]==='function')todo.push(cur[k])}catch(_){}}
+ }
+ return false;
+}
 function installCloudTransport(){
  const f=window.cloudRequest;
- if(typeof f!=='function'||f.__hlgb9320)return false;
+ if(typeof f!=='function'||chainHas9934(f,'__hlgb9320'))return false;
  const wrapped=async function(path,options={}){
   const opts=(options&&typeof options==='object')?options:{};
   // Respeita um AbortSignal explícito do chamador. O watchdog só cobre chamadas
@@ -111,7 +119,7 @@ function scheduleRecovery(reason='transport',delay=500){
   }catch(e){lastError=sid(e?.message||e);console.warn('[HLGB '+V+'] recuperação',reason,e)}
  },Math.max(80,+delay||500));
 }
-function status(){return {version:V,installed:!!window.cloudRequest?.__hlgb9320,installs,transportTimeouts,lastTimeout,lastError,lastInstall,timeoutMs:configuredTimeout(),pending:pendingCounts(),realtimeSingleton:{patch:REALTIME_SINGLETON_PATCH,installed:!!window.supabase?.createClient?.__hlgbRealtimeSingleton9376,installs:realtimeSingletonInstalls,creates:realtimeClientCreates,reuses:realtimeClientReuses,storageKey:REALTIME_STORAGE_KEY,lastInstall:lastRealtimeSingletonInstall}}}
+function status(){return {version:V,installed:chainHas9934(window.cloudRequest,'__hlgb9320'),installs,transportTimeouts,lastTimeout,lastError,lastInstall,timeoutMs:configuredTimeout(),pending:pendingCounts(),realtimeSingleton:{patch:REALTIME_SINGLETON_PATCH,installed:!!window.supabase?.createClient?.__hlgbRealtimeSingleton9376,installs:realtimeSingletonInstalls,creates:realtimeClientCreates,reuses:realtimeClientReuses,storageKey:REALTIME_STORAGE_KEY,lastInstall:lastRealtimeSingletonInstall}}}
 function boot(){
  installCloudTransport();installRealtimeSingleton();
  // Reinstala somente se algum módulo antigo substituir cloudRequest depois. Também
