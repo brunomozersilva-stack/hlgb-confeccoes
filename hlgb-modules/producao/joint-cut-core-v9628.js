@@ -5,7 +5,7 @@
  const q=x=>Number.isSafeInteger(n(x))&&n(x)>=0?n(x):null;
  const norm=x=>s(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const key=(...x)=>JSON.stringify(x.map(s));
- const del=x=>!!(x?.deleted===true||x?.deletedAt||x?.deleted_at||x?._deleted===true);
+ const del=x=>!!(x?.deleted===true||x?.deletedAt||x?.deleted_at||x?._deleted===true||x?.tombstone===true);
  function index(rows){const m=new Map();for(const x of rows){const id=s(x?.id);if(id&&!del(x))m.set(id,m.has(id)?null:x)}return m}
  function plan(data,e={}){
   if(!data||!['orders','products','materials','cuts','production'].every(x=>Array.isArray(data[x]))||!Array.isArray(e.lines)||data.orders.length>50000||e.lines.length>100000)throw Error('invalid input');
@@ -18,7 +18,7 @@
    if(!o||del(o))continue;
    const oid=s(o.id);
    if(!oid||orders.get(oid)!==o){fail({orderId:oid},'ambiguous-order');continue}
-   if(['entregue','cancelado','cancelada','finalizado','finalizada'].includes(norm(o.status)))continue;
+   if(['entregue','cancelado','cancelada','finalizado','finalizada','pedido entregue','pedido cancelado','pedido finalizado'].includes(norm(o.status)))continue;
    if(!Array.isArray(o.grade)||!o.grade.length){fail({orderId:oid},'missing-grade');continue}
    const grade=new Map(),badModels=new Set();let badOrder=false;
    for(const x of o.grade){
@@ -31,7 +31,7 @@
     const p=products.get(l.productId);
     if(!p||l.duplicate||badOrder||badModels.has(l.productId)){fail(l,'ambiguous-grade-or-product');continue}
     if(blocked.has(key(oid,l.productId))||blocked.has(key(oid,'*'))){fail(l,'written-off-or-blocked');continue}
-    const fabrics=(Array.isArray(p.materials)?p.materials:[]).filter(b=>{const m=materials.get(s(b?.materialId));return m&&['tecido','malha','renda','tule'].includes(norm(m.cat||b.cat))});
+    const fabrics=(Array.isArray(p.materials)?p.materials:[]).filter(b=>{const m=materials.get(s(b?.materialId));return m&&(!s(b.color)||norm(b.color)===norm(l.color))&&['tecido','malha','renda','tule'].includes(norm(m.cat||m.category||b.cat||b.category))});
     if(!fabrics.length){fail(l,'no-canonical-material');continue}
     for(const b of fabrics){
      const mid=s(b.materialId),m=materials.get(mid),g=discovery.get(mid)||{materialId:mid,materialName:s(m.name),lines:[]};
