@@ -41,6 +41,7 @@
   button('Simulação rápida / folhas de corte',quick,()=>{if(!active())return;const open=root.hlgbCutOrganization?.openJointSimulation9837;if(typeof open!=='function'){alert('Simulador rápido indisponível. Atualize a página.');return}open()});
   button('Consultar histórico real de combinações',quick,()=>{if(!active())return;historyPanel.open=true;historyPanel.scrollIntoView?.({block:'start',behavior:'auto'})});
   button('Ir à cesta de planejamento',quick,()=>{if(active())basket.scrollIntoView?.({block:'start',behavior:'auto'})});
+  root.hlgbJointLotCloud9970?.mount(host,active,data,user,session);
   const historyPanel=el('details','',host);historyPanel.className='panel';el('summary','Histórico de cortes com grade real de vários modelos',historyPanel);
   const historyBody=el('div','',historyPanel);
   function drawJointHistory(){
