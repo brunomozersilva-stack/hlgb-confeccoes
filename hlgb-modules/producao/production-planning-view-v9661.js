@@ -49,6 +49,8 @@
    el('p','Consulta somente de registros finalizados com grade efetivamente cortada de vários modelos. Não transforma simulações em cortes realizados; pesagem pertence ao corte inteiro.',historyBody);
    if(h.state!=='local-observation'){el('p','Fontes indisponíveis.',historyBody);return}
    el('p',h.rows.length+' corte(s) com grade real identificada · '+h.review+' registro(s) precisam de conferência. Cobertura local, não prova de sincronização.',historyBody);
+   const collectiveText=r=>'Pesagem conjunta registrada: '+fmt(r.collectiveRecorded.totalKg)+' kg total · utilizado: '+fmt(r.collectiveRecorded.usedKg)+' kg · refugo: '+fmt(r.collectiveRecorded.wasteKg)+' kg. Sem rateio por modelo.';
+   if(h.pendingCollective?.length){const pending=el('details','',historyBody);el('summary',h.pendingCollective.length+' pesagem(ns) conjunta(s) aguardando finalização ou grade real',pending);el('p','Não entram nos totais de cortes realizados até conferir a conclusão e a grade dos dois cortes.',pending);for(const r of h.pendingCollective){el('p',r.models.map(m=>m.productName+' #'+m.orderNumber).join(' + ')+' · '+r.pieces+' peças registradas · '+collectiveText(r),pending)}}
    const comparison=el('details','',historyBody);el('summary','Combinações já cortadas e resultado de aproveitamento',comparison);
    el('p','Agrupa os mesmos modelos independentemente do pedido. Pesagem coletiva entra uma vez; peso médio é do conjunto, não de cada modelo. Sem pesagem não há percentual ou economia.',comparison);
    const comboFilter=el('div','',comparison);comboFilter.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px';
@@ -68,6 +70,7 @@
      else el('p','Sem pesagem válida. Não é possível calcular aproveitamento.',row);
      for(const r of g.rows){const d=el('details','',row);el('summary','Corte '+r.cutId+' · '+(r.date||'sem data')+' · '+r.pieces+' pç',d);
       el('p',r.weights?'Total '+fmt(r.weights.totalKg)+' kg · usado '+fmt(r.weights.usedKg)+' kg · refugo '+fmt(r.weights.wasteKg)+' kg · sem classificação '+fmt(r.weights.unclassifiedKg)+' kg':'Pesagem ausente ou inconsistente.',d);
+      if(r.collectiveRecorded)el('p',collectiveText(r),d);
       el('p','Responsáveis: '+(r.people.join(' / ')||'Não registrados'),d);
       if(r.weights?.note)el('p','Observação da pesagem: '+r.weights.note,d);
       for(const material of r.materials)el('p','Material: '+material.name+' · '+(material.weight===null?'Peso não registrado':material.weight+' '+material.unit),d);
@@ -82,6 +85,7 @@
    const drawRows=()=>{result.replaceChildren();const q=norm(fieldSearch.value).trim().split(/\s+/).filter(Boolean);const rows=h.rows.filter(r=>q.every(t=>norm([r.cutId,r.date,...r.models.flatMap(m=>[m.productName,m.orderNumber,m.client]),...r.materials.map(m=>m.name)].join(' ')).includes(t)));
     for(const r of rows.slice(0,offset+20)){const d=el('details','',result);el('summary','Corte '+r.cutId+' · '+(r.date||'Data não registrada')+' · '+r.pieces+' peças · '+r.models.map(m=>m.productName).join(' / '),d);
      el('p','Responsáveis: '+(r.people.join(' / ')||'Não registrados'),d);
+     if(r.collectiveRecorded)el('p',collectiveText(r),d);
      el('p',r.weights?'Pesagem coletiva: '+r.weights.totalKg+' kg total · '+r.weights.usedKg+' kg usado · '+r.weights.wasteKg+' kg refugo · '+r.weights.unclassifiedKg+' kg sem classificação · '+r.weights.usedPct.toFixed(1)+'% peso usado':'Pesagem completa não registrada ou inconsistente.',d);
      if(r.weights?.note)el('p',r.weights.note,d);
      for(const m of r.materials)el('p',m.name+' · '+(m.weight===null?'Não registrado':m.weight+' '+m.unit),d);

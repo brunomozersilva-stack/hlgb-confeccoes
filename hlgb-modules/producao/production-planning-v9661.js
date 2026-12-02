@@ -228,8 +228,41 @@
  function cutProductIds9757(c){
   return [...new Set([id(c?.productId),...['actualCutGrade','cutGrade','originalGrade'].flatMap(k=>(Array.isArray(c?.[k])?c[k]:[]).map(g=>id(g?.productId||g?.product_id)))].filter(Boolean))];
  }
+ // Recognize the existing collective measurement format on its single anchor.
+ // Never infer a pair from dates/materials and never allocate weight to members.
+ function jointWeightHistory9968(db,cuts,products,orders,people){
+  const result={rows:[],pending:[],review:0},anchors=db.cuts.filter(c=>live(c)&&c.jointWeight9936),claims=new Map();
+  for(const c of anchors){const w=c.jointWeight9936;if(Array.isArray(w.members))for(const m of w.members){const k=id(m?.cutId);if(k)claims.set(k,(claims.get(k)||0)+1)}}
+  const final=c=>['finalizado','cortado','concluido'].includes(norm(c.status));
+  for(const anchor of anchors){
+   const w=anchor.jointWeight9936,ms=w.members;
+   if(w.version!==9936||!id(w.id)||w.individualAllocation!==false||!Array.isArray(ms)||ms.length!==2||id(ms[0]?.cutId)!==id(anchor.id)||new Set(ms.map(m=>id(m?.cutId))).size!==2||ms.some(m=>claims.get(id(m?.cutId))!==1)){result.review++;continue}
+   const grams=v=>Number.isSafeInteger(v)&&v>=0&&v<=20000000;
+   if(!grams(w.totalGrams)||w.totalGrams===0||w.usedGrams!==null&&!grams(w.usedGrams)||w.wasteGrams!==null&&!grams(w.wasteGrams)||(w.usedGrams??0)+(w.wasteGrams??0)>w.totalGrams||!Number.isFinite(Date.parse(w.recordedAt))){result.review++;continue}
+   let models=[],members=[],valid=true,pieces=0;
+   for(const m of ms){
+    const cid=id(m.cutId),pid=id(m.productId),oid=id(m.orderId),c=cuts.get(cid),p=products.get(pid),o=orders.get(oid);
+    if(!c||!p||!o||id(c.productId)!==pid||id(c.orderId)!==oid||c.modelSplitParentV1||c.hiddenByModelSplitV1||/cancel|desmembrado/.test(norm(c.status))||cutProductIds9757(c).length>1||!Number.isSafeInteger(m.pieces)||m.pieces<=0||Number(c.pieces)!==m.pieces||c.cutWeightV9579||Array.isArray(c.materialUsage)&&c.materialUsage.length){valid=false;break}
+    members.push(c);pieces+=m.pieces;
+    let grade=[];const cells=new Set();
+    for(const g of Array.isArray(c.actualCutGrade)?c.actualCutGrade:[]){
+     const color=id(g?.color),size=id(g?.size),qty=g?.qty,k=JSON.stringify([color,size]);
+     if((g?.productId!=null||g?.product_id!=null)&&id(g.productId||g.product_id)!==pid||!color||!size||!Number.isSafeInteger(qty)||qty<0||cells.has(k)){valid=false;break}
+     cells.add(k);if(qty)grade.push({color,size,qty});
+    }
+    if(!valid||grade.length&&grade.reduce((a,g)=>a+g.qty,0)!==m.pieces){valid=false;break}
+    models.push({productId:pid,productName:id(p.name)||pid,orderId:oid,orderNumber:id(o.orderNumber||o.number||oid),client:id(o.client),pieces:m.pieces,grade});
+   }
+   if(!valid||new Set(models.map(m=>m.productId)).size!==2||!Number.isSafeInteger(pieces)){result.review++;continue}
+   const complete=w.usedGrams!==null&&w.wasteGrams!==null,recorded={totalKg:w.totalGrams/1000,usedKg:w.usedGrams===null?null:w.usedGrams/1000,wasteKg:w.wasteGrams===null?null:w.wasteGrams/1000,note:id(w.note)};
+   const row={cutId:id(anchor.id),memberCutIds:ms.map(m=>id(m.cutId)),date:w.recordedAt,models,pieces,materials:[],people:[...new Set(members.flatMap(c=>[id(c.cutterName||people.get(id(c.cutterId))?.name),id(c.cutter2Name||people.get(id(c.cutter2Id||c.secondCutterId))?.name),id(c.infesterName||c.infestadorName||c.infestador)]).filter(Boolean))],collectiveRecorded:recorded,weights:complete?{...recorded,unclassifiedKg:(w.totalGrams-w.usedGrams-w.wasteGrams)/1000,usedPct:100*w.usedGrams/w.totalGrams}:null,source:'recorded-collective-weight',geometryVerified:false};
+   if(members.every(final)&&models.every(m=>m.grade.length))result.rows.push(row);
+   else result.pending.push(row);
+  }
+  return result;
+ }
  function jointHistory9757(db,allowed){
-  const empty=state=>({state,rows:[],review:0,canWrite:false,completeCloud:false});
+  const empty=state=>({state,rows:[],pendingCollective:[],review:0,canWrite:false,completeCloud:false});
   if(allowed!==true)return empty('forbidden');
   if(!['cuts','products','orders','cutters'].every(k=>Array.isArray(db?.[k])))return empty('unavailable');
   const index=rows=>{const m=new Map();for(const x of rows.filter(live)){const k=id(x.id);if(k)m.set(k,m.has(k)?null:x)}return m};
@@ -249,6 +282,7 @@
    const materials=(Array.isArray(c.materialUsage)?c.materialUsage:[]).map(m=>({materialId:id(m?.materialId),name:id(m?.name||m?.materialId),weight:typeof m?.weight==='number'&&Number.isFinite(m.weight)&&m.weight>=0?m.weight:null,unit:id(m?.unit)}));
    out.rows.push({cutId:cid,date:id(c.finishedAt||c.date),models:[...models.values()],pieces:total,weights,materials,people:[...new Set([id(c.cutterName||people.get(id(c.cutterId))?.name),id(c.cutter2Name||people.get(id(c.cutter2Id||c.secondCutterId))?.name),id(c.infesterName||c.infestadorName||c.infestador)].filter(Boolean))],source:'actual-multi-model-grade',geometryVerified:false});
   }
+  const collective=jointWeightHistory9968(db,cuts,products,orders,people);out.rows.push(...collective.rows);out.pendingCollective=collective.pending;out.review+=collective.review;
   out.rows.sort((a,b)=>b.date.localeCompare(a.date)||a.cutId.localeCompare(b.cutId,'pt-BR',{numeric:true}));
   return out;
  }
