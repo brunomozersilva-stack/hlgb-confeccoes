@@ -13,10 +13,10 @@ const money=n=>(Number(n)||0).toLocaleString('pt-BR',{style:'currency',currency:
 const cents=v=>Math.round((Number(v)||0)*100);
 function dbRef(){try{return typeof db!=='undefined'&&db?db:root.db||{}}catch(_){return root.db||{}}}
 function arr(k){const x=dbRef()[k];return Array.isArray(x)?x:[]}
-function payment(id){return arr('factionPayments').find(x=>sid(x?.id)===sid(id))||null}
+function payment(id){const rows=arr('factionPayments').filter(x=>sid(x?.id)===sid(id));return rows.length===1?rows[0]:null}
 function master(id){return arr('factionMasters').find(x=>sid(x?.id)===sid(id))||null}
 function statusPaid(row){return norm(row?.status)==='pago'}
-function active(row){return row&&!row.manual&&!row.manualCanceledV9590&&['pendente','parcial','pago'].includes(norm(row.status))}
+function active(row){return row&&!row.manual&&!row.manualCanceledV9590&&!row.deleted&&!row._deleted&&!row.tombstone&&!row.deletedAt&&!row.deleted_at&&['pendente','parcial','pago'].includes(norm(row.status))}
 function canWrite(){
  if(root.__HLGB_AUTH_READY!==true||typeof root.cloudRequest!=='function'||typeof root.hlgbRecordSaveWithRetry!=='function')
   throw Error('Sessão autenticada ou gravação confirmada indisponível. Nenhum lançamento alterado.');
@@ -83,7 +83,8 @@ async function verifyPayment(id){
  const local=payment(id);
  if(!active(local))throw Error('Somente pagamentos normais identificados podem ser corrigidos aqui.');
  const row=await remote('factionPayments',id);
- if(!compare(local,row.data))throw Error('O pagamento mudou na nuvem. Recarregue a página antes de alterar.');
+ if(!active(row.data)||sid(row.data?.id)!==sid(id)||!equal9901(local,row.data))throw Error('O pagamento mudou na nuvem. Recarregue a página antes de alterar.');
+ if(row.data.weeklySettlementV9883||row.data.lastGroupSettlementId)throw Error('Pagamento vinculado a acerto coletivo. Confira o histórico original.');
  return row;
 }
 // Same delivery limit as the normal Acertos guard, with the current server rows.
@@ -96,8 +97,7 @@ async function verifyDeliveryBalance9739(p){
  const fr=await remote('factions',fid),f=fr.data;
  if(!f||sid(f.id)!==fid||sid(f.done)!==sid(local.done)||sid(f.sent)!==sid(local.sent))
   throw Error('Saldo da entrega mudou na nuvem. Atualize antes da baixa.');
- const records=await root.cloudRequest('hlgb_records?select=module,entity_id,data,revision,deleted_at&module=eq.factionPayments&data->>factionServiceId=eq.'+encodeURIComponent(fid)+'&deleted_at=is.null&limit=500',{method:'GET'});
- if(!Array.isArray(records)||records.length>=500)throw Error('Não foi possível conferir todos os pagamentos desta entrega.');
+ const records=await pagedRows9903('factionPayments','&data->>factionServiceId=eq.'+encodeURIComponent(fid)+'&deleted_at=is.null');
  const rows=[],ids=new Set();
  for(const r of records){
   const x=r?.data,id=sid(r?.entity_id);
@@ -141,15 +141,20 @@ function memoText(current,addition){
  const base=sid(current),suffix=sid(addition);
  return (base?base+'\n':'')+suffix;
 }
-async function saveAndRead(id,next,checks){
- const out=await root.hlgbRecordSaveWithRetry('factionPayments',sid(id),JSON.parse(JSON.stringify(next)),false);
+async function saveAndRead(id,next,checks,old,actor){
+ const ensure=()=>{if(!actor||actor9901()!==actor||root.__HLGB_AUTH_READY!==true||typeof root.hlgbRecordRpcSave!=='function'||typeof root.hlgbRecordCanWrite!=='function'||root.hlgbRecordCanWrite('factionPayments')!==true||typeof root.hlgbApplyRecordRow!=='function'||typeof canOpenPage!=='function'||!canOpenPage('faccoes')||!canOpenPage('pagamentosFaccoes'))throw Error('Sessão ou gravação por revisão indisponível. Nenhuma alteração enviada.');};
+ ensure();await cleanWal(id);if((await hubCheck(id)).length)throw Error('Já existe vínculo no Hub. Confira antes de salvar.');
+ const fresh=await remote('factionPayments',id);ensure();
+ if(!equal9901(fresh.data,old.data)||Number(fresh.revision)!==Number(old.revision)||!equal9901(payment(id),old.data))throw Error('O pagamento mudou na nuvem ou neste computador. Atualize antes de alterar.');
+ let out;try{out=await root.hlgbRecordRpcSave('factionPayments',sid(id),JSON.parse(JSON.stringify(next)),Number(old.revision),false)}catch(e){throw Error('Gravação sem confirmação. NÃO repita antes de conferir na nuvem. '+sid(e?.message||e))}
  if(out?.applied!==true)throw Error('O servidor não confirmou a gravação; atualize e confira.');
+ if(out.module!=='factionPayments'||sid(out.entity_id)!==sid(id)||out.deleted_at||Number(out.revision)!==Number(old.revision)+1||!equal9901(out.data,next))throw Error('Resposta divergente. NÃO repita antes de conferir na nuvem.');
  let proof;
  try{proof=await remote('factionPayments',id)}
  catch(e){throw Error('A gravação pode ter sido recebida, mas a releitura falhou. NÃO repita antes de conferir na nuvem. '+sid(e?.message))}
- if(!checks(proof.data))throw Error('A alteração não foi comprovada na releitura. NÃO repita antes de conferir na nuvem.');
- const all=arr('factionPayments'),i=all.findIndex(x=>sid(x?.id)===sid(id));
- if(i>=0)all[i]=JSON.parse(JSON.stringify(proof.data));
+ if(!checks(proof.data)||Number(proof.revision)!==Number(out.revision)||!equal9901(proof.data,next))throw Error('A alteração não foi comprovada na releitura. NÃO repita antes de conferir na nuvem.');
+ if(actor9901()!==actor||root.__HLGB_AUTH_READY!==true||!root.hlgbRecordCanWrite('factionPayments')||(!equal9901(payment(id),old.data)&&!equal9901(payment(id),proof.data)))throw Error('Alteração recebida, mas sessão ou cópia local mudou. NÃO repita antes de conferir na nuvem.');
+ root.hlgbApplyRecordRow(proof);if(!equal9901(payment(id),proof.data))throw Error('Cópia local não confirmou. NÃO repita antes de conferir na nuvem.');
  try{root.localSaveOnly?.()}catch(e){console.warn('[HLGB '+V+'] cópia local',e)}
  return proof.data;
 }
@@ -161,7 +166,7 @@ async function changePayee(id,targetId,note){
    throw Error('Proteção da rotina antiga de sincronização indisponível. Troca de facção bloqueada.');
   const reason=sid(note);
   if(reason.length<6||reason.length>700)throw Error('Informe o motivo da troca de facção (6 a 700 caracteres).');
-  const old=await verifyPayment(id),p=old.data;
+  const actor=actor9901(),old=await verifyPayment(id),p=old.data;
   if(norm(p.status)!=='pendente'||cents(p.paidAmount)!==0||
      (Array.isArray(p.paymentHistory)&&p.paymentHistory.length))
    throw Error('Só é permitido trocar o destinatário de um pagamento integralmente pendente.');
@@ -182,7 +187,7 @@ async function changePayee(id,targetId,note){
    sid(v.factionName)===sid(to.name)&&sid(v.factionMasterId)===sid(targetId)&&
    cents(v.value)===cents(p.value)&&sid(v.status)==='Pendente'&&
    Array.isArray(v.payeeTransferHistoryV95104)&&
-   v.payeeTransferHistoryV95104.some(e=>sid(e.id)===event.id));
+   v.payeeTransferHistoryV95104.some(e=>sid(e.id)===event.id),old,actor);
   state.lastResult={kind:'transfer',paymentId:sid(id),from,to:sid(to.name),total:Number(saved.value)};
   refresh();return state.lastResult;
  }catch(e){state.lastError=sid(e?.message||e);throw e}
@@ -199,7 +204,7 @@ async function markPreviouslyPaid(id,date,method,note,reference=''){
   if(observation.length<6||observation.length>700)
    throw Error('Explique onde e por que essa peça já foi paga (6 a 700 caracteres).');
   if(sid(reference).length>120)throw Error('Referência do pagamento muito longa.');
-  const old=await verifyPayment(id),p=old.data;
+  const actor=actor9901(),old=await verifyPayment(id),p=old.data;
   if(norm(p.status)!=='pendente'||cents(p.paidAmount)!==0)
    throw Error('Somente pagamento integralmente pendente e sem baixa anterior pode ser marcado.');
   if(Array.isArray(p.paymentHistory)&&p.paymentHistory.length)
@@ -224,7 +229,7 @@ async function markPreviouslyPaid(id,date,method,note,reference=''){
   const saved=await saveAndRead(id,next,v=>
    norm(v.status)==='pago'&&cents(v.paidAmount)===netCents&&
    v.previouslyPaidV95104?.status==='pendente_conciliacao_bancaria'&&
-   Array.isArray(v.paymentHistory)&&v.paymentHistory.some(e=>sid(e.id)===event.id));
+   Array.isArray(v.paymentHistory)&&v.paymentHistory.some(e=>sid(e.id)===event.id),old,actor);
   state.lastResult={kind:'already-paid',paymentId:sid(id),value:Number(saved.paidAmount),
    reconciliation:'pendente_conciliacao_bancaria'};
   refresh();return state.lastResult;
@@ -298,7 +303,7 @@ async function verifyWeekly9903(groupKey,scopeKey,expected){
   if(!equal9901(owner.data,master(p.masterId))||owner.data.active===false)throw Error('Cadastro da facção mudou.');
   const filter='&data->>factionMasterId=eq.'+encodeURIComponent(p.masterId)+'&deleted_at=is.null';
   const ownerRows=await pagedRows9903('factionPayments',filter);
-  const localOwner=arr('factionPayments').filter(r=>sid(r.factionMasterId)===p.masterId&&!r.deleted&&!r.deleted_at&&!r.deletedAt);
+  const localOwner=arr('factionPayments').filter(r=>sid(r?.factionMasterId)===p.masterId&&!r.deleted&&!r._deleted&&!r.tombstone&&!r.deleted_at&&!r.deletedAt);
   const byId=new Map(localOwner.map(r=>[sid(r.id),r]));
   if(byId.size!==localOwner.length||ownerRows.length!==localOwner.length||ownerRows.some(r=>r.deleted_at||!equal9901(r.data,byId.get(sid(r.entity_id)))))throw Error('Carteira da facção diverge da nuvem. Atualize antes de conferir.');
   const ids=new Set(),sources=new Map();
@@ -322,6 +327,7 @@ async function verifyWeekly9903(groupKey,scopeKey,expected){
   for(const [id,source] of sources){if(!equal9901(source,await remote('factions',id)))throw Error('Entrega alterada durante a conferência.')}
   if(!equal9901(owner,await remote('factionMasters',p.masterId)))throw Error('Cadastro alterado durante a conferência.');
   for(const item of p.items)await cleanWal(item.id);
+  if(linkedHub9903(await pagedRows9903('hubFinanceEntries'),ids).length)throw Error('Vínculo no Hub surgiu durante a conferência. Concilie antes de pagar.');
   ensure();if(!equal9901(p,snapshot()))throw Error('Acerto local alterado durante a conferência.');
   return {state:'observed-remote-lines',count:p.items.length,totalCents:p.totalCents,canWrite:false,atomic:false};
  }finally{state.busy=false}
@@ -443,7 +449,7 @@ function protectLegacyActions(){
   const previous=root[name];if(typeof previous!=='function'||previous.__hlgbPayeeGuard95104)continue;
   const wrapped=function(id){
    const p=payment(id);
-   if(p&&(p.settlementAdjustmentV9879||(['reopenFactionPayment','deleteFactionPayment'].includes(name)&&(p.previouslyPaidV95104||p.payeeTransferV95104)))){
+   if(p&&(p.weeklySettlementV9883||p.lastGroupSettlementId||p.settlementAdjustmentV9879||(['reopenFactionPayment','deleteFactionPayment'].includes(name)&&(p.previouslyPaidV95104||p.payeeTransferV95104)))){
     alert('Este pagamento contém histórico protegido. Para editar a remuneração, use o editor do acerto consolidado. Para reabrir ou excluir, confira o histórico antes de qualquer alteração.');
     return false;
    }

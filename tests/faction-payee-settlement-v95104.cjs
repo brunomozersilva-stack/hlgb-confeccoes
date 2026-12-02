@@ -40,7 +40,7 @@ function fixture(opts={}){
    const offset=Number(url.match(/&offset=(\d+)/)?.[1]||0);
    if(url.includes('module=eq.hubFinanceEntries'))return clone(hub.slice(offset,offset+200).map(r=>({module:'hubFinanceEntries',revision:1,...r})));
    if(url.includes('data->>factionMasterId=eq.'))return clone([...cloud.factionPayments.values()].filter(x=>String(x.data.factionMasterId)===VAN&&!x.deleted_at).slice(offset,offset+200));
-   if(url.includes('data->>factionServiceId=eq.'))return clone([...cloud.factionPayments.values()].filter(x=>String(x.data.factionServiceId)===FID));
+   if(url.includes('data->>factionServiceId=eq.'))return clone([...cloud.factionPayments.values()].filter(x=>String(x.data.factionServiceId)===FID).slice(offset,offset+200));
    const mod=url.match(/module=eq\.([^&]+)/)?.[1],id=url.match(/entity_id=eq\.([^&]+)/)?.[1];
    return cloud[mod]?.has(id)?[clone(cloud[mod].get(id))]:[];
   },
@@ -76,6 +76,7 @@ function fixture(opts={}){
   return request;
  }};
  if(opts.adjust){window.crypto={randomUUID:()=>String(writes.length)+'-fixture-adjust'};window.currentUser=()=>({id:'actor-fixture'});window.hlgbRecordCanWrite=()=>true;window.hlgbFactionAcertoUnified95102={...unified,currentData:()=>({masters:db.factionMasters,payments:db.factionPayments,factions:db.factions,manualGroups:[],hub:db.hubFinanceEntries}),render:()=>{}};window.hlgbRecordRpcSave=async(mod,id,next,revision)=>{const row=cloud[mod].get(id);writes.push({module:mod,id,data:clone(next),revision});if(opts.conflict)return {...clone(row),applied:false};if(row.revision!==revision)throw Error('wrong revision');const updated={...row,data:clone(next),revision:revision+1};cloud[mod].set(id,updated);return {...clone(updated),applied:true}};window.hlgbApplyRecordRow=row=>{db.factionPayments[0]=clone(row.data);return true};}
+ if(!opts.adjust){window.currentUser=()=>({id:'actor-fixture'});window.hlgbRecordCanWrite=()=>true;window.hlgbRecordRpcSave=async(mod,id,next,revision)=>{const row=cloud[mod].get(id);if(opts.rejectSave)return {applied:false};if(opts.conflict||row.revision!==revision)return {...clone(row),applied:false};writes.push({module:mod,id,data:clone(next),revision});const updated={...row,data:clone(next),revision:revision+1};cloud[mod].set(id,updated);return {...clone(updated),applied:true}};window.hlgbApplyRecordRow=row=>{db.factionPayments[0]=clone(row.data);return true};}
  const document={addEventListener(){},getElementById:()=>null};
  const context={window,db,localStorage,indexedDB,document,canOpenPage:()=>true,navigator:{onLine:true},
   setTimeout:fn=>{Promise.resolve().then(fn);return 1},console,alert:()=>{},
@@ -203,3 +204,5 @@ test('weekly remote conference is read-only and rejects changed owner rows and H
   assert.equal(f.writes.length,0);
  }
 });
+
+test('transfer and prior paid reject stale revision without fallback or local mutation',async()=>{for(const act of [f=>f.api.changePayee(ID,ROS,'Conferência de destinatário'),f=>f.api.markPreviouslyPaid(ID,'2026-11-14','PIX','Pagamento comprovado anteriormente')]){const f=fixture({conflict:true}),before=JSON.stringify(f.db);await assert.rejects(()=>act(f),/servidor não confirmou/);assert.equal(f.writes.length,0);assert.equal(JSON.stringify(f.db),before);const g=fixture();g.cloud.factionPayments.get(ID).data.unitPrice=4;await assert.rejects(()=>act(g),/mudou na nuvem/);assert.equal(g.writes.length,0);}});
