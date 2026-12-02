@@ -52,3 +52,6 @@ const conflict=window.hlgbCanonicalProjectionDeliveredRows([{order:splitOrder,in
 assert.equal(conflict[0].qty,25);
 assert.equal(conflict[0].value,50);
 console.log('PASS delivery identity: distinct clients and conflicting historical model key.');
+
+const metaConflict={id:'O4',projectionItems:{P3:{deliveryHistory:[{invoiceId:'same',clientId:'wrong',clientName:'Cliente do modelo P3'}]},P4:{deliveryHistory:[{invoiceId:'same',clientId:'right',clientName:'Cliente do modelo P4'}]}}};
+assert.equal(resolve(metaConflict,{invoice:{id:'same'},item:{productId:'P4',itemKey:'P3'}}).clientId,'right');

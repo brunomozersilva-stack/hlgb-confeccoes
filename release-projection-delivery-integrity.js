@@ -35,7 +35,8 @@ function expectedQty(order,row){
 function savedMeta(order,row){
  if(!order)return {};
  const pid=productKey(row),ikey=sid(row?.item?.itemKey??pid),p=order.projectionItems||{};
- return p[ikey]||p[pid]||{};
+ // O ID explícito não deve herdar metadados de uma chave de outro modelo.
+ return p[pid]||(ikey===pid?p[ikey]:null)||{};
 }
 function resolveClient(order,row){
  const item=row?.item||{},inv=row?.invoice||{};
