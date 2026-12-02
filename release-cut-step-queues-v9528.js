@@ -148,15 +148,25 @@ function addPostCutActions9954(host,productionId,cutId){
  }
  return true;
 }
+// Parse only known, single-argument action calls. Never execute inline code.
+function productionActionId9966(handler){
+ const match=sid(handler).match(/^\s*(?:openCutAssignment|openProductionDestination|advanceProd|splitProduction)\(\s*(.*?)\s*\)\s*;?\s*$/);
+ if(!match)return '';
+ const arg=match[1];
+ if(/^\d+$/.test(arg))return arg;
+ if(arg.startsWith('"')){try{const v=JSON.parse(arg);return typeof v==='string'&&v.trim()?v:''}catch(_){return ''}}
+ const single=arg.match(/^'([A-Za-z0-9_.:|~-]+)'$/);
+ return single?single[1]:'';
+}
 function decorateDestinationPrint9940(){
  if(window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942||!allowPostCut9954())return;
  const index=queueIndex9713();
  const roots=['cutTrackRows9173','cutAssignmentQueue','productionTable','productionHubTable'].map(id=>document.getElementById(id)).filter(Boolean);
  for(const root of roots){
   for(const action of root.querySelectorAll?.('button[onclick]')||[]){
-   const match=sid(action.getAttribute('onclick')).match(/^\s*(?:openCutAssignment|openProductionDestination|advanceProd|splitProduction)\(\s*['"]?(\d+)['"]?\s*\)\s*;?\s*$/);
-   if(!match)continue;
-   const p=index.prodById.get(match[1]),cut=productionCut9954(p,index);
+   const id=productionActionId9966(action.getAttribute('onclick'));
+   if(!id)continue;
+   const p=index.prodById.get(id),cut=productionCut9954(p,index);
    if(!cut)continue;
    addPostCutActions9954(action.parentElement,p.id,cut.id);
   }
