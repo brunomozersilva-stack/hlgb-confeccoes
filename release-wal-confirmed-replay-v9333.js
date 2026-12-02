@@ -128,7 +128,22 @@ async function protectCutReplay(op){
  }catch(_){return 'cut-remote-proof-failed'}
 }
 async function replayOne(key,op){if(savesInFlight.has(key))return {key,ok:false,blocked:true,reason:'previous-save-in-flight'};const cutBlock=await protectCutReplay(op);if(cutBlock)return {key,ok:false,blocked:true,reason:cutBlock};const marked=await markAttempt(key,op);if(!marked)return {key,ok:false,reason:'replaced-before-send'};state.currentKey=key;state.currentSince=new Date().toISOString();try{const save=window.hlgbRecordSaveWithRetry;if(typeof save!=='function')throw new Error('hlgbRecordSaveWithRetry indisponível');const out=await saveWithTimeout(save,[marked.module,sid(marked.id),clone(marked.data),marked.deleted===true],key);if(out?.applied===true&&!out.hlgbLogicalDuplicate&&!out.hlgbTombstonePruned&&!out.hlgbStalePendingQuarantined){const removed=await confirmRemove(key,marked);if(!removed){state.failed++;return {key,ok:false,applied:true,reason:'Gravação confirmada, mas operação WAL mudou antes de concluir a limpeza; manter pendência para inspeção'}}state.confirmed++;return {key,ok:true,applied:true,verifiedBy:out?.verifiedBy||''}}const msg=out?.reason||'Nuvem não confirmou applied:true';markFailure(key,marked,msg);state.failed++;return {key,ok:false,reason:msg}}catch(e){markFailure(key,marked,e);state.failed++;return {key,ok:false,reason:sid(e?.message||e)}}finally{state.currentKey='';state.currentSince=''}}
-async function run(reason='manual',force=false){if(state.busy||navigator.onLine===false||!loggedIn()||(!force&&editing()))return false;state.busy=true;const results=[];try{const items=Object.entries(await combinedEntries());if(!items.length)return true;state.runs++;state.lastRunAt=new Date().toISOString();state.lastError='';for(const [key,op] of items){if(!op?.module||op?.id==null){results.push({key,ok:false,reason:'entrada-invalida'});continue}results.push(await replayOne(key,op))}const left=await combinedEntries();const remainingKeys=Object.keys(left);
+// Multiple different route identities with identical business content are
+// ambiguous save attempts, not independent deliveries. Retain every entry.
+function duplicateRouteReplayKeys9966(items){
+ const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+ const groups=new Map(),blocked=new Set();
+ for(const [key,op] of items){
+  const d=op?.data;
+  if(op?.module!=='routePlans'||op.deleted===true||!d||sid(d.id)!==sid(op.id)||!/^\d{4}-\d{2}-\d{2}$/.test(sid(d.date))||!Array.isArray(d.stops)||!d.stops.length)continue;
+  const fingerprint=JSON.stringify(canonical({date:d.date,driver:d.driver||'',status:d.status||'',notes:d.notes||'',stops:d.stops}));
+  const group=groups.get(fingerprint)||[];
+  group.push({key,id:sid(op.id)});groups.set(fingerprint,group);
+ }
+ for(const group of groups.values())if(new Set(group.map(x=>x.id)).size>1)for(const x of group)blocked.add(x.key);
+ return blocked;
+}
+async function run(reason='manual',force=false){if(state.busy||navigator.onLine===false||!loggedIn()||(!force&&editing()))return false;state.busy=true;const results=[];try{const items=Object.entries(await combinedEntries());if(!items.length)return true;state.runs++;state.lastRunAt=new Date().toISOString();state.lastError='';const duplicateRoutes=duplicateRouteReplayKeys9966(items);for(const [key,op] of items){if(duplicateRoutes.has(key)){results.push({key,ok:false,blocked:true,reason:'route-duplicate-intent-review'});continue}if(!op?.module||op?.id==null){results.push({key,ok:false,reason:'entrada-invalida'});continue}results.push(await replayOne(key,op))}const left=await combinedEntries();const remainingKeys=Object.keys(left);
  state.lastResult={reason,at:new Date().toISOString(),results,remaining:remainingKeys.length,remainingKeys:remainingKeys.slice(0,30)};
  state.postReplayFullSyncSuppressed++;return state.lastResult.remaining===0&&results.every(r=>r.ok===true)}catch(e){state.lastError=sid(e?.message||e);return false}finally{state.busy=false;state.currentKey='';state.currentSince=''}}
 function stamp(){try{const cur=parseFloat(String(window.HLGB_RELEASE_VERSION||'0'))||0;if(cur<94.38){window.HLGB_RELEASE_VERSION=V;const el=document.querySelector('#appShell .logo small');if(el)el.textContent='v'+V}}catch(e){}}
