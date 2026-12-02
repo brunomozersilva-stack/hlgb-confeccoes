@@ -112,7 +112,7 @@ function deferQueue9940(){
 }
 const stable9940=x=>Array.isArray(x)?x.map(stable9940):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable9940(x[k])])):x;
 function signature9940(rows,mode,search){
- return JSON.stringify(stable9940([mode,search,rows.map(r=>({c:r.c,o:r.o?{id:r.o.id,orderNumber:r.o.orderNumber,client:r.o.client}:null,p:r.p})),arr('products').map(p=>[p.id,p.name,p.serviceType,p.serviceTypeId]),arr('productionLocations'),arr('factionMasters'),arr('serviceTypes')]));
+ return JSON.stringify(stable9940([mode,search,rows.map(r=>({c:r.c,o:r.o?{id:r.o.id,orderNumber:r.o.orderNumber,client:r.o.client}:null,p:r.p})),arr('products').map(p=>[p.id,p.name,p.category,p.serviceType,p.serviceTypeId]),arr('productionLocations'),arr('factionMasters'),arr('serviceTypes')]));
 }
 function trackingSignature9940(rows){
  const box=document.getElementById('cutTrackRows9173');
@@ -374,6 +374,31 @@ function decorateSelector9713(){
  host.appendChild(retry);host.appendChild(status);
  ctx.service.addEventListener('change',()=>refreshSelector9713(ctx));
  refreshSelector9713(ctx);stopDestinationWatch9846();watchDestination9846(ctx);return true;
+}
+// Infer only from this production's exact model, never another item in a mixed order.
+function modelService9966(p){
+ const names=arr('serviceTypes').map(s=>sid(s?.name).trim()).filter(Boolean);
+ const products=arr('products'),pid=sid(p?.productId);
+ const matches=pid?products.filter(x=>sid(x?.id)===pid):products.filter(x=>norm(x?.name)===norm(p?.product)&&norm(p?.product));
+ if(matches.length>1)return '';
+ const product=matches[0];
+ const unique=values=>[...new Map(values.map(v=>[norm(v),v])).values()];
+ const explicit=unique(names.filter(n=>[product?.category,product?.serviceType].some(v=>norm(v)&&norm(v)===norm(n))));
+ const byId=product?.serviceTypeId?arr('serviceTypes').filter(x=>sid(x?.id)===sid(product.serviceTypeId)).map(x=>sid(x.name).trim()).filter(Boolean):[];
+ const configured=unique([...explicit,...byId]);
+ if(configured.length)return configured.length===1?configured[0]:'';
+ // Exact catalog category takes priority; unknown category needs human choice.
+ if(norm(product?.category)||norm(product?.serviceType)||product?.serviceTypeId)return '';
+ const model=norm(product?.name||p?.product);
+ if(!model)return '';
+ const words=v=>' '+norm(v).replace(/[^a-z0-9]+/g,' ').trim()+' ';
+ const inferred=unique(names.filter(n=>words(model).includes(words(n))));
+ return inferred.length===1?inferred[0]:'';
+}
+const oldService9966=window.hlgb916ServiceNameForProduction;
+if(typeof oldService9966==='function'){
+ const wrapped=function(p){return modelService9966(p)};
+ wrapped.__original=oldService9966;window.hlgb916ServiceNameForProduction=wrapped;
 }
 const oldOpen9713=window.openCutAssignment;
 if(typeof oldOpen9713==='function'&&!oldOpen9713.__hlgbDestination9713){
