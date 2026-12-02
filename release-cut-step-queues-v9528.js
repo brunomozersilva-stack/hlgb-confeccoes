@@ -141,6 +141,11 @@ function addPostCutActions9954(host,productionId,cutId){
   };
   host.appendChild(b);
  }
+ if(typeof api?.addMaterialAction9937==='function'){
+  api.addMaterialAction9937(host,c.id,()=>{const fresh=productionCut9954(currentProduction({id:productionId}));return host.isConnected&&allowPostCut9954()&&!!fresh&&sid(fresh.id)===sid(cutId)});
+  const material=host.querySelector('[data-hlgb-material-action9937]');
+  if(material)material.textContent='Pesagem por matéria-prima';
+ }
  return true;
 }
 function decorateDestinationPrint9940(){
@@ -177,7 +182,7 @@ function trackingView9954(box,rows,search){
  for(const r of view){
   const row=el('div','');row.className='cut-track9173';row.dataset.cutId=sid(r.c.id);
   if(r.p)row.dataset.hlgbTrackingProduction9954=sid(r.p.id);
-  el('div','#'+r.order,row);const m=el('div',r.model,row);m.className='cut-track9173-model';el('small',r.client,m);el('div',Number(r.p?.planned??r.c.pieces??0).toLocaleString('pt-BR')+' pç',row);el('div',r.dest,row);
+  const orderCell=el('div','#'+r.order,row);if(r.c.finishedAt||r.c.date)el('small',sid(r.c.finishedAt||r.c.date).slice(0,10).split('-').reverse().join('/'),orderCell);const m=el('div',r.model,row);m.className='cut-track9173-model';el('small',r.client,m);el('div',Number(r.p?.planned??r.c.pieces??0).toLocaleString('pt-BR')+' pç',row);el('div',r.dest,row);
   const actions=el('div','',row);actions.dataset.hlgbTrackingActions9954='1';
   if(r.p&&isAwaiting(r.p)){
    const b=el('button','Escolher local',actions);b.type='button';b.className='primary';

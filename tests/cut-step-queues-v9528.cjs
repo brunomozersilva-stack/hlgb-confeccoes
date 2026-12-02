@@ -200,3 +200,14 @@ test('Juliana e Lindsey Plus preserve exact cut identity before and after intern
  lindsey.productionLocationId=101;assert(!api.pendingProductionRows().includes(lindsey));assert.equal(api.productionCut9954(lindsey).id,lindsey.cutId);
  lindsey.productId=juliana.productId;assert.equal(api.productionCut9954(lindsey),null);
 });
+
+test('post-cut controls remain on internally assigned production, use exact cut, and reject stale identity',()=>{
+ const {ctx,db}=fixture(),api=ctx.hlgbCutStepQueues9528;ctx.canOpenPage=()=>true;const calls=[];
+ ctx.hlgbCutOrganization={openFullCutChecklist9820:id=>calls.push(['check',id]),printCutChecklist9824:id=>calls.push(['print',id]),addMaterialAction9937:(host,id,guard)=>{if(!host.material){host.material={textContent:'',onclick:()=>{if(guard())calls.push(['material',id])}}}}};
+ ctx.hlgbCutWeight9579={show:id=>calls.push(['weight',id])};
+ const host={isConnected:true,children:[],querySelector(s){if(s==='[data-hlgb-material-action9937]')return this.material;const k=s.match(/"([^"]+)"/)?.[1];return this.children.find(x=>x.dataset.hlgbPostCut9954===k)},appendChild(b){this.children.push(b)}};
+ ctx.document.createElement=()=>({dataset:{},remove(){host.children.splice(host.children.indexOf(this),1)}});ctx.alert=()=>{};
+ assert(api.addPostCutActions9954(host,2,'B'));assert.equal(host.children.length,3);assert.equal(host.material.textContent,'Pesagem por matéria-prima');
+ api.addPostCutActions9954(host,2,'B');assert.equal(host.children.length,3);for(const b of host.children)b.onclick();host.material.onclick();assert.deepEqual(calls,[['check','B'],['print','B'],['weight','B'],['material','B']]);
+ db.production.find(x=>x.id===2).cutId='A';for(const b of host.children)b.onclick();host.material.onclick();assert.equal(calls.length,4);
+});
