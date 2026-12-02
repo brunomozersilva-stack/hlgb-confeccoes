@@ -53,17 +53,21 @@ function cutActionProof9820(c,idx){
  const materials=(Array.isArray(product.materials)?product.materials:[]).map(m=>{
   const cat=idx.materials.get(sid(m?.materialId)),name=sid(m?.name||cat?.name||'Material sem identificação'),unit=sid(m?.unit||cat?.unit||''),raw=m?.qty,loss=Number(m?.loss??0),q=Number(raw),mode=m?.calcMode||'consumption';
   const valid=(typeof raw==='number'||typeof raw==='string'&&/^\d+(\.\d+)?$/.test(raw))&&q>0&&Number.isFinite(q)&&Number.isFinite(loss)&&loss>=0&&!!unit&&['yield','consumption'].includes(mode);
-  const amount=valid?(mode==='yield'?pieces/q:pieces*q)*(1+loss/100):null;
+  const materialColor=sid(m?.color||'').trim();
+  const byColor=new Map();for(const g of grade)byColor.set(g.color,(byColor.get(g.color)||0)+g.qty);
+  const applicable=[...byColor].filter(([color])=>!materialColor||norm(color)===norm(materialColor));
+  const applicablePieces=applicable.reduce((n,[,count])=>n+count,0);
+  const amount=valid&&applicablePieces>0?(mode==='yield'?applicablePieces/q:applicablePieces*q)*(1+loss/100):null;
   const issues=[];
+  if(materialColor&&!applicablePieces)issues.push('Cor específica não localizada na grade: conferir aplicação');
   if(!valid)issues.push(q===0&&raw!=null&&String(raw).trim()!==''?'Consumo zerado: informar quantidade na ficha técnica':'Consumo, perda ou unidade a conferir');
   if(m?.materialId!=null&&!cat)issues.push('Material vinculado não localizado ou duplicado no cadastro');
   if(m?.name&&cat?.name&&norm(m.name)!==norm(cat.name))issues.push('Vínculo divergente no cadastro: '+sid(cat.name));
   if(m?.unit&&cat?.unit&&norm(m.unit)!==norm(cat.unit))issues.push('Unidade divergente no cadastro: '+sid(cat.unit));
   const linkOK=!issues.some(x=>/vinculado|Vínculo|Unidade divergente/.test(x));
-  const byColor=new Map();for(const g of grade)byColor.set(g.color,(byColor.get(g.color)||0)+g.qty);
   const conversion=((norm(cat?.purchaseUnit).includes('rolo')||norm(cat?.purchaseMode).includes('rolo'))?Number(cat?.purchaseConversion):norm(cat?.packageName).includes('rolo')?Number(cat?.packageAvg):0);
   const roll=n=>linkOK&&Number.isFinite(n)&&Number.isFinite(conversion)&&conversion>0?Math.ceil(n/conversion-1e-9):null;
-  return {name,unit,issues,linkOK,amount:Number.isFinite(amount)?amount:null,category:sid(m?.category||m?.cat||cat?.category||cat?.cat||''),color:sid(m?.color||''),rolls:roll(amount??NaN),byColor:[...byColor].map(([color,count])=>{const a=valid?(mode==='yield'?count/q:count*q)*(1+loss/100):null;return {color,pieces:count,amount:Number.isFinite(a)?a:null,rolls:roll(a??NaN)}})};
+  return {name,unit,issues,linkOK,amount:Number.isFinite(amount)?amount:null,category:sid(m?.category||m?.cat||cat?.category||cat?.cat||''),color:materialColor,rolls:roll(amount??NaN),byColor:applicable.map(([color,count])=>{const a=valid?(mode==='yield'?count/q:count*q)*(1+loss/100):null;return {color,pieces:count,amount:Number.isFinite(a)?a:null,rolls:roll(a??NaN)}})};
  });
  return {cutId:sid(c.id),orderId:sid(order.id),productId:sid(product.id),orderNumber:sid(order.orderNumber||order.id),client:sid(order.client||order.clientName||''),model:sid(product.name||c.product),pieces,grade,materials,gradeSource:source===ordered?'pedido':source===c.actualCutGrade?'realizada':'corte',...(recovered?{recovered:true,sourceCutId:sid(parent.id)}:{}),canWrite:false};
 }

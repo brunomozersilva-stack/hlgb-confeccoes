@@ -136,6 +136,9 @@ test('assignment modal refreshes loaded catalogs without writing or selecting a 
  const button=host.children.find(x=>x.tag==='button');db.factionMasters.push({id:200,name:'Cris'});
  const before=JSON.stringify(db);button.onclick();assert.equal(api.selectorStatus9713().compatible,1);assert.equal(dest.value,'');
  dest.value='F:200';const firstOption=dest.children[1];button.onclick();assert.equal(dest.value,'F:200');assert.equal(dest.children[1],firstOption,'unchanged options keep DOM identity');assert.equal(JSON.stringify(db),before);
+ const catalog=db.factionMasters;db.factionMasters=null;button.onclick();assert.equal(dest.value,'');assert.equal(dest.children.length,1);assert.equal(api.selectorStatus9713().classification,'catalog-unavailable');
+ db.factionMasters=catalog;button.onclick();assert.equal(dest.children.length,2);assert.equal(dest.value,'','restored catalogue cannot silently reselect destination');
+ const eligible=ctx.hlgb916EligibleDestinations;dest.value='F:200';ctx.hlgb916EligibleDestinations=()=>{throw Error('temporarily unavailable')};button.onclick();assert.equal(dest.value,'');assert.equal(api.selectorStatus9713().classification,'catalog-unavailable');ctx.hlgb916EligibleDestinations=eligible;
  db.factionMasters=[];api.refreshOpenDestination9846();assert.equal(dest.value,'');assert.equal(api.selectorStatus9713().classification,'no-compatible');
  service.value='';button.onclick();assert.equal(api.selectorStatus9713().compatible,1,'unrestricted internal option remains');
  assert.equal(dest.children[1].value,'L:101');assert.equal(dest.value,'');

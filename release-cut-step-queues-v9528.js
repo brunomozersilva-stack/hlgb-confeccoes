@@ -247,8 +247,9 @@ function refreshSelector9713(ctx){
  const rows=arr('production').filter(p=>sid(p?.id)===sid(id.value));
  const status=modal.querySelector('[data-hlgb-destination-status9713]');
  const report=(classification,compatible=null,services=null)=>{selectorEvidence9713={observed:true,classification,compatible,services,source:'local-observation',remoteConfirmed:false,at:new Date().toISOString()};if(status){const message=classification==='compatible'?(compatible+' destino(s) compatível(is) na consulta local.'):classification==='no-compatible'?'Nenhum destino compatível no cadastro carregado. Confira o tipo de serviço e os cadastros.':classification==='service-required'?'Selecione o tipo de serviço. As opções não serão preenchidas por suposição.':classification==='stale-production'?'Produção mudou ou não está mais disponível. Confira a fila antes de confirmar.':'Não foi possível verificar os cadastros nesta sessão.';if(status.textContent!==message)status.textContent=message}return classification==='compatible'};
- if(rows.length!==1||!isAwaiting(rows[0])){options9846(dest,[['','Selecione']]);return report('stale-production')}
- if(!['serviceTypes','productionLocations','factionMasters'].every(k=>Array.isArray(db?.[k]))||typeof window.hlgb916EligibleDestinations!=='function')return report('catalog-unavailable');
+ if(rows.length!==1||!isAwaiting(rows[0])||pendingAssignedByCut(rows[0])){const changed=options9846(dest,[['','Selecione']]);if(changed)try{window.updateCutAssignmentPreview?.()}catch(_){}return report('stale-production')}
+ const unavailable=(services=null)=>{const changed=options9846(dest,[['','Selecione']]);if(changed)try{window.updateCutAssignmentPreview?.()}catch(_){}return report('catalog-unavailable',null,services)};
+ if(!['serviceTypes','productionLocations','factionMasters'].every(k=>Array.isArray(db?.[k]))||typeof window.hlgb916EligibleDestinations!=='function')return unavailable();
  const names=[...new Set(arr('serviceTypes').map(x=>sid(x?.name).trim()).filter(Boolean))],chosen=service.value,oldDest=dest.value;
  const known=names.some(n=>norm(n)===norm(chosen));
  // Preserve chosen service; if absent from refreshed catalogue do not substitute another.
@@ -256,8 +257,8 @@ function refreshSelector9713(ctx){
  service.value=names.includes(chosen)?chosen:known?names.find(n=>norm(n)===norm(chosen)):'';
  // Unrestricted internal locations are valid even if the service is not yet selected.
  if(chosen&&!known){options9846(dest,[['','Selecione']]);return report('service-required',0,names.length)}
- let eligible;try{eligible=window.hlgb916EligibleDestinations(service.value)}catch(_){return report('catalog-unavailable',null,names.length)}
- if(!Array.isArray(eligible))return report('catalog-unavailable',null,names.length);
+ let eligible;try{eligible=window.hlgb916EligibleDestinations(service.value)}catch(_){return unavailable(names.length)}
+ if(!Array.isArray(eligible))return unavailable(names.length);
  const keyed=new Map();for(const d of eligible){if(!d||!['F','L'].includes(d.type)||!sid(d.id)||!Number.isSafeInteger(Number(d.id))||Number(d.id)<=0)continue;const k=d.type+':'+d.id;keyed.set(k,keyed.has(k)?null:d)}
  const options=[...keyed].filter(([,d])=>d);
  const destChanged=options9846(dest,[['','Selecione'],...options.map(([k,d])=>[k,(d.type==='F'?'Facção':'Local')+' — '+sid(d.name)])]);
@@ -265,14 +266,15 @@ function refreshSelector9713(ctx){
  if(serviceChanged||destChanged||dest.value!==oldDest)try{window.updateCutAssignmentPreview?.()}catch(_){}
  return report(options.length?'compatible':service.value?'no-compatible':'service-required',options.length,names.length);
 }
-let destinationWatch9846=null;
+let destinationWatch9846=null,destinationWatched9846=null;
 function refreshOpenDestination9846(){
  if(document.hidden)return false;
  const ctx=assignmentModal9713();return ctx&&ctx.modal.querySelector('[data-hlgb-destination-status9713]')?refreshSelector9713(ctx):false;
 }
-function stopDestinationWatch9846(){if(destinationWatch9846!==null&&typeof clearInterval==='function')clearInterval(destinationWatch9846);destinationWatch9846=null}
+function stopDestinationWatch9846(){if(destinationWatch9846!==null&&typeof clearInterval==='function')clearInterval(destinationWatch9846);destinationWatch9846=null;destinationWatched9846=null}
 function watchDestination9846(ctx){
- if(destinationWatch9846!==null||typeof setInterval!=='function')return;
+ if(destinationWatch9846!==null&&destinationWatched9846?.id===ctx.id&&destinationWatched9846?.dest===ctx.dest)return;
+ stopDestinationWatch9846();if(typeof setInterval!=='function')return;destinationWatched9846=ctx;
  destinationWatch9846=setInterval(()=>{
   const current=assignmentModal9713();
   if(!current||current.id!==ctx.id||current.dest!==ctx.dest){stopDestinationWatch9846();return}
@@ -291,7 +293,11 @@ function decorateSelector9713(){
 }
 const oldOpen9713=window.openCutAssignment;
 if(typeof oldOpen9713==='function'&&!oldOpen9713.__hlgbDestination9713){
- const wrapped=function(){const out=oldOpen9713.apply(this,arguments);decorateSelector9713();return out};
+ const wrapped=function(productionId){
+  const p=currentProduction({id:productionId});
+  if(window.__HLGB_AUTH_READY!==true||!p||!isAwaiting(p)||pendingAssignedByCut(p)){if(typeof alert==='function')alert('Esta produção não está mais disponível para atribuição. Confira a fila atual.');return false}
+  const out=oldOpen9713.apply(this,arguments);decorateSelector9713();return out
+ };
  wrapped.__hlgbDestination9713=true;wrapped.__original=oldOpen9713;window.openCutAssignment=wrapped;
 }
 window.hlgbCutStepQueues9528={version:V,hasDestination,assigned,isAwaiting,
