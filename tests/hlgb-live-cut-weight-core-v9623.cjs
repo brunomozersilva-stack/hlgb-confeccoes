@@ -6,20 +6,20 @@ const loader=fs.readFileSync('app-stable3.html','utf8');
 const clone=x=>JSON.parse(JSON.stringify(x));
 function setup(mode='baseline'){
  const db={cuts:[{id:'c1',orderId:'o1',productId:'p1',status:'Finalizado',finishedAt:'2026-11-20T12:00:00Z',pieces:500,originalGrade:[{size:'P',qty:200}]}]};
- const calls=[],remote=new Map(),window={db,__HLGB_AUTH_READY:true,addEventListener(){},
+ let revision=1;const calls=[],remote=new Map([['c1',clone(db.cuts[0])]]),window={db,cloudUser:{id:'operator'},hlgbRecordSnapshots:{cuts:new Map([['c1',{data:clone(db.cuts[0]),revision}]])},__HLGB_AUTH_READY:true,addEventListener(){},
   hlgbWalIdbGuard9536:{probe:async()=>true,ids:()=>[],status:()=>({readFailed:false})},
   hlgbRecordPendingIdentitySet9535:()=>[],
   cloudRequest:async path=>{
    const m=path.match(/entity_id=eq.([^&]+)/);const id=m?decodeURIComponent(m[1]):'';
-   return remote.has(id)?[{entity_id:id,data:clone(remote.get(id)),deleted_at:null}]:[];
+   return remote.has(id)?[{entity_id:id,data:clone(remote.get(id)),revision,deleted_at:null}]:[];
   },
   hlgbRecordSaveWithRetry:async (module,id,row,deleted)=>{
    calls.push({module,id,deleted,row:clone(row)});
-   remote.set(id,clone(row));return {applied:true,data:clone(row)};
+   remote.set(id,clone(row));revision++;window.hlgbRecordSnapshots.cuts.set(id,{data:clone(row),revision});return {applied:true,data:clone(row)};
   },
   localSaveOnly(){},renderCuts(){},renderCutterHistory9250(){}
  };
- const context={window,console:{log(){},info(){},warn(){}},document:{readyState:'loading',addEventListener(){}},
+ const context={window,canOpenPage:()=>true,hlgbRecordCanWrite:()=>true,console:{log(){},info(){},warn(){}},document:{readyState:'loading',addEventListener(){}},
   Date,Math,JSON,Set,Promise,setTimeout(){},encodeURIComponent};
  vm.createContext(context);
  if(mode==='core')vm.runInContext(core,context);
@@ -99,3 +99,5 @@ test('pendência WAL bloqueia gravação mesmo com validador novo',async()=>{
  await assert.rejects(()=>x.api.save('c1',{totalKg:8}),/pendente/);
  assert.equal(x.calls.length,0);assert.equal(JSON.stringify(x.db),before);
 });
+
+test('corte alterado em outra sessão impede escrita com ficha antiga',async()=>{const x=setup('core');x.remote.get('c1').pieces=501;await assert.rejects(()=>x.api.save('c1',{totalKg:8}),/corte mudou/);assert.equal(x.calls.length,0);assert.equal(x.db.cuts[0].pieces,500)});
