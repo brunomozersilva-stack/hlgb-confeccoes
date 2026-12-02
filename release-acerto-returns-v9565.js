@@ -114,20 +114,21 @@ async function confirmedSave(module,id,next){
   if(typeof window.cloudEnsureFreshSession==='function')await window.cloudEnsureFreshSession(false);
   const save=window.hlgbRecordSaveWithRetry;
   if(typeof save!=='function')throw Error('A gravação autenticada não está disponível. Nenhum dado foi alterado.');
+  if(typeof window.cloudRequest!=='function')throw Error('Consulta independente indisponível. Nenhum acerto enviado.');
   set('sending');
   const out=await save(module,sid(id),copy(next),false);
-  if(!out||out.applied!==true)throw Error(out?.reason||'A nuvem não confirmou a gravação.');
+  if(!out||out.applied!==true||out.hlgbLogicalDuplicate||out.hlgbTombstonePruned||out.hlgbStalePendingQuarantined)throw Error(out?.reason||'A nuvem não confirmou a gravação.');
   // The existing save transport owns retries and RPC revision checks.
   // Re-read the authoritative row to catch silent ACK/UI contradictions.
   if(typeof window.cloudRequest==='function'){
    set('checking-readback','A gravação pode ter sido aplicada. Conferindo a mesma nota na nuvem.');
    let rows;
-   try{rows=await window.cloudRequest('hlgb_records?select=entity_id,module,data,deleted_at&module=eq.'+
-    encodeURIComponent(module)+'&entity_id=eq.'+encodeURIComponent(sid(id))+'&limit=1',{method:'GET'})}
+   try{rows=await window.cloudRequest('hlgb_records?select=entity_id,module,data,deleted_at,revision&module=eq.'+
+    encodeURIComponent(module)+'&entity_id=eq.'+encodeURIComponent(sid(id))+'&limit=2',{method:'GET'})}
    catch(e){set('unverified','Envio confirmado, mas a releitura falhou. Não envie novamente antes de conferir a nota.');
     throw Error('A nuvem respondeu ao salvamento, mas não foi possível confirmar na releitura. Confira no outro navegador antes de tentar outra vez. '+sid(e?.message||e));}
-   const row=Array.isArray(rows)?rows[0]:null;
-   if(!row||row.deleted_at||sid(row.entity_id)!==sid(id)||sid(row.module)!==module){
+   const row=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+   if(!row||row.deleted_at!==null||!Number.isSafeInteger(Number(row.revision))||Number(row.revision)<1||sid(row.entity_id)!==sid(id)||sid(row.module)!==module||!row.data||typeof row.data!=='object'||Array.isArray(row.data)||sid(row.data.id)!==sid(id)){
     set('unverified','A nota não apareceu na consulta remota. Não repetir antes de conferir.');
     throw Error('Gravação sem prova completa na nuvem. Não repita o pagamento até conferir a nota.');
    }
@@ -136,7 +137,7 @@ async function confirmedSave(module,id,next){
    // because a generic RPC succeeded or another module was updated.
    const fields=module==='finance'?['paid','remaining','value','status','creditReturnsV9565']:
     ['value','total','paid','received','remaining','status','paymentStatus','paymentHistory',
-     'acertoReturnsV9565','acertoNotesV9565','acertoEditHistoryV9572','items','date','dueDate','issueDate'];
+     'acertoReturnsV9565','acertoNotesV9565','acertoEditHistoryV9572','acertoCreditTotalV9565','items','date','dueDate','issueDate'];
    const canon=v=>{if(Array.isArray(v))return v.map(canon);if(v&&typeof v==='object')return Object.keys(v).sort().reduce((o,k)=>(o[k]=canon(v[k]),o),{});return v;};
    for(const field of fields)if(JSON.stringify(canon(a[field]))!==JSON.stringify(canon(expected[field]))){
     set('unverified','Campo '+field+' divergiu após releitura.');
@@ -145,8 +146,8 @@ async function confirmedSave(module,id,next){
    set('confirmed','ACK e releitura da nota confirmados.',true);
    return a;
   }
-  set('ack-only','Transporte confirmou o salvamento; consulta independente indisponível.');
-  return out.data||next;
+  set('unverified','Envio pode ter sido recebido, mas a consulta independente ficou indisponível.');
+  throw Error('Não repita o acerto antes de conferir a gravação na nuvem.');
  }catch(e){
   if(state.saveTrace.phase!=='unverified')set('blocked',sid(e?.message||e));
   throw e;

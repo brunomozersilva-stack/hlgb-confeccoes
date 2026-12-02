@@ -9,11 +9,19 @@ const db={projectionInvoices:[{id:'n',client:'Click Sophia',value:1000,paid:200,
  paymentHistory:[{value:50,method:'PIX'}],noteReady:true}],
  finance:[{id:'f',type:'Receber',projectionInvoiceId:'n',paid:200,remaining:800,value:1000,status:'Pendente'},
   {id:'fo',type:'Receber',orderId:'o',paid:50,remaining:250,value:300,status:'Pendente'}]};
-let writes=[],failModule='',failNext=false;
-const w={db,addEventListener(){},renderNotes9214(){},renderOrderNotes(){},orderRemaining(o){return o.total-o.received},
+let writes=[],failModule='',failNext=false,readMode='ok';
+const remoteRows=new Map();
+const w={db,cloudRequest:async(query,opts)=>{
+  assert.equal(opts.method,'GET');const m=decodeURIComponent(query.match(/module=eq\.([^&]+)/)[1]),id=decodeURIComponent(query.match(/entity_id=eq\.([^&]+)/)[1]);
+  const row=remoteRows.get(m+'|'+id);if(!row)return [];
+  const proof={module:m,entity_id:id,revision:1,deleted_at:null,data:JSON.parse(JSON.stringify(row))};
+  if(readMode==='ambiguous')return [proof,proof];if(readMode==='wrong-id')proof.data.id='wrong';if(readMode==='no-revision')delete proof.revision;if(readMode==='credit')proof.data.acertoCreditTotalV9565=999;
+  return [proof];
+ },addEventListener(){},renderNotes9214(){},renderOrderNotes(){},orderRemaining(o){return o.total-o.received},
  openAcerto(){},hlgbRecordSaveWithRetry:async(module,id,row)=>{
   writes.push({module,id,data:JSON.parse(JSON.stringify(row))});
   if(module===failModule||failNext){failNext=false;return {applied:false,reason:'Erro simulado de gravação'};}
+  remoteRows.set(module+'|'+id,JSON.parse(JSON.stringify(row)));
   return {applied:true,data:JSON.parse(JSON.stringify(row))};
  }};
 const sandbox={console,setTimeout(){return 0},window:w,document:{},Date,Math};
@@ -29,6 +37,18 @@ const amounts=()=>api.moneyState(db.projectionInvoices[0],'projection');
  assert.equal(JSON.stringify(db),initial,'local WAL prevents writes');
  assert.equal(writes.length,0,'no cloud write before WAL guard');
  pending=[];
+ const independent=w.cloudRequest;delete w.cloudRequest;
+ await assert.rejects(()=>api.saveAction('projection','n','note',{text:'Sem releitura'}),/Consulta independente/);
+ assert.equal(writes.length,0);assert.equal(JSON.stringify(db),initial);
+ w.cloudRequest=independent;
+ for(const mode of ['ambiguous','wrong-id','no-revision','credit']){
+  readMode=mode;
+  const nWrites=writes.length;
+  await assert.rejects(()=>api.saveAction('projection','n','note',{text:'Prova divergente'}),/prova completa|não ficou igual/);
+  assert.equal(writes.length,nWrites+1,'no mirror write without canonical proof');
+  assert.equal(JSON.stringify(db),initial,'unverified save must not update local copy');
+ }
+ readMode='ok';
  failNext=true;
  await assert.rejects(()=>api.saveAction('projection','n','return',{value:250,reason:'Peças devolvidas',date:'2026-11-12'}),/Erro simulado/);
  assert.equal(JSON.stringify(db),initial,'no local mutation if the cloud rejects a return');
