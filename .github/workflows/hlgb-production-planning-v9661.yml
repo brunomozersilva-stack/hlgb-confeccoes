@@ -27,6 +27,7 @@ jobs:
       - run: node tests/hlgb-production-planning-v9661-joint-lot.cjs
       - run: node tests/hlgb-production-planning-v9661-selection-view.cjs
       - run: node tests/hlgb-integration-v9651.cjs
+      - run: node tests/hlgb-production-planning-v9661-lazy-contract.cjs
   browser:
     runs-on: ubuntu-24.04
     strategy:
@@ -45,3 +46,7 @@ jobs:
       - env:
           HLGB_BROWSER: ${{ matrix.browser }}
         run: node tests/hlgb-production-planning-v9661-operational-access.cjs
+
+      - env:
+          HLGB_BROWSER: ${{ matrix.browser }}
+        run: node tests/hlgb-production-planning-v9661-lazy-browser.cjs
