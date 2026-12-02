@@ -12,9 +12,17 @@ function fixedRenderProduction(){
   const makeTable=(headers,rows)=>typeof table==='function'?table(headers,rows):'<div style="overflow-x:auto"><table><thead><tr>'+headers.map(x=>'<th>'+escapeText(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
   const safeId=v=>escapeText(JSON.stringify(typeof v==='number'&&Number.isFinite(v)?v:String(v??'')));
   const f=document.getElementById('prodFilter')?.value||'';
+  const id=x=>String(x??'').trim(),norm=x=>id(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const live=x=>x&&typeof x==='object'&&!Array.isArray(x)&&!x.deleted_at&&!x.deletedAt&&x.deleted!==true&&x._deleted!==true&&x.tombstone!==true&&!['cancelado','cancelada','consolidado'].includes(norm(x.stage||x.status));
+  const index=rows=>{const m=new Map();for(const x of Array.isArray(rows)?rows:[]){const k=id(x?.id);if(live(x)&&k)m.set(k,m.has(k)?null:x)}return m};
+  const models=index(source.products),cuts=index(source.cuts),production=index(source.production);
+  let ambiguousRows9962=0;
+  function modelName(p,ord){const c=cuts.get(id(p.cutId));const direct=id(p.productId),fromCut=c&&id(c.orderId)===id(p.orderId)?id(c.productId):'';if(direct&&fromCut&&direct!==fromCut)return id(p.product)||'Modelo a conferir';const k=direct||fromCut;return id(models.get(k)?.name)||id(p.product)||(!k&&ord&&typeof orderProductSummary==='function'?orderProductSummary(ord):'Modelo a conferir')||'-'}
   let invalidRows9916=0;
   const arr=source.production.filter(p=>{
     if(!p||typeof p!=='object'||Array.isArray(p)){invalidRows9916++;return false}
+    if(!live(p))return false;
+    if(!id(p.id)||production.get(id(p.id))!==p){ambiguousRows9962++;return false}
     try{const doneByQty=(+p.planned||0)>0&&(+p.done||0)>=(+p.planned||0);return !doneByQty&&!(typeof hlgbProductionDone9196==='function'&&hlgbProductionDone9196(p))&&(!f||p.stage===f)}
     catch(e){return !((+p.planned||0)>0&&(+p.done||0)>=(+p.planned||0))&&(!f||p.stage===f)}
   });
@@ -23,7 +31,7 @@ function fixedRenderProduction(){
     return [
       escapeText(p.op||'-'),
       escapeText(p.client||ord?.client||'-'),
-      escapeText(ord&&typeof orderProductSummary==='function'?orderProductSummary(ord):(p.product||'-')),
+      escapeText(modelName(p,ord)),
       (+p.planned||0).toLocaleString('pt-BR'),
       (+p.done||0).toLocaleString('pt-BR'),
       Math.max(0,(+p.planned||0)-(+p.done||0)).toLocaleString('pt-BR'),
@@ -35,9 +43,14 @@ function fixedRenderProduction(){
       `${ord?`<button type="button" class="secondary" onclick="viewOrderDetails(${safeId(ord.id)})">Ver pedido</button> `:''}<button type="button" class="secondary" onclick="openProductionDestination(${safeId(p.id)})">Definir local</button> ${typeof window.splitProduction==='function'?`<button type="button" class="secondary" onclick="splitProduction(${safeId(p.id)})">↔ Dividir produção</button> `:''}<button type="button" class="secondary" onclick="advanceProd(${safeId(p.id)})">+ produção</button>`
     ];
   });
-  el.innerHTML=(invalidRows9916?'<div role="alert" class="sub">'+invalidRows9916+' registro(s) de produção com formato inválido. Não foram excluídos; confira no Auditor.</div>':'')+(rows.length
+  const html=(invalidRows9916?'<div role="alert" class="sub">'+invalidRows9916+' registro(s) de produção com formato inválido. Não foram excluídos; confira no Auditor.</div>':'')+(ambiguousRows9962?'<div role="alert" class="sub">'+ambiguousRows9962+' registro(s) com identidade duplicada ou ausente. Confira no Auditor; nenhuma atribuição automática.</div>':'')+(rows.length
     ? makeTable(['OP','Cliente','Produto','Planejado','Produzido','Falta','Local de produção','Enviado em','Previsão entrega','Prioridade','Etapa','Ações'],rows)
     : '<div class="empty">Nenhum corte finalizado aguardando produção.</div>');
+  // Preserve action buttons and focus if a remote redraw has identical visible content.
+  // Cache is valid only while the original root nodes are still mounted.
+  const nodes=el.__hlgbProductionNodes9962;
+  if(el.__hlgbProductionHtml9962===html&&nodes&&nodes.length===el.childNodes?.length&&nodes.every((n,i)=>el.childNodes[i]===n))return;
+  el.innerHTML=html;el.__hlgbProductionHtml9962=html;el.__hlgbProductionNodes9962=Array.from(el.childNodes||[]);
 }
 function install(){
   if(typeof window.renderProduction!=='function')return false;
