@@ -16,7 +16,22 @@ const window={HLGB_RELEASE_VERSION:'93.48',addEventListener(){},hlgb955FlushSile
   if(q.includes('data->>cutProductKey=eq.'))return [{module:'production',entity_id:'1793032752538',data:remote,deleted_at:null,revision:5,updated_at:'2026-10-26T16:26:22Z'}];
   return [];
 }};
-const context={window,localStorage,navigator:{onLine:true},document:{getElementById:id=>id==='appShell'?{}:null,querySelector:()=>null},getComputedStyle:()=>({display:'block'}),console,structuredClone:global.structuredClone,URL,Promise,Date,JSON,Object,Array,String,Number,Math,encodeURIComponent,setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){}};
+// An empty readable database is evidence; an unavailable one is not.
+let idbUnavailable=false;
+const indexedDB={open(){
+ const request={};
+ Promise.resolve().then(()=>{
+  if(idbUnavailable){request.onerror?.();return}
+  request.result={objectStoreNames:{contains:name=>name==='entries'},close(){},
+   transaction(store,mode){
+    assert.strictEqual(store,'entries');assert.strictEqual(mode,'readonly');
+    return {objectStore(){return {getAll(){const get={};Promise.resolve().then(()=>{get.result=[];get.onsuccess?.()});return get}}}};
+   }};
+  request.onsuccess?.();
+ });
+ return request;
+}};
+const context={window,localStorage,indexedDB,navigator:{onLine:true},document:{getElementById:id=>id==='appShell'?{}:null,querySelector:()=>null},getComputedStyle:()=>({display:'block'}),console,structuredClone:global.structuredClone,URL,Promise,Date,JSON,Object,Array,String,Number,Math,encodeURIComponent,setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){}};
 vm.createContext(context);
 vm.runInContext(src,context,{filename:'release-wal-single-authority-v9339.js'});
 
@@ -29,6 +44,12 @@ assert.strictEqual(api.sameProductionReplacement({...remote,cutProductKey:'outro
 
 store.set('hlgb_durable_wal_v1',JSON.stringify({version:1,entries:{'production|1793032272043':{key:'production|1793032272043',opId:'op-1',module:'production',id:'1793032272043',deleted:false,data:pending}}}));
 (async()=>{
+  idbUnavailable=true;
+  const blocked=await api.pruneConfirmed(true,8);
+  assert.strictEqual(blocked.removed,0,'Falha de leitura não autoriza poda');
+  assert.strictEqual(blocked.reason,'indexeddb-unavailable');
+  assert.strictEqual(store.has('hlgb_durable_wal_v1'),true,'WAL deve permanecer após falha de leitura');
+  idbUnavailable=false;
   const result=await api.pruneConfirmed(true,8);
   assert.strictEqual(result.removed,1,'WAL equivalente confirmado deveria ser podado');
   assert.strictEqual(result.equivalent.length,1,'Poda deve registrar substituição equivalente');
