@@ -141,6 +141,15 @@ async function scenario(remote,available=true,idbRows=[sample],reviewAll=false,c
   assert.equal(modified.full.status,'snapshot-changed');assert.equal(modified.full.matched,0);assert.equal(modified.full.unverified,1);assert.equal(modified.full.removed,0);assert.equal(modified.fullReviewWrites,0);
  }
  const duplicate=await scenario(()=>Array.from({length:2},()=>({module:'routePlans',entity_id:'route-1',revision:1,deleted_at:null,data:sample.data})));assert.equal(duplicate.out.walProof.status,'partially-unverified');assert.equal(duplicate.out.walProof.matched,0);assert.equal(duplicate.out.walProof.unverified,1);assert.equal(duplicate.out.walProof.removed,0);
+ const reused=await scenario(sample.data,true,[sample,{...sample,key:'alternate',opId:'op-two',data:{...sample.data,driver:'Other intent'}},{...sample,key:'alternate2',opId:'op-three'}],true);
+ assert.equal(reused.full.checked,3);assert.equal(reused.full.remoteRequests,1);assert.equal(reused.full.reusedRemoteReads,2);assert.equal(reused.full.matched,2);assert.equal(reused.full.different,1);assert.equal(reused.full.removed,0);
+ const collision=await scenario(sample.data,true,[sample,{...sample,key:'alternate'}],true);
+ assert.equal(collision.full.matched,0);assert.equal(collision.full.unverified,2);assert.equal(collision.full.remoteRequests,0);assert(collision.full.items.every(x=>x.status==='duplicate-local-opid'));
+ const malformed=await scenario(sample.data,true,[{...sample,data:null},{...sample,opId:'op-other',data:{...sample.data,id:'wrong'}}],true);
+ assert.equal(malformed.full.unverified,2);assert.equal(malformed.full.remoteRequests,0);assert(malformed.full.items.every(x=>x.status==='invalid-local-payload'));
+ const beyond=await scenario(sample.data,true,[sample,...Array.from({length:8},(_,i)=>({...sample,key:'k'+i,id:'id-'+i,opId:'distinct-'+i,data:{id:'id-'+i}})),{...sample,key:'duplicate-outside'}]);
+ assert.equal(beyond.out.walProof.items[0].status,'duplicate-local-opid','duplicate outside routine limit must invalidate identity');
+ assert.equal(beyond.out.walProof.removed,0);
  const disconnected=await scenario(sample.data,false);
  assert.equal(disconnected.out.walProof.status,'cloud-api-unavailable');
  assert.equal(disconnected.out.walProof.attempted,false);

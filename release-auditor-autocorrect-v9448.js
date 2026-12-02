@@ -227,6 +227,7 @@ function walReviewText9593(r){
   ' · Diferentes: '+Number(r?.different||0)+' · Ausentes: '+Number(r?.missing||0)+
   ' · Sem prova: '+Number(r?.unverified||0)+' · Removidas: 0. Status: '+sid(r?.status||'desconhecido')+'.'+
    (r?.snapshotStable===false?' A fila mudou ou não foi relida; refaça a conferência.':'')+
+   ((r?.items||[]).some(x=>x.status==='duplicate-local-opid'||x.status==='invalid-local-payload')?' Existem operações com identificação duplicada ou conteúdo local inválido. Preserve-as e confira a origem; não reenviar automaticamente.':'')+
    (Number(r?.routeDuplicateReview9595?.duplicateCopies)>0?' ATENÇÃO: '+Number(r.routeDuplicateReview9595.duplicateCopies)+' cópias adicionais de rotas equivalentes na WAL; não reenviar tudo sem conciliação.':'');
 }
 function downloadWalReview9593(result=state.lastWalReview9593){
@@ -237,6 +238,7 @@ function downloadWalReview9593(result=state.lastWalReview9593){
   missing:result.missing,unverified:result.unverified,removed:0,status:result.status,
   snapshotStable:result.snapshotStable??null,currentTotal:result.currentTotal??null,
   remoteDurationMs:Number.isFinite(result?.remoteDurationMs)?result.remoteDurationMs:null,parallelism:result?.parallelism??null,
+  remoteRequests:Number.isSafeInteger(result?.remoteRequests)?result.remoteRequests:null,reusedRemoteReads:Number.isSafeInteger(result?.reusedRemoteReads)?result.reusedRemoteReads:null,
   items:(result.items||[]).map(x=>({module:x.module,id:x.id,opId:x.opId,status:x.status,
    revision:x.revision,remoteDeleted:x.remoteDeleted,
    differentFields:Array.isArray(x.differentFields)?x.differentFields:[]})),
