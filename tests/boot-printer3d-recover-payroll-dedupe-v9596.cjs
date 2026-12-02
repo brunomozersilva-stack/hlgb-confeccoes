@@ -76,3 +76,13 @@ test('both optional 3D modules and recoverer are loaded once in canonical boot l
 });
 
 test('failed optional script can retry without concurrent duplicates',()=>{const x=scenario(true),api=x.win.hlgbPrinter3dModuleRecovery9596;x.flush();assert.equal(x.scripts.length,2);x.scripts[0].onerror();api.check('immediate');assert.equal(x.scripts.length,2);assert.equal(api.status().failed.length,1);assert.equal(x.writes.length,0)});
+
+
+test('canonical loader preserves exactly one persistence 3D script when the base already includes it',()=>{
+ const start=loader.indexOf('const payrollGuardInBase='),end=loader.indexOf('function lazyPersonnel9906(',start);
+ assert(start>=0&&end>start);
+ const apply=h=>new Function('h','files',loader.slice(start,end)+';return appendFiles')(h,['release-printer3d-persistence-v9431.js','release-payroll-reliable-save-guard-v9344.js','release-printer3d-cloud-hydration-v9517.js']);
+ assert.equal(apply('<script src="./release-printer3d-persistence-v9431.js?fresh=1"></script>').includes('release-printer3d-persistence-v9431.js'),false);
+ for(const html of ['','<p>release-printer3d-persistence-v9431.js</p>','<!--<script src="release-printer3d-persistence-v9431.js"></script>-->'])assert.equal(apply(html).filter(f=>f==='release-printer3d-persistence-v9431.js').length,1);
+ assert.deepEqual(apply('<script src="release-payroll-reliable-save-guard-v9344.js"></script><script src="release-printer3d-persistence-v9431.js"></script>'),['release-printer3d-cloud-hydration-v9517.js']);
+});

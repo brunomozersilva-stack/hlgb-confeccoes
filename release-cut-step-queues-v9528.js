@@ -37,12 +37,19 @@ function trackingSources(index=queueIndex9713()){
  return rows.sort((a,b)=>sid(b.c.finishedAtTime||b.c.finishedAt||b.c.date)
    .localeCompare(sid(a.c.finishedAtTime||a.c.finishedAt||a.c.date)));
 }
+const assignmentKey9943=p=>JSON.stringify([sid(p.cutId),sid(p.orderId),sid(p.productId)]);
 function queueIndex9713(){
- const cuts=new Map(),prodByCut=new Map(),orders=new Map();
+ const cuts=new Map(),prodByCut=new Map(),orders=new Map(),prodById=new Map(),assignedTotals=new Map();
  for(const c of arr('cuts')){const id=sid(c?.id);if(id)cuts.set(id,cuts.has(id)?null:c)}
  for(const o of arr('orders')){const id=sid(o?.id);if(id)orders.set(id,orders.has(id)?null:o)}
- for(const p of arr('production')){const id=sid(p?.cutId);if(!id)continue;if(!prodByCut.has(id))prodByCut.set(id,[]);prodByCut.get(id).push(p)}
- return {cuts,orders,prodByCut};
+ const production=arr('production');
+ for(const p of production){const pid=sid(p?.id);if(pid)prodById.set(pid,prodById.has(pid)?null:p);const id=sid(p?.cutId);if(!id)continue;if(!prodByCut.has(id))prodByCut.set(id,[]);prodByCut.get(id).push(p)}
+ for(const p of production){if(!activeRow9709(p)||!assigned(p)||!p.cutId||!p.orderId||!p.productId)continue;
+  const key=assignmentKey9943(p),total=assignedTotals.get(key)||{qty:0,valid:true},qty=Number(p.planned),pid=sid(p.id);
+  if(!pid||prodById.get(pid)!==p||!Number.isSafeInteger(qty)||qty<=0||!Number.isSafeInteger(total.qty+qty))total.valid=false;else total.qty+=qty;
+  assignedTotals.set(key,total);
+ }
+ return {cuts,orders,prodByCut,prodById,assignedTotals};
 }
 function pendingAssignedByCut(c,index=queueIndex9713()){
  // Nunca esconder o saldo de uma atribuição parcial. Só suprimir linhas antigas
@@ -52,10 +59,8 @@ function pendingAssignedByCut(c,index=queueIndex9713()){
  if(!activeRow9709(cut)||norm(cut.status)!=='finalizado'||(cut.productId&&sid(cut.productId)!==sid(c.productId)))return false;
  const actual=Number(cut.pieces||0);
  if(!(actual>0))return false;
- const rows=(index.prodByCut.get(sid(c.cutId))||[]).filter(p=>activeRow9709(p)&&
-  sid(p.productId)===sid(c.productId)&&sid(p.orderId)===sid(c.orderId)&&assigned(p));
- const ids=new Set();let sent=0;for(const p of rows){const id=sid(p.id),qty=Number(p.planned);if(!id||ids.has(id)||!Number.isSafeInteger(qty)||qty<=0)return false;ids.add(id);sent+=qty;}
- return sent===actual; // over-allocation is inconsistent, not proof of completion
+ const total=index.assignedTotals.get(assignmentKey9943(c));
+ return Number.isSafeInteger(actual)&&!!total&&total.valid&&total.qty===actual; // over-allocation or ambiguous ID never proves completion
 }
 function pendingProductionRows(index=queueIndex9713()){
  return arr('production').filter(p=>isAwaiting(p)&&!pendingAssignedByCut(p,index));
@@ -71,7 +76,14 @@ function waitingTrackingRows(){
   const o=index.orders.get(sid(p.orderId))||null;
   return {c,o,p};
  });
- const empty=trackingSources(index).filter(r=>!r.p);
+ // Waiting mode only needs cuts without any active production, not a sorted full history.
+ const empty=[];
+ for(const c of arr('cuts')){
+  if(!activeRow9709(c)||norm(c.status)!=='finalizado'||c.hiddenByModelSplitV1===true||c.modelSplitParentV1===true)continue;
+  if((index.prodByCut.get(sid(c.id))||[]).some(p=>activeRow9709(p)&&Number(p.planned)>0))continue;
+  empty.push({c,o:index.orders.get(sid(c.orderId))||null,p:null});
+ }
+ empty.sort((a,b)=>sid(b.c.finishedAtTime||b.c.finishedAt||b.c.date).localeCompare(sid(a.c.finishedAtTime||a.c.finishedAt||a.c.date)));
  queueEvidence9709={observed:true,waiting:pending.length,missingProduction:empty.length,source:'local-observation',remoteConfirmed:false,at:new Date().toISOString()};
  return [...pending,...empty];
 }
@@ -98,17 +110,18 @@ function trackingSignature9940(rows){
  if(!box||!search||typeof box.querySelectorAll!=='function')return null;
  return {box,key:signature9940(rows,showAlreadyAssigned,search.value||'')};
 }
-function samePaint9940(element,key){return !!element&&element.__hlgbDestinationPaint9940===key&&element.childNodes?.length>0}
+function rememberPaint9943(element,key){if(!element)return;element.__hlgbDestinationPaint9940=key;element.__hlgbDestinationNodes9943=Array.from(element.childNodes||[])}
+function samePaint9940(element,key){const nodes=element?.__hlgbDestinationNodes9943;return !!element&&element.__hlgbDestinationPaint9940===key&&!!nodes?.length&&nodes.length===element.childNodes?.length&&nodes.every((n,i)=>element.childNodes[i]===n)}
 function decorateDestinationPrint9940(){
  const api=window.hlgbCutOrganization;
  if((window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942)||window.__HLGB_AUTH_READY!==true||typeof api?.cutActionProof9820!=='function'||typeof api?.openFullCutChecklist9820!=='function')return;
- const idx=api.cutIndex9709();
+ const idx=api.cutIndex9709(),productionIndex=queueIndex9713().prodById;
  const roots=[document.getElementById('cutTrackRows9173'),document.getElementById('cutAssignmentQueue')].filter(Boolean);
  for(const root of roots){
   for(const action of root.querySelectorAll?.('button[onclick]')||[]){
    const match=sid(action.getAttribute('onclick')).match(/^\s*openCutAssignment\(\s*['"]?(\d+)['"]?\s*\)\s*;?\s*$/);
    if(!match)continue;
-   const matches=arr('production').filter(p=>sid(p.id)===match[1]),p=matches.length===1?matches[0]:null;
+   const p=productionIndex.get(match[1]);
    if(!p||!isAwaiting(p))continue;
    const cut=idx.cuts.get(sid(p.cutId));if(!cut)continue;
    const host=action.parentElement;if(!host||host.querySelector('[data-hlgb-print-destination9940]'))continue;
@@ -133,8 +146,8 @@ if(typeof oldFilter==='function'&&!oldFilter.__hlgbStepQueue9528){
   const paint=trackingSignature9940(window.__cutTrackRows9173);
   if(paint&&samePaint9940(paint.box,paint.key)){updateTrackingTitle();decorateDestinationPrint9940();return}
   const out=oldFilter.apply(this,arguments);
-  if(paint)paint.box.__hlgbDestinationPaint9940=paint.key;
   decorateDestinationPrint9940();
+  if(paint)rememberPaint9943(paint.box,paint.key);
   // Legacy renderTracking9173 can invoke its own renderer without going through
   // the exported render wrapper. Always restore the active mode here as well.
   updateTrackingTitle();
@@ -195,8 +208,10 @@ if(typeof oldQueue==='function'&&!oldQueue.__hlgbStepQueue9528){
   if((window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942)){deferQueue9940();return}
   const box=document.getElementById('cutAssignmentQueue'),cards=document.getElementById('cutAssignmentCards');
   const index=queueIndex9713(),pending=pendingProductionRows(index),key=signature9940(pending.map(p=>({p,c:index.cuts.get(sid(p.cutId)),o:index.orders.get(sid(p.orderId))})),false,'');
-  let out;if(!samePaint9940(box,key)||cards&&!samePaint9940(cards,key)){out=oldQueue.apply(this,arguments);if(box)box.__hlgbDestinationPaint9940=key;if(cards)cards.__hlgbDestinationPaint9940=key}
+  let out;const repaint=!samePaint9940(box,key)||cards&&!samePaint9940(cards,key);
+  if(repaint)out=oldQueue.apply(this,arguments);
   decorateDestinationPrint9940();
+  if(repaint){rememberPaint9943(document.getElementById('cutAssignmentQueue'),key);rememberPaint9943(document.getElementById('cutAssignmentCards'),key)}
   // Atualiza a segunda lista após atribuição salva, sem alterar o estado de produção.
   try{if(document.getElementById('cutTracking9173')&&
     typeof window.filterCutTracking9173==='function')
@@ -282,11 +297,11 @@ if(typeof oldOpen9713==='function'&&!oldOpen9713.__hlgbDestination9713){
 window.hlgbCutStepQueues9528={version:V,hasDestination,assigned,isAwaiting,
  pendingTrackingRow,trackingSources,waitingTrackingRows,pendingAssignedByCut,pendingProductionRows,updateTrackingTitle,
  status:()=>({...queueEvidence9709}),selectorStatus9713:()=>({...selectorEvidence9713}),decorateSelector9713,refreshOpenDestination9846,
- showAssigned:()=>showAlreadyAssigned,originalPending:oldPending,signature9940,samePaint9940};
+ showAssigned:()=>showAlreadyAssigned,originalPending:oldPending,signature9940,samePaint9940,rememberPaint9943};
 try{if(typeof window.hlgbAfterLogin==='function')window.hlgbAfterLogin(()=>{
  try{window.renderCutAssignmentQueue?.();window.renderCutTracking9173?.()}catch(_){}
 },0)}catch(_){}
 window.addEventListener?.('focus',refreshOpenDestination9846);document.addEventListener?.('visibilitychange',refreshOpenDestination9846);
-window.addEventListener?.('hlgb:logout',()=>{epoch9940++;scheduled9940=false;stopDestinationWatch9846();for(const id of ['cutTrackRows9173','cutAssignmentQueue','cutAssignmentCards']){const el=document.getElementById(id);if(el)delete el.__hlgbDestinationPaint9940}queueEvidence9709={observed:false,waiting:null,missingProduction:null,source:'local-observation',remoteConfirmed:false};showAlreadyAssigned=false;selectorEvidence9713={observed:false,compatible:null,services:null,classification:'not-observed'}});
+window.addEventListener?.('hlgb:logout',()=>{epoch9940++;scheduled9940=false;stopDestinationWatch9846();for(const id of ['cutTrackRows9173','cutAssignmentQueue','cutAssignmentCards']){const el=document.getElementById(id);if(el){delete el.__hlgbDestinationPaint9940;delete el.__hlgbDestinationNodes9943}}queueEvidence9709={observed:false,waiting:null,missingProduction:null,source:'local-observation',remoteConfirmed:false};showAlreadyAssigned=false;selectorEvidence9713={observed:false,compatible:null,services:null,classification:'not-observed'}});
 console.info('[HLGB] '+V+' avanço automático das filas ativo (histórico preservado)');
 })();
