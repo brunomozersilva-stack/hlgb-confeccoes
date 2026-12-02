@@ -143,6 +143,15 @@ function duplicateRouteReplayKeys9966(items){
  for(const group of groups.values())if(new Set(group.map(x=>x.id)).size>1)for(const x of group)blocked.add(x.key);
  return blocked;
 }
+// Shared with the legacy transport, which remains the active scheduler's
+// fallback. Require the exact queued intent from a fresh two-store read.
+async function routeReplayAllowed9966(op){
+ if(op?.module!=='routePlans'||op.deleted===true)return false;
+ try{
+  const entries=await combinedEntries(),key=sid(op.key);
+  return !!key&&sameOperation(entries[key],op,key)&&!duplicateRouteReplayKeys9966(Object.entries(entries)).has(key);
+ }catch(_){return false}
+}
 async function run(reason='manual',force=false){if(state.busy||navigator.onLine===false||!loggedIn()||(!force&&editing()))return false;state.busy=true;const results=[];try{const items=Object.entries(await combinedEntries());if(!items.length)return true;state.runs++;state.lastRunAt=new Date().toISOString();state.lastError='';const duplicateRoutes=duplicateRouteReplayKeys9966(items);for(const [key,op] of items){if(duplicateRoutes.has(key)){results.push({key,ok:false,blocked:true,reason:'route-duplicate-intent-review'});continue}if(!op?.module||op?.id==null){results.push({key,ok:false,reason:'entrada-invalida'});continue}results.push(await replayOne(key,op))}const left=await combinedEntries();const remainingKeys=Object.keys(left);
  state.lastResult={reason,at:new Date().toISOString(),results,remaining:remainingKeys.length,remainingKeys:remainingKeys.slice(0,30)};
  state.postReplayFullSyncSuppressed++;return state.lastResult.remaining===0&&results.every(r=>r.ok===true)}catch(e){state.lastError=sid(e?.message||e);return false}finally{state.busy=false;state.currentKey='';state.currentSince=''}}
@@ -163,7 +172,7 @@ function boot(){
 }
 function tryBoot(){if(state.booted)return true;if(loggedIn())return boot();return false}
 function payrollMonthGuardReady(){return !!window.HLGB_PAYROLL_MONTH_WAL_9334}
-window.hlgbWalConfirmedReplay9333={version:V,state,run,boot,tryBoot,pending:()=>Object.keys(readWal().entries||{}).length,timeoutMs:SAVE_TIMEOUT_MS,payrollMonthGuardReady};
+window.hlgbWalConfirmedReplay9333={version:V,state,run,boot,tryBoot,routeReplayAllowed9966,pending:()=>Object.keys(readWal().entries||{}).length,timeoutMs:SAVE_TIMEOUT_MS,payrollMonthGuardReady};
 if(!delegatedScheduler){
  window.addEventListener('online',()=>{tryBoot();run('online',true).catch(()=>{})});
  window.addEventListener('focus',()=>{tryBoot();run('focus',false).catch(()=>{})});
