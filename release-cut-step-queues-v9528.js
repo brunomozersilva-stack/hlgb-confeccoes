@@ -112,27 +112,88 @@ function trackingSignature9940(rows){
 }
 function rememberPaint9943(element,key){if(!element)return;element.__hlgbDestinationPaint9940=key;element.__hlgbDestinationNodes9943=Array.from(element.childNodes||[])}
 function samePaint9940(element,key){const nodes=element?.__hlgbDestinationNodes9943;return !!element&&element.__hlgbDestinationPaint9940===key&&!!nodes?.length&&nodes.length===element.childNodes?.length&&nodes.every((n,i)=>element.childNodes[i]===n)}
-function decorateDestinationPrint9940(){
+// Exact model and cut identity; never use a sibling's cut or an arbitrary first match.
+function productionCut9954(p,index=queueIndex9713()){
+ if(!activeRow9709(p)||!sid(p.id)||index.prodById.get(sid(p.id))!==p)return null;
+ const c=index.cuts.get(sid(p.cutId));
+ if(!activeRow9709(c)||norm(c.status)!=='finalizado'||c.modelSplitParentV1||c.hiddenByModelSplitV1||!sid(c.productId)||!sid(c.orderId)||sid(c.productId)!==sid(p.productId)||sid(c.orderId)!==sid(p.orderId))return null;
+ return c;
+}
+function allowPostCut9954(){return window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('corte')===true}
+function addPostCutActions9954(host,productionId,cutId){
+ if(!host?.querySelector||!allowPostCut9954())return false;
+ const p=currentProduction({id:productionId}),c=productionCut9954(p);
+ if(!c||sid(c.id)!==sid(cutId))return false;
  const api=window.hlgbCutOrganization;
- if((window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942)||window.__HLGB_AUTH_READY!==true||typeof api?.cutActionProof9820!=='function'||typeof api?.openFullCutChecklist9820!=='function')return;
- const idx=api.cutIndex9709(),productionIndex=queueIndex9713().prodById;
- const roots=[document.getElementById('cutTrackRows9173'),document.getElementById('cutAssignmentQueue')].filter(Boolean);
+ const defs=[['check','Checklist completo',api?.openFullCutChecklist9820],['print','Imprimir checklist do corte',api?.printCutChecklist9824],['weight','Registrar / consultar pesagem',window.hlgbCutWeight9579?.show]];
+ for(const [key,label,fn] of defs){
+  if(typeof fn!=='function')continue;
+  const existing=host.querySelector('[data-hlgb-post-cut9954="'+key+'"]');
+  if(existing&&existing.dataset.productionId===sid(productionId)&&existing.dataset.cutId===sid(cutId))continue;
+  existing?.remove();
+  const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label;b.dataset.hlgbPostCut9954=key;b.dataset.productionId=sid(productionId);b.dataset.cutId=sid(cutId);
+  b.title='Ficha do corte completo; não representa apenas uma atribuição parcial';
+  b.onclick=()=>{
+   const fresh=currentProduction({id:productionId}),cut=productionCut9954(fresh);
+   if(!host.isConnected||!allowPostCut9954()||!cut||sid(cut.id)!==sid(cutId)){alert('A produção ou corte mudou. Confira a lista atual.');return}
+   if(cut.modelSplitChildV1&&window.hlgbCutModelSplit?.competingModelCuts?.(cut)?.length>1){alert('Corte duplicado: confira a identidade antes de continuar.');return}
+   return fn(cut.id);
+  };
+  host.appendChild(b);
+ }
+ if(typeof api?.addMaterialAction9937==='function'){
+  api.addMaterialAction9937(host,c.id,()=>{const fresh=productionCut9954(currentProduction({id:productionId}));return host.isConnected&&allowPostCut9954()&&!!fresh&&sid(fresh.id)===sid(cutId)});
+  const material=host.querySelector('[data-hlgb-material-action9937]');
+  if(material)material.textContent='Pesagem por matéria-prima';
+ }
+ return true;
+}
+function decorateDestinationPrint9940(){
+ if(window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942||!allowPostCut9954())return;
+ const index=queueIndex9713();
+ const roots=['cutTrackRows9173','cutAssignmentQueue','productionTable','productionHubTable'].map(id=>document.getElementById(id)).filter(Boolean);
  for(const root of roots){
   for(const action of root.querySelectorAll?.('button[onclick]')||[]){
-   const match=sid(action.getAttribute('onclick')).match(/^\s*openCutAssignment\(\s*['"]?(\d+)['"]?\s*\)\s*;?\s*$/);
+   const match=sid(action.getAttribute('onclick')).match(/^\s*(?:openCutAssignment|openProductionDestination|advanceProd|splitProduction)\(\s*['"]?(\d+)['"]?\s*\)\s*;?\s*$/);
    if(!match)continue;
-   const p=productionIndex.get(match[1]);
-   if(!p||!isAwaiting(p))continue;
-   const cut=idx.cuts.get(sid(p.cutId));if(!cut)continue;
-   const host=action.parentElement;if(!host||host.querySelector('[data-hlgb-print-destination9940]'))continue;
-   const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Checklist / imprimir';button.dataset.hlgbPrintDestination9940='1';
-   button.onclick=()=>{
-    const fresh=arr('production').filter(x=>sid(x.id)===match[1]);if(fresh.length!==1||!isAwaiting(fresh[0])||sid(fresh[0].cutId)!==sid(cut.id))return alert('A produção mudou. Confira a fila atual.');
-    api.openFullCutChecklist9820(cut.id);
-   };
-   host.appendChild(button);
+   const p=index.prodById.get(match[1]),cut=productionCut9954(p,index);
+   if(!cut)continue;
+   addPostCutActions9954(action.parentElement,p.id,cut.id);
   }
  }
+}
+function trackingView9954(box,rows,search){
+ // Use one stable, exact-ID view rather than rebuilding from the legacy filtered lists.
+ if(!box||typeof box.replaceChildren!=='function'||typeof document.createElement!=='function')return false;
+ const products=new Map(arr('products').map(p=>[sid(p.id),p]));
+ const locations=new Map(arr('productionLocations').map(p=>[sid(p.id),p]));
+ const factions=new Map(arr('factionMasters').map(p=>[sid(p.id),p]));
+ const q=norm(search).replace(/#/g,'');
+ const view=rows.map(({c,o,p})=>{
+  const model=products.get(sid(p?.productId||c.productId))?.name||p?.product||c.product||'Modelo a conferir';
+  const order=sid(o?.orderNumber||o?.number||c.orderId||'—'),client=o?.client||p?.client||c.client||'—';
+  const dest=p?.factionId?(factions.get(sid(p.factionId))?.name||'Facção a conferir'):p?.productionLocationId?(locations.get(sid(p.productionLocationId))?.name||'Local a conferir'):p?'Aguardando destino':'Produção não localizada';
+  return {c,o,p,model,order,client,dest};
+ }).filter(r=>!q||norm([r.model,r.order,r.client,r.dest,r.c.id,r.p?.id].join(' ')).includes(q));
+ const key=JSON.stringify(view.map(r=>[sid(r.c.id),sid(r.p?.id),r.model,r.order,r.client,r.dest,r.p?.planned??r.c.pieces,r.c.finishedAt||r.c.date,sid(r.p?.factionId),sid(r.p?.productionLocationId),r.p?.stage,r.c.status,r.p?.productId,r.c.productId]));
+ if(samePaint9940(box,key)){for(const row of box.querySelectorAll?.('[data-hlgb-tracking-production9954]')||[])addPostCutActions9954(row.querySelector('[data-hlgb-tracking-actions9954]'),row.dataset.hlgbTrackingProduction9954,row.dataset.cutId);return true}
+ const nodes=[],el=(tag,text,parent)=>{const n=document.createElement(tag);n.textContent=text;if(parent)parent.appendChild(n);return n};
+ const index=queueIndex9713();
+ for(const r of view){
+  const row=el('div','');row.className='cut-track9173';row.dataset.cutId=sid(r.c.id);
+  if(r.p)row.dataset.hlgbTrackingProduction9954=sid(r.p.id);
+  const orderCell=el('div','#'+r.order,row);if(r.c.finishedAt||r.c.date)el('small',sid(r.c.finishedAt||r.c.date).slice(0,10).split('-').reverse().join('/'),orderCell);const m=el('div',r.model,row);m.className='cut-track9173-model';el('small',r.client,m);el('div',Number(r.p?.planned??r.c.pieces??0).toLocaleString('pt-BR')+' pç',row);el('div',r.dest,row);
+  const actions=el('div','',row);actions.dataset.hlgbTrackingActions9954='1';
+  if(r.p&&isAwaiting(r.p)){
+   const b=el('button','Escolher local',actions);b.type='button';b.className='primary';
+   b.onclick=()=>{const fresh=currentProduction({id:r.p.id});if(!fresh||!isAwaiting(fresh)||pendingAssignedByCut(fresh)){alert('A produção mudou. Confira a fila atual.');return}window.openCutAssignment?.(fresh.id)};
+  }else{const b=el('button','Ver em Produção',actions);b.type='button';b.className='secondary';b.onclick=()=>window.openProduction9173?.(encodeURIComponent(r.model))}
+  nodes.push(row);
+ }
+ if(!nodes.length){const empty=el('div','Nenhum corte corresponde à busca.');empty.className='empty';nodes.push(empty)}
+ box.replaceChildren(...nodes);
+ for(const row of box.querySelectorAll?.('[data-hlgb-tracking-production9954]')||[])addPostCutActions9954(row.querySelector('[data-hlgb-tracking-actions9954]'),row.dataset.hlgbTrackingProduction9954,row.dataset.cutId);
+ rememberPaint9943(box,key);return true;
 }
 
 const oldPending=window.hlgb916UnassignedProduction;
@@ -145,6 +206,7 @@ if(typeof oldFilter==='function'&&!oldFilter.__hlgbStepQueue9528){
   window.__cutTrackRows9173=showAlreadyAssigned?trackingSources():waitingTrackingRows();
   const paint=trackingSignature9940(window.__cutTrackRows9173);
   if(paint&&samePaint9940(paint.box,paint.key)){updateTrackingTitle();decorateDestinationPrint9940();return}
+  if(paint&&trackingView9954(paint.box,window.__cutTrackRows9173,document.getElementById('cutTrackSearch9173')?.value||'')){updateTrackingTitle();return}
   const out=oldFilter.apply(this,arguments);
   decorateDestinationPrint9940();
   if(paint)rememberPaint9943(paint.box,paint.key);
@@ -300,7 +362,13 @@ if(typeof oldOpen9713==='function'&&!oldOpen9713.__hlgbDestination9713){
  };
  wrapped.__hlgbDestination9713=true;wrapped.__original=oldOpen9713;window.openCutAssignment=wrapped;
 }
-window.hlgbCutStepQueues9528={version:V,hasDestination,assigned,isAwaiting,
+// Production table/hub may be rebuilt independently of the cut queue.
+for(const name of ['renderProduction','renderProductionHub']){
+ const original=window[name];if(typeof original!=='function')continue;
+ const wrapped=function(){const out=original.apply(this,arguments);decorateDestinationPrint9940();return out};
+ wrapped.__original=original;window[name]=wrapped;
+}
+window.hlgbCutStepQueues9528={version:V,productionCut9954,addPostCutActions9954,trackingView9954,hasDestination,assigned,isAwaiting,
  pendingTrackingRow,trackingSources,waitingTrackingRows,pendingAssignedByCut,pendingProductionRows,updateTrackingTitle,
  status:()=>({...queueEvidence9709}),selectorStatus9713:()=>({...selectorEvidence9713}),decorateSelector9713,refreshOpenDestination9846,
  showAssigned:()=>showAlreadyAssigned,originalPending:oldPending,signature9940,samePaint9940,rememberPaint9943};

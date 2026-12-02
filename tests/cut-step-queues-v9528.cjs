@@ -189,3 +189,25 @@ test('assigned totals are indexed once and ambiguous IDs across cuts never hide 
  assert.equal(api.pendingProductionRows().length,2002);
  assert.equal(JSON.stringify(db),before);
 });
+
+
+test('Juliana e Lindsey Plus preserve exact cut identity before and after internal allocation',()=>{
+ const {ctx,db}=fixture(),api=ctx.hlgbCutStepQueues9528;
+ const juliana={id:1796143010324,cutId:1793034488838901,orderId:1793015637350,productId:1788436472958,planned:88,stage:'Aguardando atribuição'};
+ const lindsey={id:1796034765840,cutId:1795788637714527,orderId:1795788452313,productId:1788443106989,planned:120,stage:'Aguardando atribuição'};
+ for(const p of [juliana,lindsey]){db.production.push(p);db.cuts.push({id:p.cutId,orderId:p.orderId,productId:p.productId,pieces:p.planned,status:'Finalizado'});assert.equal(api.productionCut9954(p).id,p.cutId)}
+ assert(api.pendingProductionRows().includes(juliana));assert(api.pendingProductionRows().includes(lindsey));
+ lindsey.productionLocationId=101;assert(!api.pendingProductionRows().includes(lindsey));assert.equal(api.productionCut9954(lindsey).id,lindsey.cutId);
+ lindsey.productId=juliana.productId;assert.equal(api.productionCut9954(lindsey),null);
+});
+
+test('post-cut controls remain on internally assigned production, use exact cut, and reject stale identity',()=>{
+ const {ctx,db}=fixture(),api=ctx.hlgbCutStepQueues9528;ctx.canOpenPage=()=>true;const calls=[];
+ ctx.hlgbCutOrganization={openFullCutChecklist9820:id=>calls.push(['check',id]),printCutChecklist9824:id=>calls.push(['print',id]),addMaterialAction9937:(host,id,guard)=>{if(!host.material){host.material={textContent:'',onclick:()=>{if(guard())calls.push(['material',id])}}}}};
+ ctx.hlgbCutWeight9579={show:id=>calls.push(['weight',id])};
+ const host={isConnected:true,children:[],querySelector(s){if(s==='[data-hlgb-material-action9937]')return this.material;const k=s.match(/"([^"]+)"/)?.[1];return this.children.find(x=>x.dataset.hlgbPostCut9954===k)},appendChild(b){this.children.push(b)}};
+ ctx.document.createElement=()=>({dataset:{},remove(){host.children.splice(host.children.indexOf(this),1)}});ctx.alert=()=>{};
+ assert(api.addPostCutActions9954(host,2,'B'));assert.equal(host.children.length,3);assert.equal(host.material.textContent,'Pesagem por matéria-prima');
+ api.addPostCutActions9954(host,2,'B');assert.equal(host.children.length,3);for(const b of host.children)b.onclick();host.material.onclick();assert.deepEqual(calls,[['check','B'],['print','B'],['weight','B'],['material','B']]);
+ db.production.find(x=>x.id===2).cutId='A';for(const b of host.children)b.onclick();host.material.onclick();assert.equal(calls.length,4);
+});
