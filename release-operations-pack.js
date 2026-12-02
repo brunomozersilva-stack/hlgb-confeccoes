@@ -41,7 +41,10 @@ async function routeRemoteProof9534(row){
  if(!remote||sid(remote.entity_id)!==id||(remote.module!=null&&remote.module!=='routePlans')||
   !Number.isSafeInteger(revision)||revision<1||!Object.prototype.hasOwnProperty.call(remote,'deleted_at'))return {status:'invalid'};
  // A tombstone is not absence: do not let a retry recreate a deleted route.
- if(remote.deleted_at!==null)return {status:'deleted',revision};
+ if(remote.deleted_at!==null){
+  if(typeof remote.deleted_at!=='string'||!Number.isFinite(Date.parse(remote.deleted_at)))return {status:'invalid'};
+  return {status:'deleted',revision};
+ }
  if(!remote.data||typeof remote.data!=='object'||Array.isArray(remote.data)||sid(remote.data.id)!==id)return {status:'invalid'};
  if(routeFingerprint9534(remote.data)!==routeFingerprint9534(row))
   return {status:'different',revision};
