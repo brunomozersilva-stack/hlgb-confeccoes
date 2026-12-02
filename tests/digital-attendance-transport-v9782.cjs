@@ -13,3 +13,5 @@ assert.equal(run([lines[0].replace(';sim;',';;')]).rows.length,0);
 assert.equal(run([lines[1].replace(';10,00;nao',';;sim')]).rows.length,0);
 assert.equal(api.inspectDigital(table(lines),mapping,people,'2026-11',true,links).rows.length,3);
 console.log('PASS shared digital report with explicit transport evidence and no mutation');
+
+const malformed=lines[0].replace(';08:00;trabalhado',';xx;trabalhado');for(const x of [[...lines,malformed],[malformed,...lines]]){const d=api.inspectDigital(table(x),mapping,people,'2026-11',true,links);assert.equal(d.rows.length,2);assert.equal(run(x).rows.length,2);assert.ok(d.issues.length>0);}

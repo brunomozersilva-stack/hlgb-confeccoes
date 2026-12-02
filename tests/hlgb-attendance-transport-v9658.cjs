@@ -78,3 +78,5 @@ const assert=require('node:assert/strict'),api=require('../hlgb-modules/financei
  assert.equal(api.salaryDigitalPreview(d,{...people[0],terminationDate:'2026-11-04'},{monthlyHours:220},true).state,'employment-period-review');
  console.log('PASS employment boundaries in attendance, transport and salary roster');
 })();
+
+(function invalidDuplicate9961(){const person={id:'001',hasTransport:true},head=api.header.join(';'),good='001;2026-11-03;sim;trabalhado;sim;12,00;nao',bad='001;2026-11-03;sim;pendente;sim;12,00;nao';for(const lines of [[good,bad],[bad,good]]){const b=api.inspect([head,...lines].join('\n'),[person],'2026-11',true);assert.equal(b.rows.length,0);assert.equal(b.issues.length,1)}assert.equal(api.inspect([head,good].join('\n'),[{...person,tombstone:true}],'2026-11',true).rows.length,0);})();
