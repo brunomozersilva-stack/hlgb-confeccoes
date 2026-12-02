@@ -4,6 +4,7 @@ const src=fs.readFileSync('release-production-cut-reconcile-v9307.js','utf8');
 
 (async()=>{
   const repairs=[],refreshes=[],timeouts=[],statuses=[];
+  let indexedDbVerified=true;
   let originalCalls=0,persistCalls=0,normalizedCalls=0,flushCalls=0,separationCalls=0,incomingCalls=0,fillCalls=0,renderSepCalls=0;
   const guard={
     repair:async reason=>{repairs.push(String(reason));return true},
@@ -31,9 +32,9 @@ const src=fs.readFileSync('release-production-cut-reconcile-v9307.js','utf8');
     hlgbRecordPendingStore(){},
     async hlgbNormalizedSyncNow(){normalizedCalls++;return true},
     hlgbSyncRecovery9301:{
-      pending:()=>({records:0,wal:0}),
+      pending:()=>({records:0,wal:0,indexedDbVerified}),
       status:()=>({busy:false}),
-      async flushOutgoing(){flushCalls++;return {records:0,wal:0,lastError:''}}
+      async flushOutgoing(){flushCalls++;return {records:0,wal:0,indexedDbVerified,lastError:''}}
     },
     fillSeparationOrders(){fillCalls++},
     renderSeparation(){renderSepCalls++},
@@ -125,6 +126,14 @@ const src=fs.readFileSync('release-production-cut-reconcile-v9307.js','utf8');
   assert.strictEqual(st.hubRendererGuard,true);
   assert.strictEqual(st.recoveryBusy,false);
   assert(statuses.some(([text])=>String(text).includes('confirmad')),'confirmed saves should expose truthful cloud status');
+
+  // Zero cached entries without a successful IndexedDB probe is not a cloud ACK.
+  indexedDbVerified=false;
+  const beforeUnverified=statuses.length;
+  assert.strictEqual(await window.hlgbSaveIntegrity9312.flush(),false);
+  assert(statuses.slice(beforeUnverified).some(([text,type])=>type==='warn'&&text.includes('não verificada')));
+  assert(!statuses.slice(beforeUnverified).some(([,type])=>type==='ok'));
+  indexedDbVerified=true;
 
   const prod=window.hlgbProductionCutReconcile9307.status();
   assert.strictEqual(prod.version,'93.07');
