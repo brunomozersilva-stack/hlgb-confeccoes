@@ -13,3 +13,8 @@ assert.equal(sum.total,1000);assert.equal(cash.inReal,1500);assert.equal(cash.ou
 const dg=api.detailGroups(exp,'Gasto pessoal');assert.equal(dg[0].label,'Criancas');assert.equal(dg[0].total,500);
 assert.equal(context.window.HLGB_HUB_PERIOD_SUMMARY_GUARD,'2026.10.01-hub-period-summary-v2');
 console.log('PASS hub detail: category drilldown and profit/deficit math work.');
+context.db.hubFinanceEntries.push({id:'deleted',date:'2026-09-12',flow:'Saída',category:'Matéria-prima',value:999,deleted_at:'2026-09-13'},{id:'remote',date:'2026-09-12',flow:'Saída',value:900});
+context.window.hlgbRecordSnapshots={hubFinanceEntries:new Map([['remote',{deleted_at:'2026-09-13'}]])};
+assert.equal(api.cashSummary(range).outTotal,1000);
+assert.equal(api.summarize([{category:'constructor',value:10}]).categories[0].total,10);
+assert.equal(api.detailGroups([{category:'Gasto pessoal',person:'__proto__',value:10}],'Gasto pessoal')[0].total,10);

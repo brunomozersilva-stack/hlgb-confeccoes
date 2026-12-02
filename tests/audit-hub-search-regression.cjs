@@ -41,3 +41,7 @@ assert.equal(totals.exits,1500);
 assert.equal(totals.balance,750);
 
 console.log('PASS Hub search: name, custom period, status/type combination and totals.');
+
+assert.deepEqual(Array.from(window.hlgbHubSearchFilterRows(sample,{query:'tecidos messias'}),x=>x.id),[1]);
+const visible=window.hlgbHubSearchFilterRows([...sample,{id:5,deleted:true,description:'Messias'},{id:6,kind:'hub_settings_demo',description:'Messias'},{id:7,client:'Messias',supplier:'Renda',date:'2026-09-20'}],{query:'renda messias'});
+assert.deepEqual(Array.from(visible,x=>x.id),[7]);
