@@ -106,8 +106,18 @@ console.log('PASS unique basket, filter, material totals, explicit purchase hand
  const select=walk(x.host()).find(e=>e.attributes['aria-label']==='Todos os modelos em pedidos'),first=select.children[1];
  x.search('');assert.equal(x.queries.discover,2);assert.equal(x.queries.compatibility,2);assert.equal(select.children[1],first,'identical options retain identity');
  const panel=walk(x.host()).find(e=>e.tagName==='details'&&e.children[0]?.textContent==='Calculadora de aviamentos — todos os modelos de pedidos ativos');
- const checkbox=walk(panel).find(e=>e.type==='checkbox');checkbox.checked=true;checkbox.fire('change');assert.equal(x.queries.compatibility,3);
+ const checkbox=walk(panel).find(e=>e.type==='checkbox'&&e.parentNode.textContent.includes('Camisola'));checkbox.checked=true;checkbox.fire('change');assert.equal(x.queries.compatibility,3);
  x.data.orders[0].grade[0].qty=31;const accSearch=walk(panel).find(e=>e.type==='search');accSearch.fire('input');assert.match(panel.textContent,/desatualizada ou ambígua/);
  assert.equal(x.queries.compatibility,4);assert.equal(x.counts().writes,0);
  console.log('PASS one discovery per draw, retained selector options and fresh accessory checks');
+})();
+
+(function changedCompatibilitySelection9945(){
+ const x=fixture(),walk=n=>[n,...n.children.flatMap(walk)];x.click(x.shortcut(),'Corte Conjunto');
+ const mat=walk(x.host()).find(e=>e.attributes['aria-label']==='Matéria-prima da consulta completa');mat.value='1';mat.fire('change');
+ const panel=walk(x.host()).find(e=>e.tagName==='details'&&e.children[0]?.textContent==='Todos os modelos em pedidos — compatibilidade por matéria-prima');
+ const boxes=walk(panel).filter(e=>e.type==='checkbox');boxes[0].checked=true;boxes[0].fire('change');
+ x.data.orders[0].grade[0].qty=31;boxes[1].checked=true;boxes[1].fire('change');
+ assert.match(panel.textContent,/Grades ou materiais alterados/);assert.equal(x.counts().writes,0);
+ console.log('PASS compatibility simulation rejects a changed selected grade');
 })();

@@ -93,7 +93,7 @@
   el('p','Escolha um modelo ou material para consultar os pares, mesmo com cores diferentes. Esta consulta inclui registros que ainda exigem revisão; não autoriza corte nem compra.',allPanel);
   const allFocus=el('select','',allPanel),allMat=el('select','',allPanel),allOut=el('div','',allPanel);
   for(const [s,label] of [[allFocus,'Todos os modelos em pedidos'],[allMat,'Matéria-prima da consulta completa']]){s.setAttribute('aria-label',label);s.style.cssText='display:block;width:100%;max-width:100%;margin:6px 0'}
-  let allIndex=null,allSelection=new Set();
+  let allIndex=null,allSelection=new Map();
   function fillAll(s,items,first){const old=s.value,signature=JSON.stringify([first,items]);if(s.__hlgbOptionSignature9945===signature&&s.children.length===items.length+1)return;s.replaceChildren();const a=el('option',first,s);a.value='';for(const [v,t] of items){const o=el('option',t,s);o.value=v}s.value=items.some(([v])=>v===old)?old:'';s.__hlgbOptionSignature9945=signature}
   function drawAll(d){
    if(!active())return;
@@ -134,8 +134,11 @@
    if(!g){if(focus)for(const x of allIndex.groups.filter(x=>x.models.some(m=>m.key===focus.key)))el('p',x.materialName+' · '+Math.max(0,x.models.length-1)+' outro(s) pedido(s)/modelo(s)',allOut);return}
    el('strong',g.materialName+' · '+g.models.length+' pedido(s)/modelo(s) com a mesma matéria-prima',allOut);
    const simulation=el('div','',allOut),list=el('div','',allOut);let shown=0;
-   function simulate(){
-    simulation.replaceChildren();const models=g.models.filter(m=>allSelection.has(m.key)&&!m.review&&m.pieces>0);
+   function simulate(recheck=false){
+    simulation.replaceChildren();if(!active())return;
+    const current=recheck?currentAccessories9911():allIndex,latest=current?.groups.find(x=>x.materialId===g.materialId);
+    if(!latest||[...allSelection].some(([key,signature])=>{const m=latest.models.find(x=>x.key===key);return !m||m.review||api.modelSignature(m)!==signature})){el('p','Grades ou materiais alterados. Limpe a seleção e atualize a consulta antes de simular.',simulation);return}
+    const models=latest.models.filter(m=>allSelection.has(m.key)&&!m.review&&m.pieces>0);
     if(models.length<2){el('p','Marque dois ou mais modelos para comparar as grades pedidas.',simulation);return}
     const cap=maxLayers.value===''?null:Number(maxLayers.value);
     const plans=api.gradeSuggestions({...g,models},cap);
@@ -146,7 +149,7 @@
     const adjustments=el('div','',adjust);const refresh=()=>{adjustments.replaceChildren();if(!active())return;showAdjustment({...g,models},adjustments,active)};targetField.addEventListener('input',()=>{desiredLayers=targetField.value;refresh()});refresh();
     el('p','Simulação sobre quantidades pedidas, não saldo disponível. Cores diferentes permanecem em enfestos separados; encaixe físico não verificado.',simulation);
    }
-   function append(){for(const m of g.models.slice(shown,shown+25)){const label=el('label','',list);label.style.cssText='display:block;padding:6px 0;overflow-wrap:anywhere';const c=el('input','',label);c.type='checkbox';c.checked=allSelection.has(m.key);c.disabled=m.review||!m.pieces;c.addEventListener('change',()=>{if(c.checked)allSelection.add(m.key);else allSelection.delete(m.key);simulate()});const shared=focus?m.grade.some(a=>focus.grade.some(b=>norm(a.color)===norm(b.color))):null;el('span',' #'+m.orderNumber+' · '+m.productName+' · '+fmt(m.pieces)+' pç · '+[...new Set(m.grade.map(x=>x.color))].join(', ')+' · Pedido: '+m.status+' · Corte: '+m.cutStatus+(m.planningEligible?' · candidato ao planejamento':' · apenas consulta/simulação; não liberar novo corte')+(focus&&m.key!==focus.key?(shared?' · cor em comum':' · cor diferente / enfesto separado'):'')+(m.review?' · grade/cadastro a revisar':''),label)}shown+=25;more.hidden=shown>=g.models.length}
+   function append(){for(const m of g.models.slice(shown,shown+25)){const label=el('label','',list);label.style.cssText='display:block;padding:6px 0;overflow-wrap:anywhere';const c=el('input','',label);c.type='checkbox';c.checked=allSelection.has(m.key);c.disabled=m.review||!m.pieces;c.addEventListener('change',()=>{if(!active())return;if(c.checked)allSelection.set(m.key,api.modelSignature(m));else allSelection.delete(m.key);simulate(true)});const shared=focus?m.grade.some(a=>focus.grade.some(b=>norm(a.color)===norm(b.color))):null;el('span',' #'+m.orderNumber+' · '+m.productName+' · '+fmt(m.pieces)+' pç · '+[...new Set(m.grade.map(x=>x.color))].join(', ')+' · Pedido: '+m.status+' · Corte: '+m.cutStatus+(m.planningEligible?' · candidato ao planejamento':' · apenas consulta/simulação; não liberar novo corte')+(focus&&m.key!==focus.key?(shared?' · cor em comum':' · cor diferente / enfesto separado'):'')+(m.review?' · grade/cadastro a revisar':''),label)}shown+=25;more.hidden=shown>=g.models.length}
    const more=button('Mais modelos deste material',allOut,append);append();simulate();
    button('Limpar seleção da consulta completa',allOut,()=>{allSelection.clear();renderAll()});
   }
