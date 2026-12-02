@@ -98,7 +98,8 @@
   el('p','O quadro antigo de provisões continua disponível. Aqui os períodos e valores de férias são informados/revisados individualmente; admissão ou antecipação em dinheiro não comprovam saldo de férias.',provision);
   const provEmployee=select('Funcionário',provision,[['','Selecione']]),acqStart=field('Início aquisitivo',provision,'date'),acqEnd=field('Fim aquisitivo',provision,'date'),concEnd=field('Fim concessivo',provision,'date'),remain=field('Dias restantes',provision,'number'),provisionValue=field('Valor provisionado do período (R$)',provision,'text'),provChecked=checkbox('Conferi o período, o saldo e o valor com RH',provision);
   const asOf=field('Data de referência',provision,'date',today()),kind=select('Visualização',provision,[['focus','Vencido mais antigo por funcionário'],['open','Todos os direitos em aberto'],...Object.entries(labels)]),provisionOut=output(provision);
-  function resetCycle(){editingCycle=null;for(const x of [acqStart,acqEnd,concEnd,remain,provisionValue])x.value='';provChecked.checked=false}
+  let reviewedCycleSignature='';
+  function resetCycle(){editingCycle=null;reviewedCycleSignature='';for(const x of [acqStart,acqEnd,concEnd,remain,provisionValue])x.value='';provChecked.checked=false}
   function drawCycles(){
    provisionOut.replaceChildren();if(!active())return;try{const source=current();if(source.state!=='local-roster')return;const focus=api().provisionFocus(source,cycles,asOf.value,true);if(focus.state!=='local-focus'||!active())return;
     const t=focus.totals;
@@ -116,19 +117,22 @@
     el('strong','Total histórico informado (inclui saldo zero): '+money(r.observedTotalCents),provisionOut);el('p',labels[kind.value]+': '+money(r.filteredTotalCents)+' · '+r.reviewedCount+' períodos revisados · '+r.unknownCount+' a revisar',provisionOut);
     for(const [k,v] of Object.entries(r.totals))el('p',labels[k]+': '+money(v)+' · '+r.groups[k].length+' período(s)',provisionOut);
     for(const row of r.rows){const card=el('article','',provisionOut);card.className='panel';el('strong',row.name+' · '+labels[row.status],card);el('p',row.acquisitionStart+' a '+row.acquisitionEnd+' · Concessivo até '+row.concessionEnd+' · '+money(row.provisionCents),card);
-     button('Editar período',card,()=>{if(!active())return;const x=cycles.find(c=>c.cycleId===row.cycleId);if(!x)return;editingCycle=x.cycleId;provEmployee.value=x.employeeId;acqStart.value=x.acquisitionStart;acqEnd.value=x.acquisitionEnd;concEnd.value=x.concessionEnd;remain.value=String(x.remainingDays);provisionValue.value=inputMoney(x.provisionCents);provChecked.checked=false});
+     button('Editar período',card,()=>{if(!active())return;const x=cycles.find(c=>c.cycleId===row.cycleId);if(!x)return;editingCycle=x.cycleId;reviewedCycleSignature='';provEmployee.value=x.employeeId;acqStart.value=x.acquisitionStart;acqEnd.value=x.acquisitionEnd;concEnd.value=x.concessionEnd;remain.value=String(x.remainingDays);provisionValue.value=inputMoney(x.provisionCents);provChecked.checked=false});
      button('Remover período local',card,()=>{cycles=cycles.filter(c=>c.cycleId!==row.cycleId);if(editingCycle===row.cycleId)resetCycle();drawCycles()})
     }
    }catch(_){el('p','Confira a data de referência e os períodos informados.',provisionOut)}
   }
   button('Adicionar / atualizar período revisado',provision,()=>{
    if(!active())return;const source=current(),e=source.rows.find(r=>r.id===provEmployee.value),balance=days(remain.value),value=cents(provisionValue.value);if(!e||!provChecked.checked||!acqStart.value||!acqEnd.value||!concEnd.value||balance===null||value===null){provisionOut.replaceChildren();el('p','Informe funcionário, datas, saldo, valor e confirme a revisão.',provisionOut);return}
+   if(reviewedCycleSignature!==e.signature){provChecked.checked=false;reviewedCycleSignature='';provisionOut.replaceChildren();el('p','Cadastro alterado desde a conferência. Confira novamente os dados de RH.',provisionOut);return}
+   if(editingCycle&&cycles.find(c=>c.cycleId===editingCycle)?.employeeId!==e.id){provisionOut.replaceChildren();el('p','O período pertence a outro funcionário. Use Novo período para cadastrar separadamente.',provisionOut);return}
    if(!editingCycle&&cycles.length>=1000){el('p','Limite de períodos da sessão.',provisionOut);return}
    const row={cycleId:editingCycle||'local-'+(++cycleSequence),employeeId:e.id,signature:e.signature,acquisitionStart:acqStart.value,acquisitionEnd:acqEnd.value,concessionEnd:concEnd.value,remainingDays:balance,provisionCents:value,reviewed:true};
    let check;try{check=api().provisionCycles(source,[row],asOf.value)}catch(_){provisionOut.replaceChildren();el('p','Data de referência inválida.',provisionOut);return}if(check.unknownCount){provisionOut.replaceChildren();el('p','Datas ou valores inconsistentes. Confira antes de adicionar.',provisionOut);return}cycles=cycles.filter(c=>c.cycleId!==row.cycleId).concat(row);resetCycle();drawCycles()
   });
   button('Novo período',provision,resetCycle);button('Atualizar totais',provision,drawCycles);for(const x of [asOf,kind])x.addEventListener('change',drawCycles);
-  for(const x of [provEmployee,acqStart,acqEnd,concEnd,remain,provisionValue])x.addEventListener('change',()=>{provChecked.checked=false});
+  for(const x of [provEmployee,acqStart,acqEnd,concEnd,remain,provisionValue])x.addEventListener('change',()=>{provChecked.checked=false;reviewedCycleSignature=''});
+  provChecked.addEventListener('change',()=>{const row=current().rows.find(r=>r.id===provEmployee.value);reviewedCycleSignature=provChecked.checked?row?.signature||'':'';if(!reviewedCycleSignature)provChecked.checked=false});
   const notice=block('Planejar desligamento e conferir verbas',host);
   const noticeEmployee=select('Funcionário',notice,[['','Selecione']]),hire=field('Admissão revisada',notice,'date'),noticeDate=field('Data de comunicação',notice,'date',today()),salary=field('Base salarial revisada (R$)',notice,'text');
   const type=select('Modalidade',notice,[['employer-no-cause','Dispensa sem justa causa'],['resignation','Pedido de demissão'],['mutual','Acordo'],['cause','Justa causa'],['fixed-term','Término de contrato'],['other','Outra / revisar']]),mode=select('Aviso',notice,[['review','A revisar'],['worked','Trabalhado'],['indemnified','Indenizado'],['waived','Dispensado']]),noticeChecked=checkbox('Conferi admissão, salário e modalidade',notice);

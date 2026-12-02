@@ -20,7 +20,7 @@ vm.runInContext(script,context);
 const api=window.hlgbAuditorLearningAssistant9556;
 assert.equal(api.version,'95.56');
 const base=()=>({
- kind:'hlgb_autocorrect_report',appVersion:'94.51',
+ kind:'hlgb_autocorrect_report',appVersion:'94.51',auditCompleted:true,
  operationalCoverage:{checks:{delivery:'not-tested'},liveCrossDeviceProof:false},
  run:{runId:'run-a',fixed:0,stopReason:'Sem progresso adicional',needsCode:[
   {id:'sync:indexeddb-wal',action:'review-indexeddb-pending',detail:'25 operações no WAL'},
@@ -71,8 +71,8 @@ assert.equal(api.collect().reason,'incomplete-audit');assert(api.history().every
 current=base();current.run.runId='run-b';
 context.navigator.userAgent='Mozilla/5.0 Chrome/130.0 Safari/537.36';
 assert.equal(api.pack().browserFamily,'Chrome','Chrome UA includes Safari token');
-assert.equal(api.pack().runSummary.auditCompleted,false,'missing completion is not proof');
-current.auditCompleted=true;assert.equal(api.pack().runSummary.auditCompleted,true);
+delete current.auditCompleted;assert.equal(api.pack().runSummary.auditCompleted,false,'missing completion is not proof');
+current.run.runId='missing-completion';assert.equal(api.collect().reason,'incomplete-audit');assert(api.history().every(x=>x.observedRuns===2));current.run.runId='run-b';current.auditCompleted=true;assert.equal(api.pack().runSummary.auditCompleted,true);current.executionFailed=true;assert.equal(api.pack().runSummary.auditCompleted,false);delete current.executionFailed;
 assert.equal(api.pack().localDeduplication.windowLimit,500);
 assert.equal(api.disable(),true);
 current.run.runId='run-c';

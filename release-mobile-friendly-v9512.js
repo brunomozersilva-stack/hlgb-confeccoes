@@ -262,7 +262,7 @@ function toggle(){
  if(document.body?.classList.contains('hlgb-mobile-sheet-open9513'))close(true);
  else open();
 }
-let overlayObserver9948=null,overlayTargets9948=[];
+let overlayObserver9948=null,overlayTargets9948=[],overlayReplacementObserver9968=null;
 function updateOverlay9948(){
  const shown=node=>!!node&&window.getComputedStyle(node).display!=='none'&&window.getComputedStyle(node).visibility!=='hidden'&&!node.hidden;
  const blocked=window.__HLGB_AUTH_READY===false||shown(document.getElementById('loginScreen'))||shown(document.getElementById('modal'));
@@ -272,6 +272,8 @@ function updateOverlay9948(){
 }
 function observeOverlay9948(){
  if(typeof MutationObserver!=='function')return;
+ // The modal can be replaced rather than have its class changed. Observe only child-list changes; the identity comparison avoids style recalculation for unrelated changes.
+ if(!overlayReplacementObserver9968&&document.body){overlayReplacementObserver9968=new MutationObserver(()=>{const next=['loginScreen','modal'].map(id=>document.getElementById(id)).filter(Boolean);if(next.length!==overlayTargets9948.length||next.some((node,i)=>node!==overlayTargets9948[i])){observeOverlay9948();updateOverlay9948()}});overlayReplacementObserver9968.observe(document.body,{childList:true,subtree:true})}
  const targets=['loginScreen','modal'].map(id=>document.getElementById(id)).filter(Boolean);
  if(targets.length===overlayTargets9948.length&&targets.every((node,i)=>node===overlayTargets9948[i]))return;
  overlayObserver9948?.disconnect();overlayTargets9948=targets;overlayObserver9948=new MutationObserver(updateOverlay9948);

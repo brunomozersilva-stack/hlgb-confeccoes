@@ -102,7 +102,7 @@ function collect(report){
  if(s.seenRuns.includes(id))return {ok:true,repeatedRun:true,observations:s.cases.length,findings:state.current.length};
  // Incomplete/failed execution can contain useful hypotheses, but does not
  // establish a completed observation or increment recurrence counters.
- if(r.auditCompleted===false||r.executionFailed===true||r.run.executionFailed===true)return {ok:false,reason:'incomplete-audit',findings:state.current.length};
+ if(r.auditCompleted!==true||r.executionFailed===true||r.run.executionFailed===true)return {ok:false,reason:'incomplete-audit',findings:state.current.length};
  const now=iso(),byKey=new Map(s.cases.filter(x=>x?.fingerprint).map(x=>[x.fingerprint,x]));
  for(const f of state.current){
   const previous=byKey.get(f.fingerprint)||{fingerprint:f.fingerprint,kind:f.kind,title:f.title,firstSeenAt:now,observedRuns:0,recurrences:0};
@@ -122,7 +122,7 @@ function pack(){
  const coverage=r?.operationalCoverage||{};
  return {kind:'hlgb_auditor_diagnostic_learning_pack',version:VERSION,createdAt:iso(),readOnly:true,disabled:disabled(),
   sourceRunId:str(r?.run?.runId||''),appVersion:str(r?.appVersion||''),browserFamily:/edg(?:e|a|ios)?\//i.test(navigator.userAgent||'')?'Edge':/opr\/|opera/i.test(navigator.userAgent||'')?'Opera':/crios\/|chrome\//i.test(navigator.userAgent||'')?'Chrome':/fxios\/|firefox\//i.test(navigator.userAgent||'')?'Firefox':/safari\//i.test(navigator.userAgent||'')?'Safari':'Outro',
-  runSummary:{result:str(r?.run?.stopReason||''),correctedReported:+r?.run?.fixed||0,auditCompleted:r?.auditCompleted===true&&r?.run?.executionFailed!==true},
+  runSummary:{result:str(r?.run?.stopReason||''),correctedReported:+r?.run?.fixed||0,auditCompleted:r?.auditCompleted===true&&r?.executionFailed!==true&&r?.run?.executionFailed!==true},
   coverage:{checks:coverage.checks||{},liveCrossDeviceProof:coverage.liveCrossDeviceProof===true,visualJumpProof:coverage.visualJumpProof===true},
   diagnoses:f.map(x=>({kind:x.kind,title:x.title,affectedInReport:x.affected,priority:SPECS[x.kind].priority,
    observedRuns:cases.find(y=>y.fingerprint===x.fingerprint)?.observedRuns||0,
