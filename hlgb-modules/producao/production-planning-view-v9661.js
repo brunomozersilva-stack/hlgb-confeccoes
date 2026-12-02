@@ -508,6 +508,25 @@ for(const [mode,label] of [['combined','Prévia da ficha conjunta'],['individual
    }catch(_){if(sameContext()){result.replaceChildren();el('p','Não foi possível conferir a segurança da alteração. Revise a conexão e o cadastro. Nenhuma gravação feita.',result)}}
    finally{checking=false;if(active())checkSave.disabled=false}
   });
+  const importFile=field('Recuperar rascunho JSON do modelo selecionado',host,'file');importFile.accept='.json,application/json';
+  importFile.onchange=async()=>{
+   const file=importFile.files?.[0];importFile.value='';if(!file||!active())return;
+   const pid=source.value,actor=user(),before=draftSignature(),sourceSignature=signature;
+   const same=()=>active()&&user()===actor&&source.value===pid&&editingId===pid&&signature===sourceSignature&&draftSignature()===before;
+   if(!pid||legacyBlocked||!file.name.toLowerCase().endsWith('.json')||file.size>131072){result.replaceChildren();el('p','Selecione um modelo e um rascunho JSON válido de até 128 KB.',result);return}
+   try{
+    const raw=await file.text();if(!same())return;
+    preview(); // Confirm the current source record did not change during file reading.
+    const imported=api.importRemnantDraft9967(raw,pid,products(),data()?.materials,true);
+    if(before!==initialDraft&&!confirm('Substituir o rascunho atual pelo arquivo selecionado?'))return;
+    if(!same())return;
+    const next=new Map();for(const v of imported.policy.eligible){
+     next.set(key(v),{...v,productName:String(products().find(p=>String(p.id)===v.productId)?.name||v.productId),materialName:String(data()?.materials?.find(m=>String(m.id)===v.materialId)?.name||v.materialId)});
+    }
+    selected=next;decision.value=imported.policy.state;note.value=imported.policy.notes;offset=0;renderSelected();drawTargets();
+    result.replaceChildren();el('p','Rascunho recuperado e revalidado no cadastro local. Nenhuma gravação feita; confira os destinos e dimensões antes de prosseguir.',result);
+   }catch(_){if(same()){result.replaceChildren();el('p','Rascunho incompatível com o modelo ou cadastro atual. O conteúdo anterior foi preservado.',result)}}
+  };
   button('Exportar rascunho da política (JSON)',host,()=>{try{const x=preview();if(!active())return;const url=URL.createObjectURL(new Blob([JSON.stringify({...x,format:'hlgb-remnant-policy-draft-v1',uploaded:false},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='politica-sobra-'+source.value.replace(/[^a-z0-9_-]/gi,'_')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);result.replaceChildren();el('p','Arquivo local gerado. Não foi salvo no cadastro.',result)}catch(_){result.replaceChildren();el('p','Não foi possível exportar. Confira o rascunho.',result)}});
   sourceOptions();
  }

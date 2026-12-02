@@ -446,6 +446,19 @@
 
  // Read-only preparation for eventual official product editor integration.
  // Exact snapshot match is intentionally conservative; no retry, mutation or RPC here.
+ // Reopen only a draft exported by this workspace; never import an approval or inventory change.
+ function importRemnantDraft9967(raw,sourceId,products,materials,allowed){
+  if(allowed!==true)throw Error('permission');
+  if(typeof raw!=='string'||raw.length>131072)throw Error('draft-size');
+  const x=JSON.parse(raw),pid=id(sourceId);
+  if(!pid||x?.format!=='hlgb-remnant-policy-draft-v1'||x.uploaded!==false||x.inventoryChange!==false||x.physicalFit!==null||x.availableRemnant!==null||id(x.productId)!==pid||x.policy?.mode!=='draft-only'||!Array.isArray(x.policy.eligible)||x.policy.eligible.length>50)throw Error('draft-format');
+  if(!Array.isArray(products)||!Array.isArray(materials))throw Error('catalog');
+  const uniqueActive=k=>{const rows=products.filter(p=>live(p)&&id(p.id)===k);return rows.length===1&&rows[0].active!==false};
+  if(!uniqueActive(pid)||x.policy.eligible.some(v=>!uniqueActive(id(v?.productId))))throw Error('inactive-model');
+  const valid=fabrics(materials);
+  if(x.policy.eligible.some(v=>!valid.has(id(v?.materialId))))throw Error('material-not-confirmed');
+  return remnant.preview(pid,x.policy,products);
+ }
  function prepareRemnantChange({productId,input,products,materials,remote,snapshot,pending,allowed}={}){
   const fail=reason=>({state:'blocked',reason,canWrite:false});
   if(allowed!==true)return fail('permission');
@@ -1333,5 +1346,5 @@
    return empty(unconfirmed.length?'partial-cloud-capture':'cloud-capture-confirmed',{entries:after.entries,report:after,confirmed,unconfirmed,issues:draft.issues,cloudVerified:true});
   }catch(_){return empty('read-unconfirmed',{confirmed,unconfirmed})}
  }
- return {multiweekStageFlow,newOrderDecision,forecastCloudJournal,orderPaymentCondition,orderReceivablesReview,forecastJournal,factionForecastBacktest,distributeFactionOrder,factionQueueScenario,factionLeadTimes,factionLeadTimePreview,observedThroughput,productionStageGoals,deliveryCashScenario,deliveryCapacityPlan,gradeAdjustmentPreview,orderMaterialCompatibility,jointCombinationHistory,jointHistory9757,selectedGradePlan,scenarioSummary,recoverJointScenario9910,unpairedModels,compareGradeOptions,jointPrintDraft,discover,combine,workspaceOverview9714,gradeSuggestions,gradeMatches9726,catalogGroups,candidates,weights,cutEvidence,groupEvidence,remnantCoverage9727,materialHistory,materialEstimate,forecastDraft,materialBacktest,materialCostEstimate,prepareRemnantChange,modelSignature,planSelection,materialDemand,accessoryDemand9909,orderAccessorySelection9911,preview:(source,input,products,catalog)=>{const valid=fabrics(catalog);if(input?.eligible?.some(x=>!valid.has(id(x.materialId))))throw Error('fabric-not-confirmed');return remnant.preview(source,input,products)}};
+ return {multiweekStageFlow,newOrderDecision,forecastCloudJournal,orderPaymentCondition,orderReceivablesReview,forecastJournal,factionForecastBacktest,distributeFactionOrder,factionQueueScenario,factionLeadTimes,factionLeadTimePreview,observedThroughput,productionStageGoals,deliveryCashScenario,deliveryCapacityPlan,gradeAdjustmentPreview,orderMaterialCompatibility,jointCombinationHistory,jointHistory9757,selectedGradePlan,scenarioSummary,recoverJointScenario9910,unpairedModels,compareGradeOptions,jointPrintDraft,discover,combine,workspaceOverview9714,gradeSuggestions,gradeMatches9726,catalogGroups,candidates,weights,cutEvidence,groupEvidence,remnantCoverage9727,materialHistory,materialEstimate,forecastDraft,materialBacktest,materialCostEstimate,prepareRemnantChange,importRemnantDraft9967,modelSignature,planSelection,materialDemand,accessoryDemand9909,orderAccessorySelection9911,preview:(source,input,products,catalog)=>{const valid=fabrics(catalog);if(input?.eligible?.some(x=>!valid.has(id(x.materialId))))throw Error('fabric-not-confirmed');return remnant.preview(source,input,products)}};
 });
