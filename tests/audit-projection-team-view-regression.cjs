@@ -6,7 +6,7 @@ assert(loader.includes("'release-projection-team-view.js'"),'loader must include
 
 const rows=[
   {order:{id:'o1',client:'Gisele',priority:'Urgente',status:'Em produção'},item:{key:'i1',productId:'p1',name:'Camisola',date:'2026-09-30',qty:100,value:1500,clientName:'Gisele'}},
-  {order:{id:'o2',client:'Quezia',priority:'Padrão',status:'Aguardando'},item:{key:'i2',productId:'p2',name:'Conjunto',date:'2026-10-01',qty:50,value:1000,clientName:'Quezia'}}
+  {order:{id:'o2',productId:'p2',client:'Quezia',priority:'Padrão',status:'Aguardando'},item:{key:'i2',productId:'p2',name:'Conjunto',date:'2026-10-01',qty:50,value:1000,clientName:'Quezia'}}
 ];
 const elements={projectionStart:{value:'2026-09-29'},projectionEnd:{value:'2026-10-04'}};
 const context={
@@ -64,3 +64,16 @@ const p=api.prodProgress(rows[0].order,rows[0].item);
 assert.equal(p.pct,75,'progress must be calculated from production records');
 
 console.log('PASS projection team view: loader, delivery fields, location and production progress.');
+
+const mixed={id:'mixed',grade:[{productId:'p1',qty:100},{productId:'p2',qty:50}]},two={key:'p2',productId:'p2',qty:50};
+context.db.production.push({id:'mix1',orderId:'mixed',productId:'p1',planned:100,done:100});
+context.db.cuts.push({id:'mixcut',orderId:'mixed',productId:'p1',cutterId:'cutter1'});
+assert.equal(api.prodProgress(mixed,two).has,false);assert.equal(api.prodProgress(mixed,two).done,0);assert.equal(api.cutterAndMissing(mixed,two).cutters.length,0);
+context.db.production.push({id:'mix3',orderId:'mixed',productId:'p2',planned:20,done:20});const partial=api.prodProgress(mixed,two);assert.equal(partial.pct,40);assert.equal(partial.planned,50);assert.equal(api.teamReady9952({progress:partial,missing:0}),false);
+context.db.production.push({id:'mix4',orderId:'mixed',productId:'p2',planned:30,done:0,completedQty:30});assert.equal(api.prodProgress(mixed,two).done,20);
+context.db.production.push({id:'mix4',orderId:'mixed',productId:'p2',planned:30,done:30});assert.equal(api.prodProgress(mixed,two).has,false);context.db.production.pop();
+context.db.missingPieces.push({id:'unknown',orderId:'mixed',remainingQty:5});assert.equal(api.cutterAndMissing(mixed,two).missingUnverified,true);
+context.db.production.push({id:'legacy',orderId:'mixed',planned:100,done:100});assert.equal(api.prodProgress(mixed,two).has,false);
+assert.equal(api.teamReady9952({progress:{has:true,planned:50,done:50},missing:4}),false);
+const snapshot=api.baseRows();const before=JSON.stringify(context.db);api.teamRows(snapshot);assert.equal(JSON.stringify(context.db),before);
+console.log('PASS exact model progress, partial readiness, explicit zero, duplicate and same-render snapshot');

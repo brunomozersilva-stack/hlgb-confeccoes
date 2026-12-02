@@ -18,47 +18,73 @@ function dateLabel(iso){
   if(iso===addDays(today(),1))return 'Amanhã · '+(typeof fmtDate==='function'?fmtDate(iso):iso);
   return typeof fmtDate==='function'?fmtDate(iso):iso;
 }
-function cutterAndMissing(order,item){
-  const pid=sid(item?.productId);
-  const cuts=arr('cuts').filter(c=>sid(c?.orderId)===sid(order?.id)&&(!pid||!c?.productId||sid(c.productId)===pid));
-  const cutterIds=[...new Set(cuts.map(c=>sid(c?.cutterId)).filter(Boolean))];
-  const cutters=cutterIds.map(cid=>arr('cutters').find(c=>sid(c?.id)===cid)?.name).filter(Boolean);
-  const missing=arr('missingPieces').filter(m=>sid(m?.orderId)===sid(order?.id)&&(!pid||!m?.productId||sid(m.productId)===pid)&&norm(m?.status)!=='resolvido').reduce((a,m)=>a+q(m?.remainingQty!=null?m.remainingQty:m?.originalQty),0);
-  return {cutters:[...new Set(cutters)],missing};
+// Build indexes once per render. Never use another model's production as evidence.
+const teamLive9952=x=>!!x&&!x.deletedAt&&!x.deleted_at&&x.deleted!==true&&x._deleted!==true&&!/^(cancelad[oa]|consolidado|desmembrado)$/.test(norm(x.stage||x.status));
+function teamIndex9952(){
+ const grouped=name=>{const byOrder=new Map(),counts=new Map();for(const x of arr(name).filter(teamLive9952)){const id=sid(x.id),oid=sid(x.orderId);if(id)counts.set(id,(counts.get(id)||0)+1);if(oid){if(!byOrder.has(oid))byOrder.set(oid,[]);byOrder.get(oid).push(x)}}return {byOrder,counts}};
+ const cutters=new Map();for(const x of arr('cutters').filter(teamLive9952)){const id=sid(x.id);if(id)cutters.set(id,cutters.has(id)?null:x)}
+ return {production:grouped('production'),cuts:grouped('cuts'),missing:grouped('missingPieces'),cutters};
 }
-function prodProgress(order,item){
-  const pid=sid(item?.productId),key=sid(item?.key);
-  let list=arr('production').filter(p=>sid(p?.orderId)===sid(order?.id));
-  if(pid||key){
-    const exact=list.filter(p=>(pid&&sid(p?.productId)===pid)||(key&&sid(p?.itemKey)===key)||(key&&sid(p?.projectionItemKey)===key));
-    if(exact.length)list=exact;
-  }
-  if(!list.length)return {has:false,planned:q(item?.qty),done:0,pct:0};
-  let planned=list.reduce((a,p)=>a+q(p?.planned||p?.qty),0),done=list.reduce((a,p)=>a+q(p?.done||p?.completedQty||p?.deliveredQty),0);
-  if(planned<=0)planned=q(item?.qty);
-  done=Math.min(planned||done,done);
-  return {has:true,planned,done,pct:planned>0?Math.max(0,Math.min(100,Math.round(done/planned*100))):0};
+function singleModel9952(order,item){
+ const pid=sid(item?.productId),grade=Array.isArray(order?.grade)?order.grade.filter(g=>Number(g?.qty)>0):[];
+ return !!pid&&(grade.length?grade.every(g=>sid(g.productId)===pid):sid(order?.productId)===pid);
+}
+function modelRows9952(index,order,item){
+ const oid=sid(order?.id),pid=sid(item?.productId),key=sid(item?.key),single=singleModel9952(order,item),exact=[];
+ let ambiguous=false;
+ for(const row of index.byOrder.get(oid)||[]){
+  const p=sid(row.productId??row.product_id),keys=[row.itemKey,row.projectionItemKey].map(sid).filter(Boolean);
+  if(pid&&p&&p!==pid)continue;
+  if(keys.length&&key&&!keys.includes(key)){if(p&&p===pid)ambiguous=true;continue}
+  if(!(pid&&p===pid||key&&keys.includes(key)||!p&&!keys.length&&single)){if(!p)ambiguous=true;continue}
+  const id=sid(row.id);if(!id||index.counts.get(id)!==1){ambiguous=true;continue}
+  exact.push(row);
+ }
+ return {exact,ambiguous};
+}
+function cutterAndMissing(order,item,index=teamIndex9952()){
+ const cut=modelRows9952(index.cuts,order,item),missingRows=modelRows9952(index.missing,order,item);
+ const cutterIds=[...new Set(cut.exact.filter(c=>!c.hiddenByModelSplitV1&&!c.modelSplitParentV1).flatMap(c=>[sid(c.cutterId),sid(c.cutter2Id)]).filter(Boolean))];
+ const cutters=cutterIds.map(cid=>index.cutters.get(cid)?.name).filter(Boolean);
+ const missing=missingRows.exact.filter(m=>norm(m.status)!=='resolvido'&&(!m.issueType||norm(m.issueType)==='peca faltante')).reduce((a,m)=>a+q(m.remainingQty??m.originalQty),0);
+ return {cutters:[...new Set(cutters)],missing,missingUnverified:missingRows.ambiguous||!Array.isArray(db?.missingPieces)};
+}
+function prodProgress(order,item,index=teamIndex9952()){
+ const {exact:list,ambiguous}=modelRows9952(index.production,order,item),needed=q(item?.qty);
+ const unknown=()=>({has:false,planned:needed,done:0,pct:0,unverified:ambiguous||list.length>0});
+ if(!list.length||ambiguous)return unknown();
+ let planned=0,done=0;
+ for(const p of list){
+  const rawPlanned=p.planned??p.qty,rawDone=p.done??p.completedQty??p.deliveredQty,a=Number(rawPlanned),b=Number(rawDone);
+  if(rawPlanned==null||String(rawPlanned).trim()===''||rawDone==null||String(rawDone).trim()===''||!Number.isSafeInteger(a)||a<=0||!Number.isSafeInteger(b)||b<0||b>a)return unknown();
+  planned+=a;done+=b;
+ }
+ if(!Number.isSafeInteger(planned)||!Number.isSafeInteger(done))return unknown();
+ planned=Math.max(planned,needed);
+ return {has:true,planned,done,pct:planned>0?Math.min(100,Math.round(done/planned*100)):0,unverified:false};
 }
 function baseRows(){
-  if(typeof allProjectionRows!=='function')return [];
-  return allProjectionRows().filter(({order,item})=>item?.date&&typeof projectionDeliverableQty==='function'&&projectionDeliverableQty(order,item)>0).map(({order,item})=>{
-    const qty=projectionDeliverableQty(order,item),value=typeof projectionDeliverableValue==='function'?projectionDeliverableValue(order,item):q(item?.value);
-    const location=(typeof projectionProductionSplit==='function'?projectionProductionSplit(order.id,item.key):'')||(typeof projectionLocationForOrder==='function'?projectionLocationForOrder(order):'')||'Sem local';
-    const progress=prodProgress(order,item),detail=cutterAndMissing(order,item);
-    return {
-      order,item,date:String(item.date).slice(0,10),client:item.clientName||order.client||'Sem cliente',
-      product:item.name||'Produto',qty,value,location,priority:order.priority||'Padrão',status:item.invoiced?'Nota finalizada':(order.status||'Em produção'),
-      number:typeof displayOrderNumber==='function'?displayOrderNumber(order):order.id,progress,cutters:detail.cutters,missing:detail.missing
-    };
-  });
+ if(typeof allProjectionRows!=='function'||typeof projectionDeliverableQty!=='function')return [];
+ const index=teamIndex9952(),rows=[];
+ for(const {order,item} of allProjectionRows()){
+  if(!item?.date)continue;const qty=projectionDeliverableQty(order,item);if(!(qty>0))continue;
+  const value=typeof projectionDeliverableValue==='function'?projectionDeliverableValue(order,item):q(item?.value);
+  const plannedLocation=typeof projectionProductionSplit==='function'?projectionProductionSplit(order.id,item.key):'';
+  const model=modelRows9952(index.production,order,item);
+  const actualLocations=typeof productionDestinationName==='function'?[...new Set(model.exact.map(p=>productionDestinationName(p)).filter(x=>x&&x!=='-'))].join(' / '):'';
+  const location=plannedLocation||actualLocations||(!model.ambiguous&&singleModel9952(order,item)&&typeof projectionLocationForOrder==='function'?projectionLocationForOrder(order):'')||'Sem local';
+  const progress=prodProgress(order,item,index),detail=cutterAndMissing(order,item,index);
+  rows.push({order,item,date:String(item.date).slice(0,10),client:item.clientName||order.client||'Sem cliente',product:item.name||'Produto',qty,value,location,priority:order.priority||'Padrão',status:item.invoiced?'Nota finalizada':(order.status||'Em produção'),number:typeof displayOrderNumber==='function'?displayOrderNumber(order):order.id,progress,cutters:detail.cutters,missing:detail.missing,missingUnverified:detail.missingUnverified});
+ }
+ return rows;
 }
-function teamRows(){
-  let rows=baseRows(),start=document.getElementById('projectionStart')?.value||'0000-01-01',end=document.getElementById('projectionEnd')?.value||'9999-12-31';
+function teamRows(base=baseRows()){
+  let rows=base.slice(),start=document.getElementById('projectionStart')?.value||'0000-01-01',end=document.getElementById('projectionEnd')?.value||'9999-12-31';
   const t=today();
   if(quick==='today')rows=rows.filter(r=>r.date===t);
   else if(quick==='tomorrow')rows=rows.filter(r=>r.date===addDays(t,1));
   else if(quick==='week'){const m=monday(t),z=addDays(m,6);rows=rows.filter(r=>r.date>=m&&r.date<=z)}
-  else if(quick==='late')rows=rows.filter(r=>r.date<t);
+  else if(quick==='late')rows=rows.filter(r=>r.date<t&&!teamReady9952(r));
   else rows=rows.filter(r=>r.date>=start&&r.date<=end);
   const search=norm(document.getElementById('hlgbProjectionTeamSearch')?.value||''),loc=document.getElementById('hlgbProjectionTeamLocation')?.value||'',priority=document.getElementById('hlgbProjectionTeamPriority')?.value||'';
   if(search)rows=rows.filter(r=>norm([r.client,r.product,r.number,r.location,r.status].join(' ')).includes(search));
@@ -94,18 +120,19 @@ function updateLocationFilter(rows){
   el.innerHTML='<option value="">Todos</option>'+locs.map(x=>'<option value="'+escSafe(x)+'">'+escSafe(x)+'</option>').join('');
   if(locs.includes(cur))el.value=cur;
 }
+function teamReady9952(r){return r.progress.has&&r.progress.planned>0&&r.progress.done>=r.progress.planned&&!r.missingUnverified&&r.missing===0}
 function card(r){
-  const t=today(),ready=r.progress.has&&r.progress.planned>0&&r.progress.done>=r.progress.planned,late=r.date<t&&!ready,urgent=/urgent/i.test(r.priority);
+  const t=today(),ready=teamReady9952(r),late=r.date<t&&!ready,urgent=/urgent/i.test(r.priority);
   const cls=ready?'ready':late?'late':urgent?'urgent':'';
-  const progress=r.progress.has?('<div class="hlgb-team-line"><span>Produção</span><b>'+r.progress.done.toLocaleString('pt-BR')+' / '+r.progress.planned.toLocaleString('pt-BR')+' · '+r.progress.pct+'%</b></div><div class="hlgb-team-progress"><i style="width:'+r.progress.pct+'%"></i></div>'):'<div class="hlgb-team-line"><span>Produção</span><span class="badge">Sem apontamento</span></div>';
+  const progress=r.progress.has?('<div class="hlgb-team-line"><span>Produção</span><b>'+r.progress.done.toLocaleString('pt-BR')+' / '+r.progress.planned.toLocaleString('pt-BR')+' · '+r.progress.pct+'%</b></div><div class="hlgb-team-progress"><i style="width:'+r.progress.pct+'%"></i></div>'):'<div class="hlgb-team-line"><span>Produção</span><span class="badge">'+ (r.progress.unverified?'Apontamento a conferir':'Sem apontamento') +'</span></div>';
   const situation=ready?'Pronto':late?'Atrasado':r.status;
-  return '<div class="hlgb-team-card '+cls+'"><div class="hlgb-team-client">'+escSafe(r.client)+'</div><div class="hlgb-team-product">'+escSafe(r.product)+'</div><div class="hlgb-team-line"><span>Pedido #'+escSafe(r.number)+'</span><span class="badge">'+escSafe(r.priority)+'</span></div><div class="hlgb-team-line"><span><b>'+r.qty.toLocaleString('pt-BR')+' peças</b></span><span class="hlgb-team-value">'+money(r.value)+'</span></div>'+progress+'<div class="hlgb-team-line"><span>✂️ Cortador: <b>'+escSafe(r.cutters.length?r.cutters.join(' · '):'Não definido')+'</b></span><span>'+(r.missing>0?'⚠️ Faltam <b>'+r.missing.toLocaleString('pt-BR')+'</b>':'✅ Sem faltas em aberto')+'</span></div><div class="hlgb-team-line"><span>📍 '+escSafe(r.location)+'</span><span class="badge '+(ready?'ok':late?'warn':'')+'">'+escSafe(situation)+'</span></div></div>';
+  return '<div class="hlgb-team-card '+cls+'"><div class="hlgb-team-client">'+escSafe(r.client)+'</div><div class="hlgb-team-product">'+escSafe(r.product)+'</div><div class="hlgb-team-line"><span>Pedido #'+escSafe(r.number)+'</span><span class="badge">'+escSafe(r.priority)+'</span></div><div class="hlgb-team-line"><span><b>'+r.qty.toLocaleString('pt-BR')+' peças</b></span><span class="hlgb-team-value">'+money(r.value)+'</span></div>'+progress+'<div class="hlgb-team-line"><span>✂️ Cortador: <b>'+escSafe(r.cutters.length?r.cutters.join(' · '):'Não definido')+'</b></span><span>'+(r.missingUnverified?'⚠️ Faltas a conferir':r.missing>0?'⚠️ Faltam <b>'+r.missing.toLocaleString('pt-BR')+'</b>':'✅ Sem faltas em aberto')+'</span></div><div class="hlgb-team-line"><span>📍 '+escSafe(r.location)+'</span><span class="badge '+(ready?'ok':late?'warn':'')+'">'+escSafe(situation)+'</span></div></div>';
 }
 function renderTeam(){
   injectUI();
   const base=baseRows();updateLocationFilter(base);
-  const rows=teamRows(),t=today();
-  const todayRows=base.filter(r=>r.date===t),lateRows=base.filter(r=>r.date<t);
+  const rows=teamRows(base),t=today();
+  const todayRows=base.filter(r=>r.date===t),lateRows=base.filter(r=>r.date<t&&!teamReady9952(r));
   const cards=document.getElementById('hlgbProjectionTeamCards');
   if(cards)cards.innerHTML='<div class="card"><small>Peças para hoje</small><strong>'+todayRows.reduce((a,r)=>a+r.qty,0).toLocaleString('pt-BR')+'</strong></div><div class="card"><small>Valor de hoje</small><strong>'+money(todayRows.reduce((a,r)=>a+r.value,0))+'</strong></div><div class="card"><small>Peças exibidas</small><strong>'+rows.reduce((a,r)=>a+r.qty,0).toLocaleString('pt-BR')+'</strong></div><div class="card"><small>Valor exibido</small><strong>'+money(rows.reduce((a,r)=>a+r.value,0))+'</strong></div><div class="card"><small>Clientes</small><strong>'+new Set(rows.map(r=>r.client)).size+'</strong></div><div class="card"><small>Atrasados</small><strong>'+lateRows.length+'</strong></div>';
   const groups={};rows.forEach(r=>(groups[r.date]||(groups[r.date]=[])).push(r));
@@ -589,7 +616,7 @@ if(typeof old==='function'&&!old.__hlgbTeamProjectionV1){
   const wrapped=function(){const out=old.apply(this,arguments);try{injectUI();applyMode();if(mode==='team')renderTeam()}catch(e){console.error('[HLGB projeção equipe]',e)}return out};
   wrapped.__hlgbTeamProjectionV1=true;wrapped.__original=old;window.renderProjection=wrapped;
 }
-window.hlgbProjectionTeam={baseRows,teamRows,prodProgress,cutterAndMissing,setMode:v=>window.hlgbProjectionSetView(v)};
+window.hlgbProjectionTeam={baseRows,teamRows,prodProgress,cutterAndMissing,teamReady9952,setMode:v=>window.hlgbProjectionSetView(v)};
 function boot(){injectUI();applyMode();if(document.getElementById('projecao')?.classList.contains('active'))renderTeam()}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearPlanner();else mountPlanner()});window.addEventListener?.('hlgb:logout',clearPlanner);window.addEventListener?.('hlgb:authenticated',()=>{clearPlanner();mountPlanner()});
