@@ -156,15 +156,32 @@ async function walRemoteReadOnlyProof9482(max=8,notify,localEvidence){
  result.unverified=Math.max(0,idb.rows.length-ops.length); // Restante não consultado também exige prova.
  if(!sameSession()||navigator?.onLine===false||typeof window.cloudRequest!=='function'){result.status='cloud-api-unavailable';result.unverified=idb.rows.length;return result}
  result.attempted=true;result.status='checked';
+ // Count operation identities across the entire local snapshot, not just the
+ // bounded review window. A reused opId cannot prove an individual intent.
+ const opCounts=new Map(),remoteReads=new Map();
+ for(const op of idb.rows){const k=sid(op?.opId);if(k)opCounts.set(k,(opCounts.get(k)||0)+1)}
+ result.remoteRequests=0;result.reusedRemoteReads=0;
+ async function readRemote(module,id){
+  const query='hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at&module=eq.'+encodeURIComponent(module)+'&entity_id=eq.'+encodeURIComponent(id)+'&limit=2';
+  let timer;const controller=typeof AbortController==='function'?new AbortController():null;
+  try{return await Promise.race([Promise.resolve(window.cloudRequest(query,{method:'GET',...(controller?{signal:controller.signal}:{})})),new Promise((_,reject)=>{timer=setTimeout(()=>{controller?.abort();reject(new Error('Timeout da prova remota'))},12000)})])}finally{clearTimeout(timer)}
+ }
  async function inspect(op){
   const module=sid(op?.module),id=sid(op?.id),opId=sid(op?.opId);
   const row={module,id,opId,status:'unverified'};
   if(!module||!id||!opId){row.status='invalid-local-operation';return row}
+  if(opCounts.get(opId)!==1){row.status='duplicate-local-opid';return row}
+  // Invalid local payload is not a business comparison, even if remote is absent.
+  if(op?.deleted!==true&&(!op?.data||typeof op.data!=='object'||Array.isArray(op.data))){row.status='invalid-local-payload';return row}
+  if(op?.data?.id!=null&&sid(op.data.id)!==id){row.status='invalid-local-payload';return row}
   try{
    if(!sameSession()||navigator?.onLine===false)throw new Error('Sessão ou conexão indisponível durante conferência');
-   const query='hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at&module=eq.'+encodeURIComponent(module)+'&entity_id=eq.'+encodeURIComponent(id)+'&limit=2';
-   let timer;const controller=typeof AbortController==='function'?new AbortController():null;
-   let response;try{response=await Promise.race([Promise.resolve(window.cloudRequest(query,{method:'GET',...(controller?{signal:controller.signal}:{})})),new Promise((_,reject)=>{timer=setTimeout(()=>{controller?.abort();reject(new Error('Timeout da prova remota'))},12000)})])}finally{clearTimeout(timer)}
+   // Reuse only a read in this bounded batch, not a previous audit or a
+   // later batch. Each distinct op retains its own content comparison.
+   const key=JSON.stringify([module,id]);
+   if(!remoteReads.has(key)){result.remoteRequests++;remoteReads.set(key,readRemote(module,id))}
+   else result.reusedRemoteReads++;
+   const response=await remoteReads.get(key);
    if(!sameSession())throw new Error('Sessão alterada durante a conferência');
    if(!Array.isArray(response)||response.length>1)throw new Error('Resposta remota inválida');
    const found=response[0]||null;
@@ -187,6 +204,7 @@ async function walRemoteReadOnlyProof9482(max=8,notify,localEvidence){
  result.parallelism=parallelism;
  for(let i=0;i<ops.length;i+=parallelism){
   if(!sameSession())break;
+  remoteReads.clear();
   const rows=await Promise.all(ops.slice(i,i+parallelism).map(inspect));
   if(!sameSession())break;
   for(const row of rows){
