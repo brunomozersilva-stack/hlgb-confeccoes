@@ -378,7 +378,7 @@ function historyChecklistActions9941(card,id){
  const result=reconcileChecklistActions9941(card,id,current,null,true);
  const old=card.querySelector('[data-hlgb-history-weight9954]');
  if(typeof window.hlgbCutWeight9579?.show==='function'&&!old){
-  const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Registrar / consultar pesagem';b.dataset.hlgbHistoryWeight9954='1';
+  const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=cutIndex9709().cuts.get(sid(id))?.cutWeightV9579?'Consultar / atualizar peso':'Registrar peso do corte';b.dataset.hlgbHistoryWeight9954='1';
   b.onclick=()=>{const c=cutIndex9709().cuts.get(sid(id));if(!current()||!requiredCutAllowed9820()||!cutLive9819(c)||norm(c.status)!=='finalizado'||c.modelSplitParentV1||c.hiddenByModelSplitV1)return;if(c.modelSplitChildV1&&window.hlgbCutModelSplit?.competingModelCuts?.(c)?.length>1){alert('Corte duplicado: confira antes de pesar.');return}window.hlgbCutWeight9579.show(id)};
   card.appendChild(b);
  }
