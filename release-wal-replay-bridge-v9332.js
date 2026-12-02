@@ -40,9 +40,18 @@ function localPendingCounts(){
 function pendingCounts(){
   try{
     const p=window.hlgbSyncRecovery9301?.pending?.();
-    if(p&&Number.isFinite(+p.records)&&Number.isFinite(+p.wal))return {records:+p.records||0,wal:+p.wal||0,total:(+p.records||0)+(+p.wal||0)};
+    if(p&&Number.isFinite(+p.records)&&Number.isFinite(+p.wal))return {records:+p.records||0,wal:+p.wal||0,total:(+p.records||0)+(+p.wal||0),indexedDbVerified:p.indexedDbVerified===true};
   }catch(e){}
-  return localPendingCounts();
+  const p=localPendingCounts(),guard=window.hlgbWalIdbGuard9536;
+  try{
+    const status=guard?.status?.();
+    const raw=JSON.parse(localStorage.getItem('hlgb_durable_wal_v1')||'null');
+    const keys=new Set(Object.keys(raw?.entries||{}));
+    for(const k of guard?.keys?.()||[])keys.add(String(k));
+    p.wal=keys.size;p.total=p.records+p.wal;
+    p.indexedDbVerified=!!status&&status.probes>0&&status.readFailed===false&&status.unsupported!==true&&status.localReadFailed!==true;
+  }catch(_){p.indexedDbVerified=false}
+  return p;
 }
 async function recover(reason='bridge'){
   if(state.recovering)return false;
@@ -50,8 +59,21 @@ async function recover(reason='bridge'){
   try{
     exposeAll();
     state.lastRecoverAt=Date.now();
-    const pending=pendingCounts();
-    if(pending.total===0){state.skippedNoPending++;state.lastResult={ok:true,reason,kind:'no-pending',pending};return true}
+    let pending=pendingCounts();
+    // A cached zero is not proof: read the durable queue before declaring it empty.
+    if(pending.total===0){
+      const guard=window.hlgbWalIdbGuard9536;
+      try{
+        if(typeof guard?.probe!=='function')throw Error('IndexedDB probe unavailable');
+        await guard.probe();
+        pending=pendingCounts();
+        if(!pending.indexedDbVerified)throw Error('IndexedDB verification incomplete');
+      }catch(e){
+        state.lastResult={ok:false,reason,kind:'pending-unverified',pending:pendingCounts(),error:String(e?.message||e)};
+        return false;
+      }
+      if(pending.total===0){state.skippedNoPending++;state.lastResult={ok:true,reason,kind:'no-pending',pending};return true}
+    }
 
     /* Autoridade preferida: incrementalSync(true). Quando há pendência, o próprio
        sync-recovery entra no caminho flush-only: envia fila normal + WAL e NÃO
