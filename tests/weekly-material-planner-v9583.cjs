@@ -126,3 +126,18 @@ assert.match(src,/purchaseTable/,'planner installed inside purchases');
 assert.match(src,/Material para comprar/);
 assert.match(src,/Material para separar por modelo/);
 console.log('PASS v95.83: multi-model yield/consumption/loss, validated stock, kg/roll/package conversion, cost, model detail, incomplete data, CSV and read-only');
+
+(function stockAllocation9949(){
+ const material={id:'m',name:'Malha',unit:'kg',price:40,allowFractionalPurchase:true};
+ const model=(id,color,mid='m')=>({id,name:id,materials:[{materialId:mid,name:'Malha',unit:'kg',qty:1,calcMode:'consumption',color}]});
+ const data={products:[model('a',''),model('b','Preto')],materials:[material],stock:[{id:'s',materialId:'m',item:'Malha',color:'Preto',qty:6,unit:'kg'}],suppliers:[]};
+ const before=JSON.stringify(data),selection=[{productId:'a',pieces:10},{productId:'b',pieces:10}],p=api.calculate(selection,data);
+ assert.equal(p.consolidated.length,2);assert.equal(p.unverifiedStock,2);assert(p.consolidated.every(x=>x.stock.amount===null&&x.missing===10));assert.equal(p.totalKnown,800);assert(p.warnings.some(x=>/Estoque compartilhado/.test(x)));
+ const exact=api.calculate([{productId:'b',pieces:10}],data);assert.equal(exact.consolidated[0].stock.amount,6);assert.equal(exact.consolidated[0].missing,4);
+ const other=api.stockFor({materialId:'m',name:'Malha',unit:'kg',catalog:material},[{id:'s',materialId:'wrong',item:'Malha',qty:50,unit:'kg'}]);assert.equal(other.known,false);
+ const duplicated=api.calculate([{productId:'b',pieces:10}],{...data,stock:[...data.stock,...data.stock]});assert.equal(duplicated.consolidated[0].stock.known,false);
+ const homonym=api.calculate([{productId:'a',pieces:10}],{...data,materials:[material,{...material,id:'other'}],stock:[{item:'Malha',qty:100,unit:'kg'}]});assert.equal(homonym.consolidated[0].stock.known,false);
+ const dupProduct=api.calculate(selection,{...data,products:[...data.products,data.products[0]]});assert.equal(dupProduct.models.length,1);assert(dupProduct.warnings.some(x=>/identificação duplicada/.test(x)));
+ const dupMaterial=api.calculate(selection,{...data,materials:[material,material]});assert.equal(dupMaterial.consolidated.length,0);
+ assert.equal(JSON.stringify(data),before);console.log('PASS shared stock is not deducted twice; conflicting IDs and ambiguous names require review');
+})();
