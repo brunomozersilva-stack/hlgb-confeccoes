@@ -28,9 +28,21 @@ function sameProductionReplacement(remote,pending){
 function readWal(){try{const w=JSON.parse(localStorage.getItem(WAL_KEY)||'null');return w&&typeof w==='object'?w:null}catch(e){return null}}
 function writeWal(w){try{const entries=w?.entries&&typeof w.entries==='object'?w.entries:{};w.entries=entries;if(Object.keys(entries).length)localStorage.setItem(WAL_KEY,JSON.stringify(w));else localStorage.removeItem(WAL_KEY);return true}catch(e){return false}}
 function loggedIn(){try{const l=document.getElementById('loginScreen'),a=document.getElementById('appShell');if(!a)return false;if(l&&getComputedStyle(l).display!=='none')return false;return true}catch(e){return false}}
-function idbAll(){return new Promise(resolve=>{if(typeof indexedDB==='undefined'){resolve([]);return}let r;try{r=indexedDB.open(DB_NAME)}catch(e){resolve([]);return}r.onupgradeneeded=()=>{try{r.transaction.abort()}catch(e){};resolve([])};r.onerror=()=>resolve([]);r.onsuccess=()=>{const d=r.result;try{if(!d.objectStoreNames.contains(STORE)){d.close();resolve([]);return}const tx=d.transaction(STORE,'readonly'),s=tx.objectStore(STORE),g=s.getAll();g.onsuccess=()=>{const out=Array.isArray(g.result)?g.result:[];try{d.close()}catch(_){}resolve(out)};g.onerror=()=>{try{d.close()}catch(_){}resolve([])}}catch(e){try{d.close()}catch(_){}resolve([])}}})}
+function idbAll(){return new Promise(resolve=>{
+ const fail=()=>resolve(null);
+ if(typeof indexedDB==='undefined'){fail();return}
+ let r;try{r=indexedDB.open(DB_NAME)}catch(e){fail();return}
+ r.onupgradeneeded=()=>{try{r.transaction.abort()}catch(e){};fail()};
+ r.onerror=r.onblocked=fail;
+ r.onsuccess=()=>{const d=r.result;try{
+  if(!d.objectStoreNames.contains(STORE)){d.close();fail();return}
+  const tx=d.transaction(STORE,'readonly'),g=tx.objectStore(STORE).getAll();
+  g.onsuccess=()=>{const out=Array.isArray(g.result)?g.result:null;try{d.close()}catch(_){}resolve(out)};
+  g.onerror=tx.onabort=()=>{try{d.close()}catch(_){}fail()};
+ }catch(e){try{d.close()}catch(_){}fail()}}
+})}
 function newerWal(a,b){const ta=Date.parse(a?.updatedAt||a?.createdAt||'')||0,tb=Date.parse(b?.updatedAt||b?.createdAt||'')||0;return tb>ta?b:a}
-async function mergedWalEntries(){const w=readWal(),out={...(w?.entries||{})};try{for(const e of await idbAll()){const key=sid(e?.key);if(!key)continue;out[key]=out[key]?newerWal(out[key],e):e}}catch(e){}return out}
+async function mergedWalEntries(){const w=readWal(),out={...(w?.entries||{})},rows=await idbAll();if(!Array.isArray(rows))throw Error('Leitura IndexedDB indisponível; WAL preservada');for(const e of rows){const key=sid(e?.key);if(!key)continue;out[key]=out[key]?newerWal(out[key],e):e}return out}
 /* v94.86: prove full WAL identity again INSIDE the IDB readwrite transaction.
    A matching opId by itself is insufficient if a fresh edit replaced its payload. */
 function exactData(v){
@@ -70,7 +82,8 @@ function idbDeleteSame(key,expected){
 async function confirmRemove(key,expected){
  if(!expected?.opId||!expected?.module||expected.id==null)return false;
  const wal=readWal(),local=wal?.entries?.[key]||null;
- const idb=(await idbAll()).find(x=>sid(x?.key)===sid(key))||null;
+ const rows=await idbAll();if(!Array.isArray(rows))return false;
+ const idb=rows.find(x=>sid(x?.key)===sid(key))||null;
  // Existing but divergent copies mean two different intentions: preserve both.
  if(local&&!sameOperation(local,expected,key))return false;
  if(idb&&!sameOperation(idb,expected,key))return false;
@@ -103,10 +116,12 @@ async function equivalentProductionRow(op){
 async function pruneConfirmed(force=false,max=8){
  if(scanBusy||navigator.onLine===false||!loggedIn())return {removed:0,skipped:true};
  const now=Date.now();if(!force&&now-lastScanAt<SCAN_MIN_MS)return {removed:0,throttled:true};
- const items=Object.entries(await mergedWalEntries()).slice(0,Math.max(1,max));
- if(!items.length){lastScanAt=now;lastConfirmedPruneAt=new Date().toISOString();lastScanResult={removed:0,checked:0};return lastScanResult}
+ // Acquire the scan lock before the first await. Fail closed on unavailable storage.
  scanBusy=true;lastScanAt=now;const removed=[],equivalent=[],kept=[],errors=[],unproven=[];
  try{
+  let entries;try{entries=await mergedWalEntries()}catch(e){lastScanResult={removed:0,checked:0,skipped:true,reason:'indexeddb-unavailable',errors:[{error:sid(e?.message||e)}]};return clone(lastScanResult)}
+  const items=Object.entries(entries).slice(0,Math.max(1,max));
+  if(!items.length){lastConfirmedPruneAt=new Date().toISOString();lastScanResult={removed:0,checked:0};return clone(lastScanResult)}
   for(const [key,op] of items){
    if(!op?.module||op?.id==null){kept.push(key);continue}
    try{
