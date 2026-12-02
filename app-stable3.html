@@ -112,14 +112,14 @@ const printer3dPersistenceInBase=/<script\b[^>]*\bsrc\s*=\s*["'][^"']*release-pr
 /* v98.93: pilot, only the pure ZIP encoder is deferred. Keep the manifest intact. */
 const lazyDossier9893='hlgb-modules/producao/cut-dossier-export-v9661.js';
 /* v99.06: defer pure personnel engines, not the permission-aware views or save guards. */
-const personnel9906={rh:'hlgb-modules/financeiro/rh-planning-v9636.js',attendance:'hlgb-modules/financeiro/attendance-transport-preview-v9658.js',worker:'hlgb-modules/financeiro/worker-registry-v9659.js'};
+const personnel9906={rh:'hlgb-modules/financeiro/rh-planning-v9636.js',attendance:'hlgb-modules/financeiro/attendance-transport-preview-v9658.js',worker:'hlgb-modules/financeiro/worker-registry-v9659.js',planning:'hlgb-modules/producao/production-planning-v9661.js'};
 const personnelFiles9906=new Set(Object.values(personnel9906));
 const appendFiles=files.filter(f=>f!==lazyDossier9893&&!personnelFiles9906.has(f)&&(f!=='release-payroll-reliable-save-guard-v9344.js'||!payrollGuardInBase)&&(f!=='release-printer3d-persistence-v9431.js'||!printer3dPersistenceInBase));
 function lazyPersonnel9906(config){
  const root=window,flights=new Map(),states=new Map(),callbacks=new Set();
- const catalog={rh:['HLGBRHPlanning9636','roster'],attendance:['HLGBAttendance9658','parse'],worker:['HLGBWorkerRegistry9659','profile']};
- const validKey=k=>Object.prototype.hasOwnProperty.call(catalog,k)&&typeof config[k]==='string'&&/^\.\/hlgb-modules\/financeiro\/[a-z0-9-]+\.js\?fresh=\d+$/.test(config[k]);
- const ready=k=>validKey(k)&&typeof root[catalog[k][0]]?.[catalog[k][1]]==='function';
+ const catalog={rh:['HLGBRHPlanning9636','roster'],attendance:['HLGBAttendance9658','parse'],worker:['HLGBWorkerRegistry9659','profile'],planning:['HLGBProductionPlanning9661','discover']};
+ const validKey=k=>Object.prototype.hasOwnProperty.call(catalog,k)&&typeof config[k]==='string'&&(k==='planning'?/^\.\/hlgb-modules\/producao\/production-planning-v9661\.js\?fresh=\d+$/:/^\.\/hlgb-modules\/financeiro\/[a-z0-9-]+\.js\?fresh=\d+$/).test(config[k]);
+ const ready=k=>validKey(k)&&typeof root[catalog[k][0]]?.[catalog[k][1]]==='function'&&(k!=='planning'||typeof root.HLGBProductionPlanning9661?.orderMaterialCompatibility==='function');
  const auth=()=>root.__HLGB_AUTH_READY===true;
  function ensure(k){
   if(!auth()||!validKey(k))return Promise.resolve(false);
@@ -145,16 +145,16 @@ function lazyPersonnel9906(config){
   box.append(info,retry);area.appendChild(box);let busy=false;
   async function start(){
    if(busy||!box.isConnected||!auth()||!active())return;
-   busy=true;retry.disabled=true;info.textContent='Carregando módulo de '+({rh:'planejamento de RH',attendance:'ponto e passagem',worker:'cadastro complementar'}[k])+'…';
+   busy=true;retry.disabled=true;info.textContent='Carregando módulo de '+({rh:'planejamento de RH',attendance:'ponto e passagem',worker:'cadastro complementar',planning:'planejamento de produção'}[k])+'…';
    let timer;const wait=await Promise.race([ensure(k),new Promise(r=>{timer=setTimeout(()=>r(null),12000)})]);clearTimeout(timer);busy=false;
    if(!box.isConnected)return;
    if(!auth()||!active()){box.remove();return}
    if(wait===true||ready(k)){box.remove();render();return}
    if(wait===null){
-    info.textContent='O módulo ainda está carregando. Você pode continuar nas funções originais da Folha ou tentar novamente sem duplicar o carregamento.';
+    info.textContent='O módulo ainda está carregando. Você pode continuar nas demais funções do programa ou tentar novamente sem duplicar o carregamento.';
     // An eventual success should mount without requiring another click.
-    flights.get(k)?.then(ok=>{if(!box.isConnected||!auth()||!active())return;if(ok||ready(k)){box.remove();render()}else if(!busy){info.textContent='O carregamento excedeu o limite ou falhou. Tente carregar novamente; as funções originais continuam disponíveis.';retry.disabled=false}});
-   }else info.textContent='Não foi possível carregar este módulo. As funções originais continuam disponíveis.';
+    flights.get(k)?.then(ok=>{if(!box.isConnected||!auth()||!active())return;if(ok||ready(k)){box.remove();render()}else if(!busy){info.textContent='O carregamento excedeu o limite ou falhou. Tente carregar novamente; as demais funções continuam disponíveis.';retry.disabled=false}});
+   }else info.textContent='Não foi possível carregar este módulo. As demais funções continuam disponíveis.';
    retry.disabled=false;
   }
   retry.onclick=start;start();
@@ -166,7 +166,7 @@ function lazyPersonnel9906(config){
   observer=new MutationObserver(records=>{if(records.some(r=>r.target.classList.contains('active')&&!String(r.oldValue||'').split(/\s+/).includes('active')))for(const cb of callbacks)cb()});
   observer.observe(area,{attributes:true,attributeFilter:['class'],attributeOldValue:true});
  }
- root.hlgbLazyPersonnel9906=Object.freeze({mount,register(cb){if(typeof cb==='function')callbacks.add(cb);watch()},status:()=>Object.fromEntries(Object.keys(catalog).map(k=>[k,ready(k)?'ready':states.get(k)||'deferred']))});
+ root.hlgbLazyPersonnel9906=Object.freeze({mount,ensure,register(cb){if(typeof cb==='function')callbacks.add(cb);watch()},status:()=>Object.fromEntries(Object.keys(catalog).map(k=>[k,ready(k)?'ready':states.get(k)||'deferred']))});
  root.addEventListener('hlgb:authenticated',watch);root.addEventListener('hlgb:logout',()=>document.querySelectorAll('[data-hlgb-lazy-personnel-status]').forEach(x=>x.remove()));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){watch();for(const cb of callbacks)cb()}});
 }

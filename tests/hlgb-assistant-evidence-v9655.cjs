@@ -30,3 +30,5 @@ const assert=require('node:assert/strict'),api=require('../hlgb-modules/assisten
  let read=0;assert.equal(api.ask('facções atrasadas',{...deps,can:p=>p!=='faccoes',read:()=>{read++;return []}}).state,'forbidden');assert.equal(read,0);
  assert.equal(api.ask('prazos facção Roseli',{...deps,read:k=>k==='productionLocations'?[...data.productionLocations,{id:'g',name:'Roseli'}]:data[k]}).state,'ambiguous');
 })();
+
+for(const q of ['produção histórico','facções atrasadas','prazos facção Roseli','carteira pedidos','resumo operação'])assert.ok(api.planningAreas(q)?.length,q);for(const q of ['pedido 0012','material malha','financeiro semana','histórico produto Body','acertos facção Roseli'])assert.equal(api.planningAreas(q),null,q);
