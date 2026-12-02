@@ -28,19 +28,20 @@
  function inspect(text,employees,month,allowed){
   if(allowed!==true)return {state:'forbidden',rows:[],issues:[],canWrite:false};
   if(!Array.isArray(employees)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return {state:'unavailable',rows:[],issues:[],canWrite:false};
-  const persons=new Map();for(const e of employees){if(!e||e.deletedAt||e.deleted_at||e.deleted===true||e._deleted===true)continue;const k=id(e.id);if(k)persons.set(k,persons.has(k)?null:e)}
-  const raw=parse(text),groups=new Map(),issues=[];let duplicateCount=0;
+  const persons=new Map();for(const e of employees){if(!e||e.deletedAt||e.deleted_at||e.deleted===true||e._deleted===true||e.tombstone===true)continue;const k=id(e.id);if(k)persons.set(k,persons.has(k)?null:e)}
+  const raw=parse(text),groups=new Map(),invalidKeys=new Set(),issues=[];let duplicateCount=0;
   raw.forEach((r,i)=>{
    const line=i+2,[employeeId,date,scheduled,status,commute,advance,adjusted]=r,k=employeeId+'|'+date;
-   if(r.length!==7||!persons.get(employeeId)||!dates(date)||date.slice(0,7)!==month||!['sim','nao'].includes(scheduled)||!states.has(status)||!['sim','nao','pendente'].includes(commute)||advance!==''&&cents(advance)===null||!['sim','nao','pendente'].includes(adjusted)){issues.push({line,reason:'linha-invalida-ou-sem-vinculo'});return}
-   if(status==='pendente'&&commute!=='pendente'||status==='folga'&&scheduled==='sim'||scheduled==='nao'&&['falta_justificada','falta_injustificada'].includes(status)||adjusted==='sim'&&advance===''){issues.push({line,reason:'ocorrencia-inconsistente'});return}
+   const invalid=()=>{if(persons.get(employeeId)&&dates(date)&&date.slice(0,7)===month)invalidKeys.add(k)};
+   if(r.length!==7||!persons.get(employeeId)||!dates(date)||date.slice(0,7)!==month||!['sim','nao'].includes(scheduled)||!states.has(status)||!['sim','nao','pendente'].includes(commute)||advance!==''&&cents(advance)===null||!['sim','nao','pendente'].includes(adjusted)){invalid();issues.push({line,reason:'linha-invalida-ou-sem-vinculo'});return}
+   if(status==='pendente'&&commute!=='pendente'||status==='folga'&&scheduled==='sim'||scheduled==='nao'&&['falta_justificada','falta_injustificada'].includes(status)||adjusted==='sim'&&advance===''){invalid();issues.push({line,reason:'ocorrencia-inconsistente'});return}
    const w=employmentWindow(persons.get(employeeId),month);if(w.state==='invalid'||w.state==='outside'||date<w.start||date>w.end){issues.push({line,reason:'dia-fora-do-vinculo-ou-datas-invalidas'});return}
    const v={employeeId,date,scheduled:scheduled==='sim',status,commute,advanceCents:advance===''?null:cents(advance),adjusted,sourceLine:line};
    const canonical=JSON.stringify({...v,sourceLine:0}),prev=groups.get(k);
    if(prev){if(prev.canonical===canonical){duplicateCount++;return}prev.conflict=true;issues.push({line,reason:'conflito-mesmo-funcionario-dia'});return}
    groups.set(k,{canonical,v,conflict:false});
   });
-  const rows=[...groups.values()].filter(x=>!x.conflict).map(x=>x.v).sort((a,b)=>a.employeeId.localeCompare(b.employeeId)||a.date.localeCompare(b.date));
+  const rows=[...groups.entries()].filter(([k,x])=>!x.conflict&&!invalidKeys.has(k)).map(([,x])=>x.v).sort((a,b)=>a.employeeId.localeCompare(b.employeeId)||a.date.localeCompare(b.date));
   return {state:'local-preview',month,rows,issues,duplicateCount,canWrite:false,official:false};
  }
  function preview(batch,person,opt,transport){
@@ -65,7 +66,7 @@
   if(allowed!==true)return empty('forbidden');
   if(batch?.state!=='local-preview'||!Array.isArray(batch.rows)||!Array.isArray(employees)||employees.length>10000)return empty('unavailable');
   const index=new Map(),issues=[],imported=new Set(batch.rows.map(x=>x.employeeId));
-  for(const e of employees){if(!e||e.deletedAt||e.deleted_at||e.deleted===true||e._deleted===true)continue;const k=id(e.id);if(k)index.set(k,index.has(k)?null:e)}
+  for(const e of employees){if(!e||e.deletedAt||e.deleted_at||e.deleted===true||e._deleted===true||e.tombstone===true)continue;const k=id(e.id);if(k)index.set(k,index.has(k)?null:e)}
   const rows=[];
   for(const [k,e] of index){if(!e){issues.push('duplicate-employee:'+k);continue}const w=employmentWindow(e,batch.month);if(!imported.has(k)&&(w.state==='outside'||e.active===false&&w.state==='unknown'))continue;
    const person={id:k,name:typeof e.name==='string'?e.name.trim().slice(0,160):k,company:typeof e.companyName==='string'?e.companyName.trim().slice(0,160):'',eligible:typeof e.hasTransport==='boolean'?e.hasTransport:null,imported:imported.has(k)};
@@ -86,7 +87,7 @@
   if(allowed!==true)return empty('forbidden');
   if(!Array.isArray(settings)||settings.length<1||settings.length>200||!dates(asOf))return empty('invalid-input');
   const source=roster(batch,employees,true);if(source.state!=='local-roster')return empty(source.state);
-  const current=new Map(source.rows.map(x=>[x.id,x])),people=new Map(employees.filter(e=>e&&!e.deletedAt&&!e.deleted_at&&!e.deleted&&!e._deleted).map(e=>[id(e.id),e])),seen=new Set(),rows=[],issues=[...source.issues],total={forecast:null,credit:null};let reviewedCount=0;
+  const current=new Map(source.rows.map(x=>[x.id,x])),people=new Map(employees.filter(e=>e&&!e.deletedAt&&!e.deleted_at&&!e.deleted&&!e._deleted&&!e.tombstone).map(e=>[id(e.id),e])),seen=new Set(),rows=[],issues=[...source.issues],total={forecast:null,credit:null};let reviewedCount=0;
   for(const r of settings){
    const k=id(r?.employeeId),e=current.get(k);if(!k||seen.has(k))return empty('invalid-input');seen.add(k);
    const row={employeeId:k,name:e?.name||k,company:e?.company||'',state:'review',reason:null,forecastCents:null,possibleCreditCents:null,firstUncoveredDate:null,counts:null,missingDays:null};
@@ -134,19 +135,20 @@
   const fields=['employee','date','scheduled','worked','status'],indexes=fields.map(k=>table.columns.indexOf(mapping?.[k]));
   if(indexes.some(i=>i<0)||new Set(indexes).size!==fields.length)return empty('invalid-mapping');
   const people=new Map(),external=new Map();
-  for(const e of employees){if(!e||e.deletedAt||e.deleted_at||e.deleted===true||e._deleted===true)continue;const k=id(e.id);if(k)people.set(k,people.has(k)?null:e)}
+  for(const e of employees){if(!e||e.deletedAt||e.deleted_at||e.deleted===true||e._deleted===true||e.tombstone===true)continue;const k=id(e.id);if(k)people.set(k,people.has(k)?null:e)}
   for(const l of links){const code=id(l?.code),pid=id(l?.employeeId);if(!code||!people.get(pid)||external.has(code)||people.has(code)&&code!==pid)return empty('invalid-links');external.set(code,pid)}
-  const groups=new Map(),issues=[];let duplicateCount=0;
+  const groups=new Map(),invalidKeys=new Set(),issues=[];let duplicateCount=0;
   table.rows.forEach((r,i)=>{
    const line=i+2,[rawCode,rawDate,rawScheduled,rawWorked,rawStatus]=indexes.map(k=>r[k]),code=id(String(rawCode??'').trim()),pid=external.get(code)||code,d=reportDate(rawDate),scheduled=duration(rawScheduled),worked=duration(rawWorked),status=normalize(rawStatus);
-   if(r.length!==table.columns.length||!people.get(pid)||!d||d.slice(0,7)!==month||scheduled===null||worked===null||!states.has(status)){issues.push({line,reason:'linha-invalida-ou-sem-vinculo',code});return}
-   if((['falta_justificada','falta_injustificada','ferias','afastamento','folga'].includes(status)&&worked!==0)||(status==='folga'&&scheduled!==0)||(['falta_justificada','falta_injustificada'].includes(status)&&scheduled===0)||(status==='trabalhado'&&worked===0)){issues.push({line,reason:'ocorrencia-inconsistente',code});return}
+   const invalid=()=>{if(people.get(pid)&&d&&d.slice(0,7)===month)invalidKeys.add(JSON.stringify([pid,d]))};
+   if(r.length!==table.columns.length||!people.get(pid)||!d||d.slice(0,7)!==month||scheduled===null||worked===null||!states.has(status)){invalid();issues.push({line,reason:'linha-invalida-ou-sem-vinculo',code});return}
+   if((['falta_justificada','falta_injustificada','ferias','afastamento','folga'].includes(status)&&worked!==0)||(status==='folga'&&scheduled!==0)||(['falta_justificada','falta_injustificada'].includes(status)&&scheduled===0)||(status==='trabalhado'&&worked===0)){invalid();issues.push({line,reason:'ocorrencia-inconsistente',code});return}
    const w=employmentWindow(people.get(pid),month);if(w.state==='invalid'||w.state==='outside'||d<w.start||d>w.end){issues.push({line,reason:'dia-fora-do-vinculo-ou-datas-invalidas',code});return}
    const v={employeeId:pid,date:d,scheduledMinutes:scheduled,workedMinutes:worked,status},key=JSON.stringify([pid,d]),canonical=JSON.stringify(v),prev=groups.get(key);
    if(prev){if(prev.canonical===canonical){duplicateCount++;return}prev.conflict=true;issues.push({line,reason:'conflito-mesmo-funcionario-dia',code});return}
    groups.set(key,{v,canonical,conflict:false});
   });
-  return {...empty('local-digital-preview'),month,rows:[...groups.values()].filter(x=>!x.conflict).map(x=>x.v).sort((a,b)=>a.employeeId.localeCompare(b.employeeId)||a.date.localeCompare(b.date)),issues,duplicateCount};
+  return {...empty('local-digital-preview'),month,rows:[...groups.entries()].filter(([k,x])=>!x.conflict&&!invalidKeys.has(k)).map(([,x])=>x.v).sort((a,b)=>a.employeeId.localeCompare(b.employeeId)||a.date.localeCompare(b.date)),issues,duplicateCount};
  }
  // Reuse the same consolidated report when it explicitly contains transport evidence.
  // Presence/absence alone is not evidence of advance, commute or compensation.
@@ -206,7 +208,7 @@
   if(allowed!==true)return empty('forbidden');
   if(batch?.state!=='local-digital-preview'||!Array.isArray(batch.rows)||!Array.isArray(employees)||employees.length>10000)return empty('unavailable');
   const byId=new Map(),imported=new Set(batch.rows.map(r=>r.employeeId)),issues=[];
-  for(const e of employees){if(!e||e.deletedAt||e.deleted_at||e.deleted===true||e._deleted===true)continue;const k=id(e.id);if(k)byId.set(k,byId.has(k)?null:e)}
+  for(const e of employees){if(!e||e.deletedAt||e.deleted_at||e.deleted===true||e._deleted===true||e.tombstone===true)continue;const k=id(e.id);if(k)byId.set(k,byId.has(k)?null:e)}
   const rows=[];
   for(const [k,e] of byId){if(!e){issues.push('duplicate-employee:'+k);continue}const w=employmentWindow(e,batch.month);if(!imported.has(k)&&(w.state==='outside'||e.active===false&&w.state==='unknown'))continue;
    const baseCents=cents(String(e.salary??'')),name=String(e.name||k).slice(0,160),company=String(e.companyName||'').slice(0,160);
@@ -221,7 +223,7 @@
   if(allowed!==true)return empty('forbidden');
   if(!Array.isArray(settings)||!settings.length||settings.length>200)return empty('invalid-input');
   const source=digitalSalaryRoster(batch,employees,true);if(source.state!=='local-digital-roster')return empty(source.state);
-  const current=new Map(source.rows.map(r=>[r.employeeId,r])),people=new Map(employees.filter(e=>e&&!e.deletedAt&&!e.deleted_at&&!e.deleted&&!e._deleted).map(e=>[id(e.id),e])),seen=new Set(),rows=[];
+  const current=new Map(source.rows.map(r=>[r.employeeId,r])),people=new Map(employees.filter(e=>e&&!e.deletedAt&&!e.deleted_at&&!e.deleted&&!e._deleted&&!e.tombstone).map(e=>[id(e.id),e])),seen=new Set(),rows=[];
   let totals=null,reviewedCount=0;
   for(const s of settings){
    const k=id(s?.employeeId);if(!k||seen.has(k))return empty('invalid-input');seen.add(k);
