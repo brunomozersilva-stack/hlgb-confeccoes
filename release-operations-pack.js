@@ -29,16 +29,23 @@ function routeFingerprint9534(route){
 }
 async function routeRemoteProof9534(row){
  if(typeof cloudRequest!=='function')throw new Error('Consulta remota indisponível.');
- const path='hlgb_records?select=entity_id,data,revision,deleted_at&module=eq.routePlans&entity_id=eq.'+
-  encodeURIComponent(sid(row.id))+'&limit=1';
+ const id=sid(row?.id),actor=routeActor9919(),auth=window.__HLGB_AUTH_READY;
+ if(!id.trim()||auth===false)throw Error('Identidade da rota ou sessão indisponível.');
+ const path='hlgb_records?select=module,entity_id,data,revision,deleted_at&module=eq.routePlans&entity_id=eq.'+
+  encodeURIComponent(id)+'&limit=2';
  const result=await cloudRequest(path,{method:'GET'});
- if(!Array.isArray(result))throw new Error('Consulta da rota retornou formato inválido.');
- const remote=result.find(x=>sid(x?.entity_id)===sid(row.id));
- if(!remote||remote.deleted_at)return {status:'missing'};
- if(!remote.data||typeof remote.data!=='object')return {status:'invalid'};
+ if(routeActor9919()!==actor||window.__HLGB_AUTH_READY!==auth)throw Error('Sessão alterada durante a conferência da rota.');
+ if(!Array.isArray(result)||result.length>1)throw Error('Consulta da rota retornou resposta inválida ou ambígua.');
+ if(!result.length)return {status:'missing'};
+ const remote=result[0],revision=Number(remote?.revision);
+ if(!remote||sid(remote.entity_id)!==id||(remote.module!=null&&remote.module!=='routePlans')||
+  !Number.isSafeInteger(revision)||revision<1||!Object.prototype.hasOwnProperty.call(remote,'deleted_at'))return {status:'invalid'};
+ // A tombstone is not absence: do not let a retry recreate a deleted route.
+ if(remote.deleted_at!==null)return {status:'deleted',revision};
+ if(!remote.data||typeof remote.data!=='object'||Array.isArray(remote.data)||sid(remote.data.id)!==id)return {status:'invalid'};
  if(routeFingerprint9534(remote.data)!==routeFingerprint9534(row))
-  return {status:'different',revision:Number(remote.revision)||0};
- return {status:'confirmed',data:remote.data,revision:Number(remote.revision)||0};
+  return {status:'different',revision};
+ return {status:'confirmed',data:remote.data,revision};
 }
 function routeStatus9534(message,kind='warn'){
  const el=document.getElementById('opsRouteCloudStatus9534');
@@ -484,6 +491,10 @@ function openRouteEditor(r,resume=null){
    upsertLocal('routePlans',proof.data);if(unresolvedNewRoute9704?.row?.id===draftId)unresolvedNewRoute9704=null;closeModal();renderRoutes();
    if(reason==='timeout')alert('✅ Rota confirmada na nuvem após a demora da resposta.');
    return true;
+  }
+  if(proof.status==='deleted'||proof.status==='invalid'){
+   routeStatus9534(proof.status==='deleted'?'Esta rota foi excluída na nuvem. Não recriar automaticamente. Confira o histórico.':'Resposta remota sem identidade ou revisão comprovada. Não reenviar até conferir.');
+   return false;
   }
   routeStatus9534(proof.status==='different'?
    'Já existe esta rota na nuvem, porém com conteúdo diferente (revisão '+proof.revision+'). Não substituir automaticamente. Confira as alterações.':
