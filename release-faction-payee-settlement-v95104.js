@@ -65,11 +65,15 @@ async function cleanWal(id){
  if(rows.some(e=>walMatch(e,id)))throw Error('Pagamento aguardando sincronização no IndexedDB.');
 }
 async function remote(module,id){
+ const key=sid(id);
+ if(!key.trim())throw Error('Identidade do registro indisponível.');
  const rows=await root.cloudRequest('hlgb_records?select=module,entity_id,data,revision,deleted_at,updated_at'+
-  '&module=eq.'+encodeURIComponent(module)+'&entity_id=eq.'+encodeURIComponent(sid(id))+'&limit=1',{method:'GET'});
- if(!Array.isArray(rows))throw Error('A leitura da nuvem não foi confirmada.');
- const r=rows.find(x=>sid(x.module)===module&&sid(x.entity_id)===sid(id)&&!x.deleted_at);
- if(!r||!Number.isInteger(Number(r.revision))||Number(r.revision)<1)
+  '&module=eq.'+encodeURIComponent(module)+'&entity_id=eq.'+encodeURIComponent(key)+'&limit=2',{method:'GET'});
+ if(!Array.isArray(rows)||rows.length!==1)throw Error('A leitura da nuvem não foi confirmada ou é ambígua.');
+ const r=rows[0];
+ if(!r||sid(r.module)!==module||sid(r.entity_id)!==key||r.deleted_at!==null||
+  !Number.isSafeInteger(Number(r.revision))||Number(r.revision)<1||
+  !r.data||typeof r.data!=='object'||Array.isArray(r.data)||sid(r.data.id)!==key)
   throw Error('Registro inexistente, excluído ou não confirmado na nuvem.');
  return r;
 }
