@@ -412,3 +412,16 @@ require('./hlgb-remnant-save-contract-v9679.cjs')().catch(e=>{console.error(e);p
  assert.equal(plan.jointCombinationHistory(db,{from:'2026-11-23',to:'2026-11-20'},true).state,'invalid-period');assert.equal(plan.jointCombinationHistory(db,{},false).state,'forbidden');assert.equal(v.savings,null);assert.equal(v.canWrite,false);assert.equal(JSON.stringify(db),before);
  console.log('PASS joint combination history, weighted collective yield, missing weights and filters');
 })();
+
+(function indexedPlanning9945(){
+ const orders=[],products=[{id:10,name:'Camisola',materials:[{materialId:1,name:'Malha'}]},{id:11,name:'Calcinha',materials:[{materialId:1,name:'Malha'}]}],materials=[{id:1,name:'Malha',cat:'Malha',unit:'kg'}];
+ for(let i=1;i<=400;i++)orders.push({id:i,orderNumber:i,status:'Aguardando corte',grade:[{productId:10,color:'Rubi',size:'P',qty:i},{productId:11,color:'Preto',size:'M',qty:2}]});
+ const db={orders,products,materials,cuts:[],production:[],operationalWriteoffs:[]},before=JSON.stringify(db),a={pairIndex:()=>new Set()};
+ const d=plan.discover(db,a,true),g=d.groups[0];assert.equal(g.models.length,800);assert.equal(g.orderedPieces,81000);assert.equal(g.models[0].key,JSON.stringify(['1','10']));
+ const c=plan.combine(g,g.models.map(m=>m.key));assert.equal(c.orderedPieces,g.orderedPieces);assert.equal(c.combinedGrade.reduce((n,v)=>n+v.qty,0),g.orderedPieces);
+ assert.equal(JSON.stringify(db),before);
+ const duplicate={...db,orders:[{...orders[0],grade:[...orders[0].grade,orders[0].grade[0]]}]};
+ const compatibility=plan.orderMaterialCompatibility(duplicate,plan.discover(duplicate,a,true),true);
+ assert.equal(compatibility.models.find(x=>x.productId==='10').review,true);
+ console.log('PASS indexed material grouping on 800 models, exact quantity and duplicate grade detection');
+})();

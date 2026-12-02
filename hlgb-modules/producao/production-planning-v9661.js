@@ -13,7 +13,13 @@
    const safeOrders=orders.filter(o=>unique.get(id(o.id))===1);
    const x=joint.discover({...db,orders:safeOrders},authority);
    if(x.state!=='discovery-only')return x;
-   return {...x,groups:x.groups.map(g=>({...g,models:[...new Set(g.lines.map(l=>pair(l.orderId,l.productId)))].map(k=>{const lines=g.lines.filter(l=>pair(l.orderId,l.productId)===k),o=safeOrders.find(z=>id(z.id)===lines[0].orderId);return {key:k,orderId:lines[0].orderId,orderNumber:id(o?.orderNumber||o?.id),productId:lines[0].productId,productName:lines[0].productName,pieces:lines.reduce((a,l)=>a+l.ordered,0),grade:lines.map(l=>({color:l.color,size:l.size,qty:l.ordered}))}})})),verifiedAvailable:null,canWrite:false};
+   const ordersById=new Map(safeOrders.map(o=>[id(o.id),o]));
+   // A single pass over each material group preserves the previous first-seen order.
+   const groups=x.groups.map(g=>{const models=new Map();for(const l of g.lines){const k=pair(l.orderId,l.productId),o=ordersById.get(l.orderId);let m=models.get(k);
+    if(!m){m={key:k,orderId:l.orderId,orderNumber:id(o?.orderNumber||o?.id),productId:l.productId,productName:l.productName,pieces:0,grade:[]};models.set(k,m)}
+    m.pieces+=l.ordered;m.grade.push({color:l.color,size:l.size,qty:l.ordered});
+   }return {...g,models:[...models.values()]}});
+   return {...x,groups,verifiedAvailable:null,canWrite:false};
   }catch(_){return {state:'unavailable',groups:[],reason:'Conferir fontes e baixas.'}}
  }
  // Material discovery is independent of execution eligibility. Read-only ordered demand, never a balance.
@@ -32,13 +38,13 @@
    if(!o){review++;continue}
    if(/^(?:pedido )?finalizad[oa]$|cancelad|entregue|mercadoria pronta|nota emitida/.test(norm(o.status))||o.invoiceReady||o.noteReady||o.workflowSourceOrderId)continue;
    if(!Array.isArray(o.grade)||!o.grade.length){review++;continue}
-   const byModel=new Map();
+   const byModel=new Map(),gradeKeys=new Map();
    for(const x of o.grade){
     const pid=id(x?.productId);if(!pid){review++;continue}
     const p=products.get(pid),m=byModel.get(pid)||{key:pair(oid,pid),orderId:oid,orderNumber:id(o.orderNumber||oid),productId:pid,productName:id(p?.name)||pid,status:id(o.status)||'Não informado',pieces:0,grade:[],materialIds:[],review:!p};
     const qty=typeof x.qty==='number'||typeof x.qty==='string'&&/^\d+$/.test(x.qty)?Number(x.qty):NaN;
     if(!Number.isSafeInteger(qty)||qty<0||!id(x.color)||!id(x.size)){m.review=true}
-    else if(qty>0){if(m.grade.some(g=>g.color===id(x.color)&&g.size===id(x.size)))m.review=true;m.grade.push({color:id(x.color),size:id(x.size),qty});m.pieces+=qty}
+    else if(qty>0){const key=JSON.stringify([id(x.color),id(x.size)]),seen=gradeKeys.get(pid)||new Set();if(seen.has(key))m.review=true;seen.add(key);gradeKeys.set(pid,seen);m.grade.push({color:id(x.color),size:id(x.size),qty});m.pieces+=qty}
     byModel.set(pid,m);
    }
    for(const m of byModel.values()){
@@ -193,8 +199,10 @@
   return [...groups.values()].filter(g=>g.products.length>=2).sort((a,b)=>b.products.length-a.products.length||a.materialName.localeCompare(b.materialName,'pt-BR'));
  }
  function combine(group,keys){
-  if(!group||!Array.isArray(group.models)||!Array.isArray(keys)||new Set(keys).size!==keys.length||keys.some(k=>!group.models.some(m=>m.key===k)))throw Error('selection-invalid');
-  const models=group.models.filter(m=>keys.includes(m.key)),grades=new Map();
+  if(!group||!Array.isArray(group.models)||!Array.isArray(keys))throw Error('selection-invalid');
+  const wanted=new Set(keys),available=new Set(group.models.map(m=>m.key));
+  if(wanted.size!==keys.length||keys.some(k=>!available.has(k)))throw Error('selection-invalid');
+  const models=group.models.filter(m=>wanted.has(m.key)),grades=new Map();
   for(const m of models)for(const g of m.grade){const k=JSON.stringify([g.color,g.size]),v=grades.get(k)||{color:g.color,size:g.size,qty:0};v.qty+=g.qty;grades.set(k,v)}
   return {materialId:group.materialId,models,orderedPieces:models.reduce((n,m)=>n+m.pieces,0),combinedGrade:[...grades.values()].sort((a,b)=>a.color.localeCompare(b.color)||a.size.localeCompare(b.size)),isCombined:models.length>=2,verifiedAvailable:null,optimizedNeed:null,savings:null,canWrite:false};
  }
@@ -203,9 +211,10 @@
   if(!Array.isArray(products)||!Number.isSafeInteger(offset)||offset<0)return {state:'unavailable',rows:[],total:0};
   const map=new Map();for(const p of products.filter(live)){const k=id(p.id);if(k)map.set(k,map.has(k)?null:p)}
   const s=map.get(id(sourceId));if(!s)return {state:'source-review',rows:[],total:0};
-  const count=(p,m)=>(Array.isArray(p.materials)?p.materials:[]).filter(b=>id(b.materialId)===m).length;
-  const materials=[...new Set((Array.isArray(s.materials)?s.materials:[]).map(x=>id(x.materialId)).filter(Boolean))].filter(m=>count(s,m)===1&&fabrics(catalog).has(m));
-  const rows=[];for(const [k,p] of map){if(!p||k===id(sourceId)||p.active===false||!norm([id(p.name),id(p.code),id(p.sku),k].join(' ')).includes(norm(query)))continue;for(const m of materials.filter(m=>count(p,m)===1))rows.push({productId:k,productName:id(p.name),materialId:m,materialName:id(s.materials.find(x=>id(x.materialId)===m)?.name)||m})}
+  const indexBOM=p=>{const m=new Map();for(const b of Array.isArray(p.materials)?p.materials:[]){const k=id(b.materialId),v=m.get(k);m.set(k,v?{count:v.count+1,name:v.name}:{count:1,name:id(b.name)})}return m};
+  const sourceBOM=indexBOM(s),valid=fabrics(catalog),term=norm(query);
+  const materials=[...sourceBOM].filter(([m,b])=>m&&b.count===1&&valid.has(m)).map(([m])=>m);
+  const rows=[];for(const [k,p] of map){if(!p||k===id(sourceId)||p.active===false||!norm([id(p.name),id(p.code),id(p.sku),k].join(' ')).includes(term))continue;const bom=indexBOM(p);for(const m of materials)if(bom.get(m)?.count===1)rows.push({productId:k,productName:id(p.name),materialId:m,materialName:sourceBOM.get(m).name||m})}
   rows.sort((a,b)=>a.productName.localeCompare(b.productName)||a.productId.localeCompare(b.productId)||a.materialId.localeCompare(b.materialId));
   return {state:'local-observation',rows:rows.slice(offset,offset+30),total:rows.length,policyState:remnant.state(s),canWrite:false};
  }

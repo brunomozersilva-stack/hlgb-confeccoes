@@ -94,12 +94,12 @@
   const allFocus=el('select','',allPanel),allMat=el('select','',allPanel),allOut=el('div','',allPanel);
   for(const [s,label] of [[allFocus,'Todos os modelos em pedidos'],[allMat,'Matéria-prima da consulta completa']]){s.setAttribute('aria-label',label);s.style.cssText='display:block;width:100%;max-width:100%;margin:6px 0'}
   let allIndex=null,allSelection=new Set();
-  function fillAll(s,items,first){const old=s.value;s.replaceChildren();const a=el('option',first,s);a.value='';for(const [v,t] of items){const o=el('option',t,s);o.value=v}s.value=items.some(([v])=>v===old)?old:''}
+  function fillAll(s,items,first){const old=s.value,signature=JSON.stringify([first,items]);if(s.__hlgbOptionSignature9945===signature&&s.children.length===items.length+1)return;s.replaceChildren();const a=el('option',first,s);a.value='';for(const [v,t] of items){const o=el('option',t,s);o.value=v}s.value=items.some(([v])=>v===old)?old:'';s.__hlgbOptionSignature9945=signature}
   function drawAll(d){
    if(!active())return;
    allIndex=api.orderMaterialCompatibility(data(),d,true);
    fillAll(allFocus,allIndex.models.map(m=>[m.key,'#'+m.orderNumber+' · '+m.productName+' · '+fmt(m.pieces)+' pç']),'Todos os modelos ('+allIndex.models.length+')');
-   refreshAllMaterials();renderAll();drawAccessories9911();
+   refreshAllMaterials();renderAll();drawAccessories9911(allIndex);
   }
   function refreshAllMaterials(){
    const g=allIndex?.groups||[];fillAll(allMat,g.filter(x=>!allFocus.value||x.models.some(m=>m.key===allFocus.value)).map(x=>[x.materialId,x.materialName+' · '+x.models.length+' pedido(s)/modelo(s)']),'Escolher matéria-prima');
@@ -156,9 +156,11 @@
   const accSearch=field('Buscar pedido ou modelo para aviamentos',accessoryPanel,'search'),accList=el('div','',accessoryPanel),accOut=el('div','',accessoryPanel);let accOffset=0;
   const accSelection=session.accessories;
   function currentAccessories9911(){return api.orderMaterialCompatibility(data(),fresh(),active())}
-  function accessoryResult9911(){
+  function accessoryResult9911(snapshot){
    accOut.replaceChildren();if(!active())return;
-   const selection=api.orderAccessorySelection9911(currentAccessories9911(),[...accSelection.values()],true);
+   // A fresh index supplied by this synchronous draw can be reused; separate user
+   // actions always recalculate from current records, never from a persistent cache.
+   const selection=api.orderAccessorySelection9911(snapshot||currentAccessories9911(),[...accSelection.values()],true);
    if(selection.state!=='local-preview'){el('p','Seleção de aviamentos desatualizada ou ambígua. Limpe e marque novamente os modelos.',accOut);return}
    el('p',selection.rows.length+' pedido(s)/modelo(s) · '+fmt(selection.orderedPieces)+' peças pedidas únicas',accOut);
    if(!selection.rows.length)return;
@@ -170,9 +172,11 @@
    for(const i of d.issues)el('p','Revisar: '+i.productName+' · '+(i.materialId||'sem código')+' · '+i.reason,accOut);
    el('p','Cor da peça não comprova a cor física do aviamento; confira a ficha. Sem baixa de estoque ou compra.',accOut);
   }
-  function drawAccessories9911(){
+  function drawAccessories9911(snapshot){
    accList.replaceChildren();if(!active()||!allIndex)return;
-   const terms=norm(accSearch.value).replace(/#/g,'').trim().split(/\s+/).filter(Boolean),models=allIndex.models.filter(m=>terms.every(t=>norm([m.orderNumber,m.productName,m.status].join(' ')).includes(t)));
+   const current=snapshot||currentAccessories9911();
+   const terms=norm(accSearch.value).replace(/#/g,'').trim().split(/\s+/).filter(Boolean),models=current.models.filter(m=>{const text=norm([m.orderNumber,m.productName,m.status].join(' '));return terms.every(t=>text.includes(t))});
+   accOffset=Math.min(accOffset,Math.max(0,Math.floor((models.length-1)/30)*30));
    el('p',models.length+' modelo(s) no filtro · '+accSelection.size+' marcados no total',accList);
    for(const m of models.slice(accOffset,accOffset+30)){
     const label=el('label','',accList);label.style.cssText='display:block;padding:6px 0';const c=el('input','',label);c.type='checkbox';c.checked=accSelection.has(m.key);c.disabled=m.review||!m.pieces;
@@ -181,7 +185,7 @@
    }
    if(accOffset>0)button('Aviamentos — anteriores',accList,()=>{accOffset=Math.max(0,accOffset-30);drawAccessories9911()});
    if(accOffset+30<models.length)button('Aviamentos — mais modelos',accList,()=>{accOffset+=30;drawAccessories9911()});
-   button('Limpar seleção de aviamentos',accList,()=>{if(!active())return;accSelection.clear();drawAccessories9911()});accessoryResult9911()
+   button('Limpar seleção de aviamentos',accList,()=>{if(!active())return;accSelection.clear();drawAccessories9911()});accessoryResult9911(current)
   }
   accSearch.addEventListener('input',()=>{accOffset=0;drawAccessories9911()});
   const flow=el('p','2. Selecionar modelos → 3. Comparar grades e enfestos → 4. Revisar a cesta e planejar compras',host);flow.style.cssText='font-weight:600;margin:12px 0';
@@ -374,7 +378,7 @@
    el('p','Não são saldos confirmados. Ausência de par na consulta local não comprova incompatibilidade física.',unpaired);
    const reviewText={'no-canonical-material':'Material cortável não identificado','written-off-or-blocked':'Baixa ou bloqueio registrado','ambiguous-grade-or-product':'Grade ou produto ambíguo','invalid-grade':'Grade inválida','missing-grade':'Grade ausente','ambiguous-order':'Pedido ambíguo'};
    const singleList=el('div','',unpaired);let singleOffset=0;
-   const filteredSingles=singles.filter(m=>tokens.every(t=>norm([m.orderId,m.productId,m.productName,...m.materials.map(z=>z.name)].join(' ')).includes(t)));
+   const filteredSingles=singles.filter(m=>{const text=norm([m.orderId,m.productId,m.productName,...m.materials.map(z=>z.name)].join(' '));return tokens.every(t=>text.includes(t))});
    const moreSingles=button('Mais registros sem combinação',unpaired,()=>appendSingles());
    function appendSingles(){for(const m of filteredSingles.slice(singleOffset,singleOffset+30))el('p','Pedido ID '+m.orderId+' · '+(m.productName||'Modelo ID '+(m.productId||'não identificado'))+' · '+(m.reason==='review'?(reviewText[m.reviewReason]||'Conferir cadastro'):'Nenhum outro pedido/modelo candidato com o mesmo material nesta consulta: '+m.materials.map(z=>z.name).join(', ')),singleList);singleOffset+=30;moreSingles.hidden=singleOffset>=filteredSingles.length}
    appendSingles();
@@ -418,7 +422,7 @@
      drawEvidence(g,card,history,materialHistory,evidence);loaded=true;
     });
     const update=(currentDiscovery,checked)=>{result.replaceChildren();if(!active())return;for(const [key,c] of boxes)c.checked=selected.has(key);const current=currentDiscovery.groups?.find(z=>z.materialId===g.materialId);if(!current||JSON.stringify(current.models)!==JSON.stringify(g.models)){el('p','Pedidos ou baixas mudaram. Atualize a consulta antes de combinar.',result);return}
-     const keys=g.models.filter(m=>selected.has(m.key)).map(m=>m.key);if(!keys.length){el('p','Selecione os cortes acima para simular sua combinação.',result);return}if(keys.some(key=>api.modelSignature(current.models.find(m=>m.key===key))!==selected.get(key)?.signature)||checked?.state!=='local-preview'){el('p','Seleção alterada ou ambígua. Limpe e selecione novamente.',result);return}const v=api.combine(current,keys);el('h4',fmt(v.orderedPieces)+' peças selecionadas · '+v.models.length+' modelos/pedidos',result);const matrix=el('details','',result);el('summary','Conferir grade combinada por cor e tamanho',matrix);combinedMatrix9714(v.combinedGrade,matrix);if(v.models.length){const preview=el('details','',result);el('summary','3. Simular enfestos somente dos modelos selecionados',preview);let built=false;preview.addEventListener('toggle',()=>{if(preview.open&&!built&&active()){built=true;drawGradeSuggestions({...current,models:v.models},preview,true)}})}if(v.isCombined&&typeof api.jointPrintDraft==='function'&&typeof root.hlgbCutterSheetV9523?.previewOnPage9523==='function'){const print=el('details','',result);el('summary','Impressão compacta — rascunho',print);el('p','Escolha uma alternativa por cor. Imprime apenas a escolha, incluindo quantidades complementares. Não comprova saldo ou encaixe físico.',print);
+     const keys=g.models.filter(m=>selected.has(m.key)).map(m=>m.key);if(!keys.length){el('p','Selecione os cortes acima para simular sua combinação.',result);return}const currentModels=new Map(current.models.map(m=>[m.key,m]));if(keys.some(key=>api.modelSignature(currentModels.get(key))!==selected.get(key)?.signature)||checked?.state!=='local-preview'){el('p','Seleção alterada ou ambígua. Limpe e selecione novamente.',result);return}const v=api.combine(current,keys);el('h4',fmt(v.orderedPieces)+' peças selecionadas · '+v.models.length+' modelos/pedidos',result);const matrix=el('details','',result);el('summary','Conferir grade combinada por cor e tamanho',matrix);combinedMatrix9714(v.combinedGrade,matrix);if(v.models.length){const preview=el('details','',result);el('summary','3. Simular enfestos somente dos modelos selecionados',preview);let built=false;preview.addEventListener('toggle',()=>{if(preview.open&&!built&&active()){built=true;drawGradeSuggestions({...current,models:v.models},preview,true)}})}if(v.isCombined&&typeof api.jointPrintDraft==='function'&&typeof root.hlgbCutterSheetV9523?.previewOnPage9523==='function'){const print=el('details','',result);el('summary','Impressão compacta — rascunho',print);el('p','Escolha uma alternativa por cor. Imprime apenas a escolha, incluindo quantidades complementares. Não comprova saldo ou encaixe físico.',print);
      const cap=maxLayers.value===''?null:Number(maxLayers.value),group={...current,models:v.models},scenarioKeys=v.models.map(m=>({key:m.key,signature:api.modelSignature(m)})),choiceKey=JSON.stringify([scenarioKeys,cap]),draft=session.choiceDrafts.get(current.materialId),choices=Object.assign(Object.create(null),draft?.key===choiceKey?draft.choices:{});
      const rememberChoices=()=>{if(session.choiceDrafts.size>=100&&!session.choiceDrafts.has(current.materialId))session.choiceDrafts.clear();session.choiceDrafts.set(current.materialId,{key:choiceKey,choices:{...choices}})};
      let options=[];try{options=api.selectedGradePlan(group,cap,choices,true)}catch(_){}

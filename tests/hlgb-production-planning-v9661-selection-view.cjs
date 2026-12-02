@@ -25,12 +25,13 @@ function fixture(){
  const data={orders:[{id:1,orderNumber:12,status:'Aguardando corte',grade:[{productId:10,color:'Rubi',size:'P',qty:30},{productId:11,color:'Rubi',size:'M',qty:40}]}],products:[{id:10,name:'Camisola',materials:[{materialId:1,name:'Malha',qty:3,unit:'kg',calcMode:'yield'},{materialId:2,name:'Renda',qty:.1,unit:'m'}]},{id:11,name:'Calcinha',materials:[{materialId:1,name:'Malha',qty:.2,unit:'kg'},{materialId:2,name:'Renda',qty:.2,unit:'m'}]}],materials:[{id:1,name:'Malha',cat:'Malha',unit:'kg'},{id:2,name:'Renda',cat:'Renda',unit:'m'}],cuts:[],production:[],operationalWriteoffs:[]};
  const permission={corte:true,pedidos:true,produtos:true,materiais:true,producao:true,compras:true,estoque:true,fornecedores:true};
  let selected=[{productId:'old',pieces:5}],writes=0,confirmAnswer=false,nav=null,userId='fixture',prints=[];
- const win={__HLGB_AUTH_READY:true,HLGBProductionPlanning9661:api,hlgbWriteoffIntegrity9391:{pairIndex:()=>new Set()},hlgbCutterSheetV9523:{previewOnPage9523:html=>prints.push(html)},hlgbWeeklyMaterialPlanner9583:{selected:()=>selected.map(x=>({...x})),setSelection:x=>{writes++;selected=x}},addEventListener:(k,f)=>(winEvents[k]??=[]).push(f)};
+ const queries={discover:0,compatibility:0};const instrumented={...api,discover(...args){queries.discover++;return api.discover(...args)},orderMaterialCompatibility(...args){queries.compatibility++;return api.orderMaterialCompatibility(...args)}};
+ const win={__HLGB_AUTH_READY:true,HLGBProductionPlanning9661:instrumented,hlgbWriteoffIntegrity9391:{pairIndex:()=>new Set()},hlgbCutterSheetV9523:{previewOnPage9523:html=>prints.push(html)},hlgbWeeklyMaterialPlanner9583:{selected:()=>selected.map(x=>({...x})),setSelection:x=>{writes++;selected=x}},addEventListener:(k,f)=>(winEvents[k]??=[]).push(f)};
  let pageObserver=null;class MutationObserver{constructor(fn){if(!pageObserver)pageObserver=fn}observe(){}disconnect(){}}
  const ctx={MutationObserver,window:win,document,db:data,canOpenPage:p=>permission[p]===true,currentUser:()=>({id:userId}),setTimeout:f=>{f();return 0},confirm:()=>confirmAnswer,page:p=>{nav=p},console};
  vm.runInNewContext(fs.readFileSync('hlgb-modules/producao/production-planning-view-v9661.js','utf8'),ctx);
  const host=()=>byId('hlgbJointCut9661'),find=(r,t)=>walk(r).filter(x=>x.tagName==='button'&&x.textContent===t),click=(r,t,i=0)=>{const e=find(r,t)[i];assert.ok(e,t);e.fire('click')},search=v=>{const e=walk(host()).find(x=>x.tagName==='input'&&x.type==='search');e.value=v;e.fire('input')};
- return {host,cut,purchaseTable,changePage:target=>{const joint=byId('hlgbJointCutPage9732');for(const x of document.querySelectorAll('.page'))x.classList.remove('active');const page=target==='joint'?joint:target==='purchase'?purchase:cut;page.classList.add('active');pageObserver?.([{target:joint},{target:cut},{target:purchase}].filter(x=>x.target));},shortcut:()=>byId('hlgbJointCutShortcut9673'),data,permission,win,find,click,search,counts:()=>({writes,selected,nav,prints}),confirm:v=>{confirmAnswer=v},user:v=>{userId=v},fire:(events,k,event)=>{for(const f of events[k]||[])f(event)},docEvents,winEvents};
+ return {host,cut,purchaseTable,queries,changePage:target=>{const joint=byId('hlgbJointCutPage9732');for(const x of document.querySelectorAll('.page'))x.classList.remove('active');const page=target==='joint'?joint:target==='purchase'?purchase:cut;page.classList.add('active');pageObserver?.([{target:joint},{target:cut},{target:purchase}].filter(x=>x.target));},shortcut:()=>byId('hlgbJointCutShortcut9673'),data,permission,win,find,click,search,counts:()=>({writes,selected,nav,prints}),confirm:v=>{confirmAnswer=v},user:v=>{userId=v},fire:(events,k,event)=>{for(const f of events[k]||[])f(event)},docEvents,winEvents};
 }
 const f=fixture(),before=JSON.stringify(f.data);
 assert.equal(f.host(),null);assert.equal(f.cut.children[0],f.shortcut());f.click(f.shortcut(),'Corte Conjunto');assert.equal(f.host().parentNode.id,'hlgbJointCutPage9732');assert.equal(f.cut.classList.contains('active'),false);
@@ -97,4 +98,16 @@ console.log('PASS unique basket, filter, material totals, explicit purchase hand
  x.win.__HLGB_AUTH_READY=false;x.fire(x.winEvents,'hlgb:logout');assert.equal(x.host(),null);assert.equal(p.status().observedPages,0);assert.equal(q.status().observedPages,0);
  x.fire(x.docEvents,'click');assert.equal(p.status().pending,false);assert.equal(q.status().pending,false);
  console.log('PASS unrelated clicks no longer refresh planning or quick access; logout releases observers');
+})();
+
+(function singleSnapshot9945(){
+ const x=fixture(),walk=n=>[n,...n.children.flatMap(walk)];x.click(x.shortcut(),'Corte Conjunto');
+ assert.equal(x.queries.discover,1);assert.equal(x.queries.compatibility,1);
+ const select=walk(x.host()).find(e=>e.attributes['aria-label']==='Todos os modelos em pedidos'),first=select.children[1];
+ x.search('');assert.equal(x.queries.discover,2);assert.equal(x.queries.compatibility,2);assert.equal(select.children[1],first,'identical options retain identity');
+ const panel=walk(x.host()).find(e=>e.tagName==='details'&&e.children[0]?.textContent==='Calculadora de aviamentos — todos os modelos de pedidos ativos');
+ const checkbox=walk(panel).find(e=>e.type==='checkbox');checkbox.checked=true;checkbox.fire('change');assert.equal(x.queries.compatibility,3);
+ x.data.orders[0].grade[0].qty=31;const accSearch=walk(panel).find(e=>e.type==='search');accSearch.fire('input');assert.match(panel.textContent,/desatualizada ou ambígua/);
+ assert.equal(x.queries.compatibility,4);assert.equal(x.counts().writes,0);
+ console.log('PASS one discovery per draw, retained selector options and fresh accessory checks');
 })();
