@@ -139,7 +139,17 @@ function walRowsReadOnly9482(){
   }catch(_){finish({status:'error',rows:[]})}
  });
 }
-async function walRemoteReadOnlyProof9482(max=8,notify,localEvidence){
+// The routine scan stays bounded, but repeated runs must not starve
+// later modules. Manual full review always starts at the first entry.
+let walSampleActor9966=null,walSampleCursor9966=0;
+function walSample9966(rows,limit,owner,rotate){
+ if(!rotate)return {ops:rows.slice(0,limit),start:0};
+ if(walSampleActor9966!==owner){walSampleActor9966=owner;walSampleCursor9966=0}
+ const start=rows.length?walSampleCursor9966%rows.length:0;
+ const count=Math.min(limit,rows.length);
+ return {ops:Array.from({length:count},(_,i)=>rows[(start+i)%rows.length]),start};
+}
+async function walRemoteReadOnlyProof9482(max=8,notify,localEvidence,rotate=false){
  const actor=()=>{try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id??(typeof currentUser==='function'?currentUser()?.id:''))}catch(_){return ''}};
  const owner=actor(),sameSession=()=>authReady()&&actor()===owner;
  const idb=await walRowsReadOnly9482();
@@ -151,7 +161,9 @@ async function walRemoteReadOnlyProof9482(max=8,notify,localEvidence){
  const progress=()=>{try{onProgress?.({done:result.checked,total:result.total,matched:result.matched,
   different:result.different,missing:result.missing,unverified:result.unverified})}catch(_){}};
  if(idb.status!=='ok')return result;
- const ops=idb.rows.slice(0,result.checkedLimit);
+ const sample=walSample9966(idb.rows,result.checkedLimit,owner,rotate);
+ const ops=sample.ops;
+ result.sampleStart=sample.start;result.sampleRotating=rotate===true;
  if(!ops.length){result.status='empty';return result}
  result.unverified=Math.max(0,idb.rows.length-ops.length); // Restante não consultado também exige prova.
  if(!sameSession()||navigator?.onLine===false||typeof window.cloudRequest!=='function'){result.status='cloud-api-unavailable';result.unverified=idb.rows.length;return result}
@@ -216,6 +228,9 @@ async function walRemoteReadOnlyProof9482(max=8,notify,localEvidence){
   }
  }
  result.remoteDurationMs=Math.max(0,Date.now()-began);
+ if(rotate&&sameSession()&&walSampleActor9966===owner&&result.checked===ops.length){
+  walSampleCursor9966=(sample.start+ops.length)%idb.rows.length;
+ }
  if(!sameSession()){return {...result,status:'session-changed',snapshotStable:false,total:null,checked:0,matched:0,different:0,missing:0,unverified:0,items:[],errors:[]}}
  // A full review can take minutes. Re-read the exact operations before treating the initial snapshot as current.
  if(result.checkedLimit>8){
@@ -583,7 +598,7 @@ async function run(opts={}){
     available=await ensureTombstonePruner9509();
     if(available)safePrune=await window.hlgbWalTombstonePruner9509.prune({max:8});
    }catch(e){safePrune={attempted:false,removed:0,errors:[{error:sid(e?.message||e)}]}}
-   const fallback=await walRemoteReadOnlyProof9482(8);
+   const fallback=await walRemoteReadOnlyProof9482(8,undefined,undefined,true);
    walProof={...walProof,...fallback,removed:Number(safePrune?.removed)||0,
     removedLocal:Number(safePrune?.removedLocal)||0,
     pruneChecked:Number(safePrune?.checked)||0,remaining:idbBefore.count,
