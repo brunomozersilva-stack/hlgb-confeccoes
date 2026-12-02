@@ -37,17 +37,31 @@ async function safe(id){
  if(ids.has('cuts::'+id)||ids.has('cuts|'+id))throw Error('Este corte possui atualização pendente. Confira a sincronização antes de alterar.');
  if(typeof window.cloudEnsureFreshSession==='function')await window.cloudEnsureFreshSession(false);
 }
-async function remote(id){
+const canonical9956=x=>Array.isArray(x)?x.map(canonical9956):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical9956(x[k])])):x;
+const equal9956=(a,b)=>JSON.stringify(canonical9956(a))===JSON.stringify(canonical9956(b));
+const owner9956=()=>{try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id)}catch(_){return ''}};
+const canWrite9956=()=>window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('corte')===true&&typeof hlgbRecordCanWrite==='function'&&hlgbRecordCanWrite('cuts')===true;
+function snapshot9956(id){try{return (typeof hlgbRecordSnapshots!=='undefined'?hlgbRecordSnapshots:window.hlgbRecordSnapshots)?.cuts?.get(sid(id))}catch(_){return null}}
+async function remoteRecord9956(id){
  if(typeof window.cloudRequest!=='function')throw Error('Não há como comprovar a releitura do corte no servidor.');
- const rows=await window.cloudRequest('hlgb_records?select=entity_id,data,deleted_at&module=eq.cuts&entity_id=eq.'+encodeURIComponent(sid(id))+'&limit=1',{method:'GET'});
- return Array.isArray(rows)&&rows[0]&&!rows[0].deleted_at?rows[0].data:null;
+ const rows=await window.cloudRequest('hlgb_records?select=entity_id,data,revision,deleted_at&module=eq.cuts&entity_id=eq.'+encodeURIComponent(sid(id))+'&limit=2',{method:'GET'});
+ const row=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+ return row&&row.deleted_at===null&&sid(row.entity_id)===sid(id)&&sid(row.data?.id)===sid(id)&&Number.isSafeInteger(Number(row.revision))&&Number(row.revision)>0?row:null;
 }
-async function save(id,input){
+async function remote(id){return (await remoteRecord9956(id))?.data||null;
+}
+async function save(id,input,expected=null){
  if(busy.has(sid(id)))throw Error('Gravação de peso em andamento.');
  busy.add(sid(id));state.attempts++;state.lastError='';
  try{
-  const c=cut(id);if(!c)throw Error('Corte não encontrado. Nada foi alterado.');
+  const who=owner9956();if(!who||!canWrite9956())throw Error('Entre com permissão de Corte para salvar o peso.');
+  const local=cut(id);if(!eligible(local))throw Error('Corte não encontrado ou indisponível. Nada foi alterado.');
+  if(local.modelSplitChildV1&&window.hlgbCutModelSplit?.competingModelCuts?.(local)?.length>1)throw Error('Corte duplicado. Confira antes de pesar.');
+  const c=JSON.parse(JSON.stringify(local));
+  if(expected&&!equal9956(expected,c))throw Error('A ficha mudou. Reabra para conferir antes de salvar.');
   const payload=validate(input);await safe(sid(id));
+  const before=await remoteRecord9956(id),snap=snapshot9956(id);
+  if(!before||!snap||Number(snap.revision)!==Number(before.revision)||!equal9956(snap.data,before.data)||!equal9956(c,before.data)||!equal9956(c,cut(id))||!canWrite9956()||owner9956()!==who)throw Error('A nuvem não comprovou a ficha atual ou o corte mudou. Reabra para conferir antes de salvar.');
   const now=new Date().toISOString(),eventId='cutweight-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,9);
   const previous=c.cutWeightV9579||null,history=Array.isArray(c.cutWeightEventsV9579)?c.cutWeightEventsV9579:[];
   const event={id:eventId,at:now,kind:'cut_weight_recorded',before:previous,after:payload,cutStatusAtTime:sid(c.status),
@@ -56,12 +70,13 @@ async function save(id,input){
   if(typeof window.hlgbRecordSaveWithRetry!=='function')throw Error('Transporte do servidor não disponível.');
   const out=await window.hlgbRecordSaveWithRetry('cuts',sid(id),next,false);
   if(!out||out.applied!==true)throw Error(out?.reason||'A nuvem não confirmou o peso.');
-  const verified=await remote(id);
-  if(!verified||!(verified.cutWeightEventsV9579||[]).some(x=>x.id===eventId)||
-    JSON.stringify(verified.cutWeightV9579)!==JSON.stringify(payload))
+  const proof=await remoteRecord9956(id),verified=proof?.data;
+  if(!verified||Number(proof.revision)<=Number(before.revision)||!(verified.cutWeightEventsV9579||[]).some(x=>x.id===eventId)||
+    !equal9956(verified.cutWeightV9579,payload))
    throw Error('A nuvem não comprovou o peso gravado. Confira antes de reenviar.');
   if(sid(verified.status)!==sid(c.status)||sid(verified.finishedAt)!==sid(c.finishedAt))
    throw Error('O status de corte mudou durante o salvamento; consulte o histórico antes de reenviar.');
+  if(!canWrite9956()||owner9956()!==who||!equal9956(c,cut(id))&&!equal9956(verified,cut(id)))throw Error('Peso confirmado no servidor, mas a sessão ou ficha mudou. Reabra para consultar.');
   const rows=dbRef().cuts,i=rows.findIndex(x=>sid(x.id)===sid(id));if(i>=0)rows[i]=verified;
   try{window.localSaveOnly?.()}catch(_){}
   state.confirmed++;state.lastSuccess='Peso do corte registrado e confirmado no servidor.';
@@ -70,7 +85,8 @@ async function save(id,input){
  }catch(e){state.lastError=sid(e?.message||e);throw e}finally{busy.delete(sid(id))}
 }
 function show(id){
- const c=cut(id);if(!eligible(c))return false;
+ const c=cut(id);if(!eligible(c)||!canWrite9956())return false;
+ const expected=JSON.parse(JSON.stringify(c)),who=owner9956();if(!who)return false;
  if(typeof window.openModal!=='function')return false;
  const w=c.cutWeightV9579||{},h=Array.isArray(c.cutWeightEventsV9579)?c.cutWeightEventsV9579:[];
  const entries=h.slice(-12).reverse().map(e=>'<div class="sub">'+esc(e.at)+' · total '+money(e.after?.totalKg)+' kg · usado '+money(e.after?.usedKg)+' kg · refugo '+money(e.after?.wasteKg)+' kg · '+esc(e.after?.note||'')+'</div>').join('');
@@ -87,9 +103,10 @@ function show(id){
   const host=document.getElementById('cutWeight9579'),feedback=host?.querySelector('#cw79-feedback'),btn=host?.querySelector('.modalSave');
   if(btn)btn.disabled=true;if(feedback)feedback.textContent='Confirmando a pesagem na nuvem…';
   try{
+   if(owner9956()!==who)throw Error('Sessão alterada. Reabra a ficha.');
    await save(id,{totalKg:host.querySelector('#cw79-total')?.value,usedKg:host.querySelector('#cw79-used')?.value,
-    wasteKg:host.querySelector('#cw79-waste')?.value,note:host.querySelector('#cw79-note')?.value});
-   window.closeModal?.();return true;
+    wasteKg:host.querySelector('#cw79-waste')?.value,note:host.querySelector('#cw79-note')?.value},expected);
+   if(owner9956()===who&&host.isConnected&&document.getElementById('cutWeight9579')===host)window.closeModal?.();return true;
   }catch(e){if(feedback)feedback.textContent='⚠ '+sid(e?.message||e);if(btn)btn.disabled=false;return false}
  });
  return true;
