@@ -2,7 +2,7 @@
  const id=x=>typeof x==='string'||(typeof x==='number'&&Number.isSafeInteger(x))?String(x).trim():'';
  const cents=x=>{if(typeof x!=='number'&&!(typeof x==='string'&&/^\d+(\.\d{1,2})?$/.test(x)))return null;const v=Number(x),n=Math.round(v*100);return Number.isSafeInteger(n)&&n>=0&&n<=Math.floor(Number.MAX_SAFE_INTEGER/100000)&&Math.abs(v*100-n)<0.00001?n:null};
  const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&weekly.monday(x)!==null?x:null;
- const deleted=x=>!!(x?.deleted===true||x?.deleted_at||x?.deletedAt||x?._deleted===true);
+ const deleted=x=>!!(x?.deleted===true||x?.deleted_at||x?.deletedAt||x?._deleted===true||x?.tombstone===true);
  const unavailable=reason=>({state:'unavailable',reason,comparison:null,cash:null,observations:[]});
  function inspect(context,options){
   if(!context||context.authenticated!==true||context.financeAllowed!==true||context.payrollAggregateAllowed!==true)return unavailable('permission');
@@ -11,18 +11,21 @@
   const {asOf,targetDate,historyWeeks=8,receiptDelayDays=14}=options||{};
   if(!date(asOf)||!date(targetDate)||![8,12,26].includes(historyWeeks)||![0,7,14,21,28].includes(receiptDelayDays)||weekly.monday(targetDate)<weekly.monday(asOf))return unavailable('invalid-period');
   // Pending identities are evidence of uncertainty, not evidence of cloud confirmation.
-  const evidence=context.pendingEvidence,rawIds=Array.isArray(evidence?.ids)?evidence.ids:[],pending=new Set(rawIds.filter(x=>typeof x==='string'&&x.includes('::')));
-  const pendingState=evidence?.state==='observed'&&rawIds.length===pending.size?'observed':'incomplete';
+  const evidence=context.pendingEvidence,rawIds=Array.isArray(evidence?.ids)?evidence.ids:[],pending=new Set();let malformed=0;
+  for(const raw of rawIds){const m=typeof raw==='string'?raw.match(/^([A-Za-z][A-Za-z0-9_]*)(?:::|\|)([^|]+)$/):null;if(!m||!m[2].trim()||m[2]!==m[2].trim()||m[2].includes('::')){malformed++;continue}pending.add(m[1]+'::'+m[2])}
+  const pendingState=evidence?.state==='observed'&&Array.isArray(evidence.ids)&&malformed===0?'observed':'incomplete';
   const records=[],issues=[],ids=new Map(),originCounts=new Map(),rawCounts=new Map(),payrollCounts=new Map(),blockedMonths=new Set();
   const addCount=(m,k)=>{if(k)m.set(k,(m.get(k)||0)+1)};
   const isPayroll=e=>['payroll','payroll_month','payroll_paid_date_view'].includes(id(e?.sourceType));
   const monthOf=e=>{const m=id(e?.sourceId);return /^\d{4}-(0[1-9]|1[0-2])$/.test(m)?m:id(e?.description).split('— ').pop()};
-  const clean=e=>e&&!deleted(e)&&!String(e.kind||'').startsWith('hub_settings');
+  const clean=e=>e&&typeof e==='object'&&!Array.isArray(e)&&!deleted(e)&&!String(e.kind||'').startsWith('hub_settings');
   for(const e of db.hubFinanceEntries.filter(clean))addCount(rawCounts,id(e.id));
   for(const p of db.payroll.filter(clean))addCount(payrollCounts,id(p.id));
   let allPayrollBlocked=false,pendingOmitted=0;
   const blockMonth=m=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test(m))blockedMonths.add(m);else allPayrollBlocked=true};
-  for(const key of pending)if(key.startsWith('payroll::')&&!db.payroll.some(p=>id(p?.id)===key.slice(9)))allPayrollBlocked=true;
+  for(const key of pending){if(key.startsWith('payroll::')&&!payrollCounts.has(key.slice('payroll::'.length)))allPayrollBlocked=true;
+   if(key.startsWith('hubFinanceEntries::')&&!rawCounts.has(key.slice('hubFinanceEntries::'.length))){issues.push({reason:'pending-source-not-loaded'});pendingOmitted++}}
+  if(malformed)issues.push({reason:'pending-identity-unreadable'});
   for(const p of db.payroll.filter(clean)){
    if(pending.has('payroll::'+id(p.id))||p.pendingSync===true||p.walPending===true||p.unverified===true){blockMonth(id(p.month));pendingOmitted++}
    else if(payrollCounts.get(id(p.id))>1||p.paid===true&&(!id(p.id)||!date(typeof p.paidAt==='string'?p.paidAt.slice(0,10):null)||cents(p.paidValue)===null)){blockMonth(id(p.month));issues.push({reason:'payroll-source-review'})}
@@ -45,7 +48,7 @@
   const originOf=e=>{const type=id(e?.sourceType),src=id(e?.sourceId);return type&&src?JSON.stringify([type,src,type==='payroll_paid_date_view'?(typeof e.realizedAt==='string'?e.realizedAt.slice(0,10):''):'']):null};
   for(const e of effective.filter(clean)){addCount(effectiveIds,id(e.id));addCount(effectiveOrigins,originOf(e))}
   for(const e of effective){
-   if(!e||deleted(e)||String(e.kind||'').startsWith('hub_settings'))continue;
+   if(!clean(e))continue;
    const originKey=originOf(e);if(effectiveIds.get(id(e.id))>1||originKey&&effectiveOrigins.get(originKey)>1){issues.push({reason:'duplicate-id-or-origin'});continue}
    const k=id(e.id),cat=typeof e.category==='string'?e.category.trim():'',value=cents(e.value),realized=e.status==='Realizado',planned=e.status==='Previsto',day=realized?date(typeof e.realizedAt==='string'?e.realizedAt.slice(0,10):null):date(e.date),type=id(e.sourceType),src=id(e.sourceId);
    if(!k||!cat||value===null||!day||(!realized&&!planned)||!['Entrada','Saída'].includes(e.flow)||Boolean(type)!==Boolean(src)||e.pendingSync===true||e.walPending===true||e.unverified===true||(realized&&day>asOf)){
