@@ -17,7 +17,7 @@
  const num=x=>Number.isFinite(Number(x))?Number(x):0;
  const cents=x=>Math.round(num(x)*100);
  const active=status=>norm(status)==='pendente';
- const canceled=p=>p?.manualCanceledV9590===true||p?.deleted===true||!!(p?.deleted_at||p?.deletedAt)||['cancelado','cancelada','excluido','excluida'].includes(norm(p?.status));
+ const canceled=p=>p?.manualCanceledV9590===true||p?.deleted===true||p?._deleted===true||p?.tombstone===true||!!(p?.deleted_at||p?.deletedAt)||['cancelado','cancelada','excluido','excluida'].includes(norm(p?.status));
  const validId=id=>sid(id).length>0;
  const exactMoney=v=>{if(typeof v!=='number'&&!(typeof v==='string'&&/^\d+(?:\.\d{1,2})?$/.test(v)))return null;const n=Number(v),c=Math.round(n*100);return Number.isSafeInteger(c)&&c>=0&&Math.abs(n*100-c)<.00001?c:null};
  const validDay=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
@@ -81,23 +81,24 @@
   const payments=Array.isArray(data?.payments)?data.payments:[],
    masters=Array.isArray(data?.masters)?data.masters:[],
    manualGroups=Array.isArray(data?.manualGroups)?data.manualGroups:[],
-   possible=new Map(),seenEntries=new Set(),errors=[];
+   possible=new Map(),overflowGroups=new Set(),seenEntries=new Set(),errors=[];
   const countIds=rows=>{const m=new Map();for(const x of rows){const k=sid(x?.id);if(k)m.set(k,(m.get(k)||0)+1)}return m};
   const paymentCounts=countIds(payments.filter(x=>x&&!canceled(x))),groupCounts=countIds(manualGroups);
   const deliveryCounts=new Map(),deliveryKey=r=>(!r.serviceModeV9577||r.serviceModeV9577==='faccao')&&sid(r.factionServiceId)&&sid(r.deliveryId)?JSON.stringify([sid(r.factionServiceId),sid(r.deliveryId)]):null;
   for(const r of payments){if(!r||r.manual===true||canceled(r))continue;const k=deliveryKey(r);if(k)deliveryCounts.set(k,(deliveryCounts.get(k)||0)+1)}
   const perName=new Map();
-  for(const m of masters.filter(x=>x?.active!==false&&sid(x.name)&&validId(x.id))){
+  for(const m of masters.filter(x=>x&&!canceled(x)&&x.active!==false&&sid(x.name)&&validId(x.id))){
    const n=norm(m.name),set=perName.get(n)||new Set();set.add(sid(m.id));perName.set(n,set);
   }
   // Nomes homônimos não podem receber o mesmo acerto por coincidência visual.
-  for(const p of payments.filter(x=>x&&sid(x.factionMasterId)&&sid(x.factionName))){
+  for(const p of payments.filter(x=>x&&!canceled(x)&&sid(x.factionMasterId)&&sid(x.factionName))){
    const n=norm(p.factionName),ids=perName.get(n)||new Set();
    ids.add(sid(p.factionMasterId));perName.set(n,ids);
   }
   for(const g of manualGroups){
-   for(const p of Array.isArray(g?.rows)?g.rows:[]){
-    if(!sid(p?.factionMasterId)||!sid(p?.factionName))continue;
+   if(!g||canceled(g))continue;
+   for(const p of Array.isArray(g.rows)?g.rows:[]){
+    if(!p||canceled(p)||!sid(p.factionMasterId)||!sid(p.factionName))continue;
     const n=norm(p.factionName),ids=perName.get(n)||new Set();
     ids.add(sid(p.factionMasterId));perName.set(n,ids);
    }
@@ -112,13 +113,14 @@
     masterId:id||(!ambiguous&&known.size===1?[...known][0]:null)};
   }
   function append(p,entry){
-   if(!p?.name||!Number.isSafeInteger(entry.amountCents)||entry.amountCents<=0)
+   if(!p?.name||!Number.isSafeInteger(entry.amountCents)||entry.amountCents<=0||overflowGroups.has(p.key))
     return;
    const old=possible.get(p.key)||{key:p.key,factionName:p.name,masterId:p.masterId,
     identityAmbiguous:p.ambiguous,totalCents:0,manualCents:0,regularCents:0,
     entries:[],groupIds:[],paymentIds:[],dates:[]};
    old.identityAmbiguous=old.identityAmbiguous||p.ambiguous;
    if(!old.masterId&&p.masterId)old.masterId=p.masterId;
+   if(!Number.isSafeInteger(old.totalCents+entry.amountCents)){errors.push('saldo-consolidado-fora-do-limite:'+p.key);possible.delete(p.key);overflowGroups.add(p.key);return}
    old.totalCents+=entry.amountCents;
    if(entry.kind==='avulso')old.manualCents+=entry.amountCents;else old.regularCents+=entry.amountCents;
    old.entries.push(entry);
@@ -136,6 +138,7 @@
    for(const row of unique)manualRowIds.add(sid(row.id));
    if(!gid||groupCounts.get(gid)!==1||seenManual.has(gid)){errors.push('grupo-avulso-duplicado-ou-sem-id');continue}
    seenManual.add(gid);
+   if(canceled(g))continue;
    if(!active(g.status)){
     if(norm(g.status)==='revisar')errors.push('grupo-avulso-requer-revisao:'+gid);
     continue;
@@ -148,8 +151,8 @@
    if(unique.some(x=>!canceled(x)&&norm(x.status)!=='pendente')){
     errors.push('grupo-avulso-misto:'+gid);continue;
    }
-   const amountCents=cents(g.total);
-   if(amountCents<=0){errors.push('valor-avulso-invalido:'+gid);continue}
+   const amountCents=exactMoney(g.total);
+   if(amountCents===null||amountCents<=0){errors.push('valor-avulso-invalido:'+gid);continue}
    const first=unique.find(x=>!canceled(x))||unique[0];
    const factionName=sid(first.factionName||g.factionName);
    const actor=owner(factionName,first.factionMasterId);
