@@ -16,11 +16,30 @@ const window={hlgbWalReplayBridge9332:{},
  addEventListener(){},hlgbAfterLogin(){}};
 const elements={appShell:{},loginScreen:null};
 const document={readyState:'loading',getElementById:id=>elements[id]||null,querySelector:()=>null,addEventListener(){},activeElement:null};
+// A readable empty IndexedDB permits processing localStorage-only operations.
+let unreadable=true;
+const indexedDB={open(){
+ const request={};
+ Promise.resolve().then(()=>{
+  if(unreadable){request.onerror?.();return}
+  request.result={objectStoreNames:{contains:n=>n==='entries'},close(){},transaction(store,mode){
+   assert.equal(store,'entries');assert.equal(mode,'readonly');
+   return {objectStore(){return {getAll(){const get={};Promise.resolve().then(()=>{get.result=[];get.onsuccess?.()});return get}}}};
+  }};
+  request.onsuccess?.();
+ });
+ return request;
+}};
 const ctx={window,document,navigator:{onLine:true},localStorage:{getItem:k=>local.get(k)||null,setItem:(k,v)=>local.set(k,String(v)),removeItem:k=>local.delete(k)},
  setTimeout:()=>1,clearTimeout:()=>{},setInterval:()=>1,clearInterval:()=>{},getComputedStyle:()=>({display:'block'}),
- indexedDB:undefined,console,Date,JSON,Object,Map,Set,Promise,Math,structuredClone,encodeURIComponent};
+ indexedDB,console,Date,JSON,Object,Map,Set,Promise,Math,structuredClone,encodeURIComponent};
 vm.createContext(ctx);vm.runInContext(src,ctx);
 (async()=>{
+ assert.equal(await window.hlgbWalConfirmedReplay9333.run('unreadable',true),false);
+ assert.equal(calls.length,0,'No replay when durable storage cannot be verified');
+ assert.equal(reads.length,0,'No remote proof without readable durable storage');
+ assert.equal(local.get('hlgb_durable_wal_v1'),JSON.stringify(store),'All entries remain protected');
+ unreadable=false;
  const ok=await window.hlgbWalConfirmedReplay9333.run('unit',true);
  assert.equal(ok,false,'Cut conflicts must remain pending');
  assert.equal(calls.length,1,'Only the unchanged other module should be attempted');
