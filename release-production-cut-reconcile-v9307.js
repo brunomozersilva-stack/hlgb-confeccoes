@@ -148,11 +148,14 @@ async function flushConfirmed(reason='save',force=false){
    if(typeof window.hlgb955FlushSilent==='function'){try{await timed(window.hlgb955FlushSilent(),20000,'Tempo esgotado ao reenviar diário local')}catch(e){lastConfirmError=sid(e?.message||e)}}
   }
   lastConfirm=new Date().toISOString();
-  const n=totalPending();
-  if(n>0)setStatus('⚠️ '+n+' alteração(ões) protegida(s), aguardando confirmação','warn');
+  // The recovery module already distinguishes a verified empty durable queue.
+  // Do not turn a missing/unverified probe into a successful save in this wrapper.
+  const p=pending(),n=(+p.records||0)+(+p.wal||0);
+  if(p.indexedDbVerified!==true)setStatus('⚠️ Confirmação incompleta · fila local ainda não verificada','warn');
+  else if(n>0)setStatus('⚠️ '+n+' alteração(ões) protegida(s), aguardando confirmação','warn');
   else if(lastConfirmError)setStatus('☁️ Alterações protegidas · tentando confirmar novamente','warn');
   else setStatus('✅ Online · alterações confirmadas na nuvem','ok');
-  return n===0&&!lastConfirmError;
+  return p.indexedDbVerified===true&&n===0&&!lastConfirmError;
  }finally{
   confirmBusy=false;
   if(confirmAgain){confirmAgain=false;scheduleConfirmation(reason+'-queued',240,force)}
