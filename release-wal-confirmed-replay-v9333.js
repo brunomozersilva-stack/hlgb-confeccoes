@@ -97,7 +97,21 @@ async function confirmRemove(key,expected){
  }
  return removed;
 }
-function saveWithTimeout(save,args,key){let timer=null;return new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(new Error('Timeout v94.38 aguardando confirmação de '+key+' após '+SAVE_TIMEOUT_MS+'ms')),SAVE_TIMEOUT_MS);Promise.resolve().then(()=>save.apply(window,args)).then(v=>{clearTimeout(timer);resolve(v)},e=>{clearTimeout(timer);reject(e)})})}
+// Timeout does not abort the underlying request. Keep its identity locked
+// until the original promise settles; a later cycle must not send it again.
+const savesInFlight=new Map();
+function saveWithTimeout(save,args,key){
+ if(savesInFlight.has(key))return Promise.reject(new Error('Gravação anterior ainda em andamento; WAL preservada'));
+ let timer=null;
+ const task=Promise.resolve().then(()=>save.apply(window,args));
+ savesInFlight.set(key,task);
+ const release=()=>{if(savesInFlight.get(key)===task)savesInFlight.delete(key)};
+ task.then(release,release);
+ return new Promise((resolve,reject)=>{
+  timer=setTimeout(()=>reject(new Error('Timeout v94.38 aguardando confirmação de '+key+' após '+SAVE_TIMEOUT_MS+'ms')),SAVE_TIMEOUT_MS);
+  task.then(v=>{clearTimeout(timer);resolve(v)},e=>{clearTimeout(timer);reject(e)});
+ });
+}
 async function protectCutReplay(op){
  if(String(op?.module||'')!=='cuts')return '';
  try{
@@ -113,7 +127,7 @@ async function protectCutReplay(op){
   return 'cut-content-already-on-server';
  }catch(_){return 'cut-remote-proof-failed'}
 }
-async function replayOne(key,op){const cutBlock=await protectCutReplay(op);if(cutBlock)return {key,ok:false,blocked:true,reason:cutBlock};const marked=await markAttempt(key,op);if(!marked)return {key,ok:false,reason:'replaced-before-send'};state.currentKey=key;state.currentSince=new Date().toISOString();try{const save=window.hlgbRecordSaveWithRetry;if(typeof save!=='function')throw new Error('hlgbRecordSaveWithRetry indisponível');const out=await saveWithTimeout(save,[marked.module,sid(marked.id),clone(marked.data),marked.deleted===true],key);if(out?.applied===true&&!out.hlgbLogicalDuplicate&&!out.hlgbTombstonePruned&&!out.hlgbStalePendingQuarantined){const removed=await confirmRemove(key,marked);if(!removed){state.failed++;return {key,ok:false,applied:true,reason:'Gravação confirmada, mas operação WAL mudou antes de concluir a limpeza; manter pendência para inspeção'}}state.confirmed++;return {key,ok:true,applied:true,verifiedBy:out?.verifiedBy||''}}const msg=out?.reason||'Nuvem não confirmou applied:true';markFailure(key,marked,msg);state.failed++;return {key,ok:false,reason:msg}}catch(e){markFailure(key,marked,e);state.failed++;return {key,ok:false,reason:sid(e?.message||e)}}finally{state.currentKey='';state.currentSince=''}}
+async function replayOne(key,op){if(savesInFlight.has(key))return {key,ok:false,blocked:true,reason:'previous-save-in-flight'};const cutBlock=await protectCutReplay(op);if(cutBlock)return {key,ok:false,blocked:true,reason:cutBlock};const marked=await markAttempt(key,op);if(!marked)return {key,ok:false,reason:'replaced-before-send'};state.currentKey=key;state.currentSince=new Date().toISOString();try{const save=window.hlgbRecordSaveWithRetry;if(typeof save!=='function')throw new Error('hlgbRecordSaveWithRetry indisponível');const out=await saveWithTimeout(save,[marked.module,sid(marked.id),clone(marked.data),marked.deleted===true],key);if(out?.applied===true&&!out.hlgbLogicalDuplicate&&!out.hlgbTombstonePruned&&!out.hlgbStalePendingQuarantined){const removed=await confirmRemove(key,marked);if(!removed){state.failed++;return {key,ok:false,applied:true,reason:'Gravação confirmada, mas operação WAL mudou antes de concluir a limpeza; manter pendência para inspeção'}}state.confirmed++;return {key,ok:true,applied:true,verifiedBy:out?.verifiedBy||''}}const msg=out?.reason||'Nuvem não confirmou applied:true';markFailure(key,marked,msg);state.failed++;return {key,ok:false,reason:msg}}catch(e){markFailure(key,marked,e);state.failed++;return {key,ok:false,reason:sid(e?.message||e)}}finally{state.currentKey='';state.currentSince=''}}
 async function run(reason='manual',force=false){if(state.busy||navigator.onLine===false||!loggedIn()||(!force&&editing()))return false;state.busy=true;const results=[];try{const items=Object.entries(await combinedEntries());if(!items.length)return true;state.runs++;state.lastRunAt=new Date().toISOString();state.lastError='';for(const [key,op] of items){if(!op?.module||op?.id==null){results.push({key,ok:false,reason:'entrada-invalida'});continue}results.push(await replayOne(key,op))}const left=await combinedEntries();const remainingKeys=Object.keys(left);
  state.lastResult={reason,at:new Date().toISOString(),results,remaining:remainingKeys.length,remainingKeys:remainingKeys.slice(0,30)};
  state.postReplayFullSyncSuppressed++;return state.lastResult.remaining===0&&results.every(r=>r.ok===true)}catch(e){state.lastError=sid(e?.message||e);return false}finally{state.busy=false;state.currentKey='';state.currentSince=''}}
