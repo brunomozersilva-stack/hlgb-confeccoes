@@ -3,7 +3,7 @@
  */
 (function(){
 'use strict';
-const V='95.14',STYLE_ID='hlgbMobileFriendly9512Style';
+const V='95.15',STYLE_ID='hlgbMobileFriendly9512Style';
 if(window.HLGB_MOBILE_FRIENDLY_9512===V)return;
 window.HLGB_MOBILE_FRIENDLY_9512=V;
 const css=String.raw`
@@ -72,6 +72,22 @@ const css=String.raw`
   #hlgbMobileBackdrop9512,#hlgbMobileNavClose9512{display:none!important;pointer-events:none!important}
   #hlgbMobileNav9250{display:grid!important;position:fixed!important;left:8px!important;right:8px!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;z-index:12002!important;background:#fffffff5;border:1px solid #eadde4;border-radius:16px;padding:5px;box-shadow:0 8px 24px #0003}
   #hlgbMobileNav9250 button{min-width:0!important;min-height:50px!important;padding:5px 2px!important;font-size:11px!important;line-height:1.3!important;touch-action:manipulation}
+  /* The fixed navigation must never cover a login or an editor's save/close controls. */
+  body.hlgb-mobile-overlay-blocked9948 :is(#hlgbMobileNav9250,#hlgbAssistantMobileFab9250),
+  body:has(#modal.show) :is(#hlgbMobileNav9250,#hlgbAssistantMobileFab9250){display:none!important;pointer-events:none!important}
+  body.hlgb-mobile-overlay-blocked9948 #hlgbMobileSheet9513,
+  body:has(#modal.show) #hlgbMobileSheet9513{display:none!important;pointer-events:none!important}
+  #appShell .page .hlgb-team-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))!important;min-width:0}
+  #appShell .page .hlgb-team-card{min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+  #appShell .page .hlgb-team-line{flex-wrap:wrap;min-width:0}
+  #appShell .page .hlgb-team-line > *{min-width:0;max-width:100%;overflow-wrap:anywhere}
+  #modal .hlgb-assistant-modal{box-sizing:border-box!important;max-height:calc(100dvh - 8px)!important;max-width:100%!important;overflow:auto!important;overscroll-behavior:contain}
+  #modal .hlgb-assistant-input{grid-template-columns:minmax(0,1fr) auto!important;min-width:0}
+  #modal .hlgb-assistant-input > *{min-width:0;max-width:100%;box-sizing:border-box}
+  #modal :is(.hlgb-assistant-examples,.hlgb-assistant-quick9250,#hlgbAssistantVoiceControls){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #modal #hlgbEvidenceQuery9655 :is(input,select,textarea,button){max-width:100%!important;min-width:0!important;box-sizing:border-box}
+  @media (max-width:360px){#modal .hlgb-assistant-input{grid-template-columns:minmax(0,1fr)!important}}
+
   #hlgbMobileMenu9512[aria-expanded="true"]{background:#f3dbe5!important}
   #hlgbMobileSheet9513{display:none;position:fixed!important;inset:0!important;z-index:2147483000!important;box-sizing:border-box!important;padding:calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom))!important;background:rgba(19,11,21,.62)!important;align-items:flex-end;justify-content:center;pointer-events:auto}
   body.hlgb-mobile-sheet-open9513 #hlgbMobileSheet9513{display:flex!important}
@@ -229,7 +245,7 @@ function observeNav9853(){
  observer.observe(nav,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden','disabled','aria-disabled','aria-hidden','aria-current','aria-expanded','aria-label','aria-controls']});
 }
 function open(){
- if(window.__HLGB_AUTH_READY===false||!window.matchMedia?.('(max-width:700px)').matches)return;
+ if(updateOverlay9948()||!window.matchMedia?.('(max-width:700px)').matches)return;
  install();
  renderLinks9513();
  const search=document.getElementById('hlgbMobileSheetSearch9513');
@@ -246,8 +262,24 @@ function toggle(){
  if(document.body?.classList.contains('hlgb-mobile-sheet-open9513'))close(true);
  else open();
 }
+let overlayObserver9948=null,overlayTargets9948=[];
+function updateOverlay9948(){
+ const shown=node=>!!node&&window.getComputedStyle(node).display!=='none'&&window.getComputedStyle(node).visibility!=='hidden'&&!node.hidden;
+ const blocked=window.__HLGB_AUTH_READY===false||shown(document.getElementById('loginScreen'))||shown(document.getElementById('modal'));
+ document.body?.classList.toggle('hlgb-mobile-overlay-blocked9948',blocked);
+ if(blocked&&document.body?.classList.contains('hlgb-mobile-sheet-open9513'))close(false);
+ return blocked;
+}
+function observeOverlay9948(){
+ if(typeof MutationObserver!=='function')return;
+ const targets=['loginScreen','modal'].map(id=>document.getElementById(id)).filter(Boolean);
+ if(targets.length===overlayTargets9948.length&&targets.every((node,i)=>node===overlayTargets9948[i]))return;
+ overlayObserver9948?.disconnect();overlayTargets9948=targets;overlayObserver9948=new MutationObserver(updateOverlay9948);
+ for(const node of targets)overlayObserver9948.observe(node,{attributes:true,attributeFilter:['class','style','hidden','aria-hidden']});
+}
 function install(){
  style();if(!document.body)return;
+ observeOverlay9948();updateOverlay9948();
  // Remove only obsolete menu decoration, never a business record or pending WAL.
  document.getElementById('hlgbMobileBackdrop9512')?.remove();
  document.getElementById('hlgbMobileNavClose9512')?.remove();
@@ -283,10 +315,10 @@ document.addEventListener('keydown',e=>{
  else if(!e.shiftKey&&(active===last||!panel.contains(active))){e.preventDefault();first.focus()}
 });
 window.addEventListener?.('resize',()=>{if(window.innerWidth>700)close()});
-window.addEventListener?.('hlgb:authenticated',()=>{close();setTimeout(install,100)});
-window.addEventListener?.('hlgb:logout',()=>{close();document.getElementById('hlgbMobileSheetLinks9513')?.replaceChildren();const search=document.getElementById('hlgbMobileSheetSearch9513');if(search)search.value=''});
+window.addEventListener?.('hlgb:authenticated',()=>{close();updateOverlay9948();setTimeout(install,100)});
+window.addEventListener?.('hlgb:logout',()=>{close();updateOverlay9948();document.getElementById('hlgbMobileSheetLinks9513')?.replaceChildren();const search=document.getElementById('hlgbMobileSheetSearch9513');if(search)search.value=''});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
 setTimeout(install,800);setTimeout(install,2600);setTimeout(install,6000);
-window.hlgbMobileFriendly9512={version:V,install,open,close,matchesMenuQuery:matchesMenuQuery9513};
+window.hlgbMobileFriendly9512={version:V,install,open,close,matchesMenuQuery:matchesMenuQuery9513,updateOverlay:updateOverlay9948};
 console.info('[HLGB] v'+V+' menu mobile independente do appShell; nenhuma operação de negócio alterada');
 })();
