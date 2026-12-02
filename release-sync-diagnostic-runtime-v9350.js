@@ -3,7 +3,7 @@
    e topologia da cadeia de wrappers ao JSON exportado pelo Auditor. Não limpa filas nem altera dados operacionais. */
 (function(){
 'use strict';
-const V='93.50-chain1';
+const V='93.50-chain2';
 if(window.HLGB_SYNC_DIAGNOSTIC_RUNTIME_9350===V)return;
 window.HLGB_SYNC_DIAGNOSTIC_RUNTIME_9350=V;
 const sid=v=>String(v??'');
@@ -51,7 +51,17 @@ function chainProbe(start){
  return {stop,depth:nodes.length,nodes};
 }
 function runtimeState(data){
- const entries=data?.durableWalLocalStorage?.entries||[];
+ // Analyze both stores independently: divergent copies must remain visible.
+ const stores=[
+  ['localStorage',data?.durableWalLocalStorage],
+  ['IndexedDB',data?.durableWalIndexedDb]
+ ];
+ const entries=stores.flatMap(([storage,store])=>Array.isArray(store?.entries)?store.entries.map(op=>({storage,op})):[]);
+ const walCoverage=Object.fromEntries(stores.map(([storage,store])=>[storage,{
+  available:storage==='IndexedDB'?store?.available===true:store?.present===true,
+  reportedCount:Number.isSafeInteger(store?.count)&&store.count>=0?store.count:null,
+  analyzedCount:Array.isArray(store?.entries)?store.entries.length:0
+ }]));
  return {
   chainDiagnosticVersion:V,
   guards:{
@@ -73,12 +83,13 @@ function runtimeState(data){
     genericSave:chainProbe(window.save)
    }
   },
-  walAnalysis:entries.map(op=>{
+  walCoverage,
+  walAnalysis:entries.map(({storage,op})=>{
    const s=snapshot(op?.module,op?.id);
    return {
-    key:sid(op?.__storageKey||op?.key||''),module:sid(op?.module||''),id:sid(op?.id??''),
+    storage,key:sid(op?.__storageKey||op?.key||''),module:sid(op?.module||''),id:sid(op?.id??''),
     attempts:Number(op?.attempts||0),state:sid(op?.state||''),createdAt:sid(op?.createdAt||''),lastAttemptAt:sid(op?.lastAttemptAt||''),
-    snapshotPresent:!!s,snapshotDeleted:!!s?.deleted_at,
+    proofScope:'local-snapshot-only',snapshotPresent:!!s,snapshotDeleted:!!s?.deleted_at,
     sameBusinessAsSnapshot:!!(s&&!s.deleted_at&&s.data&&sameMeaning(op?.data,s.data)),sameBusinessAsBase:!!(op?.baseData&&sameMeaning(op?.data,op.baseData)),
     dataUpdatedAt:sid(op?.data?.updatedAt||''),snapshotDataUpdatedAt:sid(s?.data?.updatedAt||''),snapshotUpdatedAt:sid(s?.updated_at||''),baseUpdatedAt:sid(op?.baseUpdatedAt||'')
    };
