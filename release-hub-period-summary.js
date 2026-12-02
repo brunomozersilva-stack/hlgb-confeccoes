@@ -6,8 +6,13 @@ const sid=v=>String(v??'');
 const q=v=>Math.max(0,Number(v)||0);
 const escSafe=v=>typeof esc==='function'?esc(v):sid(v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const moneySafe=v=>typeof money==='function'?money(v):Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-function rows(){try{const raw=Array.isArray(db?.hubFinanceEntries)?db.hubFinanceEntries:[];return typeof window.hlgbHubPayrollPaidDate9515?.rows==='function'?window.hlgbHubPayrollPaidDate9515.rows(raw,db?.payroll):raw}catch(e){return []}}
-function today(){return new Date().toISOString().slice(0,10)}
+function rows(){try{
+ if(typeof window.hlgbHubVisibleRows9955==='function')return window.hlgbHubVisibleRows9955();
+ const live=(raw,m)=>(Array.isArray(raw)?raw:[]).filter(e=>{if(!e||typeof e!=='object'||Array.isArray(e)||e.deleted_at||e.deletedAt||e.deleted===true||e._deleted===true||e.tombstone===true||sid(e.kind).startsWith('hub_settings'))return false;const id=sid(e.id??e.__hlgbId),snap=id?m?.get?.(id):null;return !(snap?.deleted_at||snap?.deletedAt||snap?.deleted===true||snap?.tombstone===true)});
+ const m=window.hlgbRecordSnapshots?.hubFinanceEntries,raw=live(db?.hubFinanceEntries,m),payroll=live(db?.payroll,window.hlgbRecordSnapshots?.payroll);
+ return live(typeof window.hlgbHubPayrollPaidDate9515?.rows==='function'?window.hlgbHubPayrollPaidDate9515.rows(raw,payroll):raw,m);
+ }catch(e){return []}}
+function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function isoWeek(iso){
   const d=new Date((iso||today())+'T12:00:00'),tmp=new Date(d);tmp.setHours(0,0,0,0);tmp.setDate(tmp.getDate()+3-((tmp.getDay()+6)%7));
   const w1=new Date(tmp.getFullYear(),0,4),wk=1+Math.round(((tmp-w1)/86400000-3+((w1.getDay()+6)%7))/7);
@@ -15,13 +20,13 @@ function isoWeek(iso){
 }
 function weekRange(v){
   const m=String(v||'').match(/^(\d{4})-W(\d{2})$/);if(!m)return null;
-  const y=+m[1],w=+m[2],jan4=new Date(y,0,4,12),day=jan4.getDay()||7,mon=new Date(jan4);mon.setDate(jan4.getDate()-day+1+(w-1)*7);
+  const y=+m[1],w=+m[2];if(w<1||w>53||isoWeek(y+'-12-28')<v)return null;const jan4=new Date(y,0,4,12),day=jan4.getDay()||7,mon=new Date(jan4);mon.setDate(jan4.getDate()-day+1+(w-1)*7);
   const sun=new Date(mon);sun.setDate(mon.getDate()+6);
   return {start:mon.toISOString().slice(0,10),end:sun.toISOString().slice(0,10),label:'Semana '+w+'/'+y};
 }
 function monthRange(v){
   const m=String(v||'').match(/^(\d{4})-(\d{2})$/);if(!m)return null;
-  const y=+m[1],mo=+m[2],last=new Date(y,mo,0).getDate();
+  const y=+m[1],mo=+m[2];if(mo<1||mo>12)return null;const last=new Date(y,mo,0).getDate();
   return {start:v+'-01',end:v+'-'+String(last).padStart(2,'0'),label:new Date(y,mo-1,1,12).toLocaleDateString('pt-BR',{month:'long',year:'numeric'})};
 }
 function yearRange(v){const y=String(v||'').match(/^\d{4}$/)?.[0];return y?{start:y+'-01-01',end:y+'-12-31',label:'Ano '+y}:null}
@@ -44,20 +49,19 @@ function detailLabel(e){
   return String(e.subcategory||e.description||e.person||e.origin||e.sourceType||'Sem detalhe').trim()||'Sem detalhe';
 }
 function detailGroups(list,category){
-  const groups={};
+  const groups=Object.create(null);
   for(const e of list.filter(x=>String(x.category||'Sem categoria')===category)){
     const label=detailLabel(e),v=q(e.value),g=groups[label]||(groups[label]={label,total:0,realized:0,pending:0,count:0});
     g.total+=v;g.count++;if(String(e.status||'Previsto')==='Realizado')g.realized+=v;else g.pending+=v;
   }
   return Object.values(groups).sort((a,b)=>b.total-a.total||a.label.localeCompare(b.label,'pt-BR'));
 }
-function cashSummary(range){
-  const all=rangeRows(range);let inTotal=0,outTotal=0,inReal=0,outReal=0;
+function cashSummary(range,all=rangeRows(range)){let inTotal=0,outTotal=0,inReal=0,outReal=0;
   for(const e of all){const v=q(e.value),real=String(e.status||'Previsto')==='Realizado';if(e.flow==='Entrada'){inTotal+=v;if(real)inReal+=v}else if(e.flow==='Saída'){outTotal+=v;if(real)outReal+=v}}
   return {inTotal,outTotal,inReal,outReal,projected:inTotal-outTotal,realized:inReal-outReal};
 }
 function summarize(list){
-  const groups={};let total=0,realized=0,pending=0;
+  const groups=Object.create(null);let total=0,realized=0,pending=0;
   for(const e of list){const v=q(e.value),cat=String(e.category||'Sem categoria').trim()||'Sem categoria';total+=v;if(String(e.status||'Previsto')==='Realizado')realized+=v;else pending+=v;const g=groups[cat]||(groups[cat]={category:cat,total:0,realized:0,pending:0,count:0});g.total+=v;g.count++;if(String(e.status||'Previsto')==='Realizado')g.realized+=v;else g.pending+=v}
   return {total,realized,pending,count:list.length,categories:Object.values(groups).sort((a,b)=>b.total-a.total||a.category.localeCompare(b.category,'pt-BR'))};
 }
@@ -83,7 +87,7 @@ function modeChange(){
 }
 function render(){
   if(!ensurePanel())return;
-  const range=selectedRange(),list=expenseRows(range),s=summarize(list),cash=cashSummary(range);
+  const range=selectedRange(),all=rangeRows(range),list=all.filter(e=>e.flow==='Saída'),s=summarize(list),cash=cashSummary(range,all);
   const label=document.getElementById('hlgbHubPeriodLabel');if(label)label.textContent=range?range.label+' · '+range.start+' até '+range.end:'Selecione um período válido.';
   const cards=document.getElementById('hlgbHubPeriodCards');
   if(cards)cards.innerHTML=
@@ -104,7 +108,7 @@ function render(){
   }
   const box=document.getElementById('hlgbHubPeriodTable');if(!box)return;
   if(!s.categories.length){box.innerHTML='<div class="empty">Nenhuma despesa encontrada nesse período.</div>';document.getElementById('hlgbHubPeriodDetail').innerHTML='';return}
-  const body=s.categories.map(g=>'<tr><td><button type="button" class="linklike hlgbHubCatBtn" data-cat="'+escSafe(g.category)+'"><b>'+escSafe(g.category)+'</b></button></td><td>'+g.count.toLocaleString('pt-BR')+'</td><td>'+moneySafe(g.realized)+'</td><td>'+moneySafe(g.pending)+'</td><td><b>'+moneySafe(g.total)+'</b></td><td>'+((g.total/s.total)*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%</td></tr>').join('');
+  const body=s.categories.map(g=>'<tr><td><button type="button" class="linklike hlgbHubCatBtn" data-cat="'+escSafe(g.category)+'"><b>'+escSafe(g.category)+'</b></button></td><td>'+g.count.toLocaleString('pt-BR')+'</td><td>'+moneySafe(g.realized)+'</td><td>'+moneySafe(g.pending)+'</td><td><b>'+moneySafe(g.total)+'</b></td><td>'+(s.total>0?(g.total/s.total)*100:0).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%</td></tr>').join('');
   box.innerHTML='<div style="overflow:auto"><table><thead><tr><th>Categoria</th><th>Lançamentos</th><th>Realizado</th><th>Previsto</th><th>Total</th><th>% das despesas</th></tr></thead><tbody>'+body+'</tbody></table></div><div class="sub">Clique em uma categoria para ver onde o dinheiro foi gasto.</div>';
   box.querySelectorAll('.hlgbHubCatBtn').forEach(b=>b.onclick=()=>renderDetail(b.dataset.cat,range,list,s.total));
 }
@@ -112,12 +116,12 @@ function renderDetail(category,range,list,totalExpenses){
   const detail=document.getElementById('hlgbHubPeriodDetail');if(!detail)return;
   const groups=detailGroups(list,category),catTotal=groups.reduce((a,g)=>a+g.total,0);
   if(!groups.length){detail.innerHTML='';return}
-  const rowsHtml=groups.map((g,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+escSafe(g.label)+'</b></td><td>'+g.count+'</td><td>'+moneySafe(g.realized)+'</td><td>'+moneySafe(g.pending)+'</td><td><b>'+moneySafe(g.total)+'</b></td><td>'+((g.total/catTotal)*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%</td></tr>').join('');
+  const rowsHtml=groups.map((g,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+escSafe(g.label)+'</b></td><td>'+g.count+'</td><td>'+moneySafe(g.realized)+'</td><td>'+moneySafe(g.pending)+'</td><td><b>'+moneySafe(g.total)+'</b></td><td>'+(catTotal>0?(g.total/catTotal)*100:0).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%</td></tr>').join('');
   detail.innerHTML='<div class="panel" style="background:#fff8fb"><h3 style="margin-top:0">Onde foi gasto — '+escSafe(category)+'</h3><div class="sub">Do maior para o menor no período selecionado. Esta categoria representa '+((catTotal/Math.max(1,totalExpenses))*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'% das despesas.</div><div style="overflow:auto;margin-top:10px"><table><thead><tr><th>#</th><th>Subcategoria / destino</th><th>Lançamentos</th><th>Realizado</th><th>Previsto</th><th>Total</th><th>% da categoria</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div></div>';
 }
 window.hlgbHubPeriodModeChange=modeChange;window.hlgbHubPeriodRender=render;
 window.hlgbHubPeriodSummary={weekRange,monthRange,yearRange,rangeRows,expenseRows,incomeRows,summarize,detailLabel,detailGroups,cashSummary,render,renderDetail};
-const old=window.renderHubFinance;if(typeof old==='function'&&!old.__hlgbPeriodSummaryV2){const w=function(){const r=old.apply(this,arguments);setTimeout(render,0);return r};w.__hlgbPeriodSummaryV1=true;w.__original=old;window.renderHubFinance=w}
+const old=window.renderHubFinance;if(typeof old==='function'&&!old.__hlgbPeriodSummaryV2){const w=function(){const r=old.apply(this,arguments);setTimeout(render,0);return r};w.__hlgbPeriodSummaryV1=true;w.__hlgbPeriodSummaryV2=true;w.__original=old;window.renderHubFinance=w}
 function boot(){try{ensurePanel();modeChange()}catch(e){console.warn('[HLGB hub period]',e)}}
 try{if(typeof hlgbAfterLogin==='function')hlgbAfterLogin(()=>setTimeout(boot,800),0)}catch(e){}
 setTimeout(boot,1400);

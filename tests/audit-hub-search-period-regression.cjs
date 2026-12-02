@@ -16,3 +16,8 @@ const api=context.window.hlgbHubPeriodSummary,range=api.monthRange('2026-10'),ex
 assert.equal(expenses.length,2,'monthly summary must include only expenses');
 assert.equal(sum.total,300);assert.equal(sum.realized,100);assert.equal(sum.pending,200);assert.equal(sum.categories.length,2);
 console.log('PASS Hub search/period: filtered search and monthly category summary.');
+context.db.hubFinanceEntries.push({id:'deleted',flow:'Saída',date:'2026-10-20',category:'Matéria-prima',value:999,deleted:true},{id:'remote',flow:'Entrada',date:'2026-10-20',value:900},{id:'settings',kind:'hub_settings_demo',flow:'Saída',date:'2026-10-20',value:800});
+context.window.hlgbRecordSnapshots={hubFinanceEntries:new Map([['remote',{deleted_at:'2026-10-21'}]])};
+assert.equal(api.cashSummary(range).projected,200);
+assert.equal(context.window.hlgbHubVisibleRows9955().length,3);
+assert.equal(api.monthRange('2026-13'),null);assert.equal(api.weekRange('2026-W00'),null);assert.equal(api.weekRange('2026-W54'),null);
