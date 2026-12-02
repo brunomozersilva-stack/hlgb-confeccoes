@@ -437,11 +437,11 @@ function clientAccountPreview9759(rows,input,allowed){
  }
  const ordered=notes.slice().sort((a,b)=>(a.issued||'9999-12-31').localeCompare(b.issued||'9999-12-31')||a.key.localeCompare(b.key));
  const eligible=ordered.filter(n=>!n.issued||exactDay(n.issued)&&n.issued<=day),eligibleKeys=new Set(eligible.map(n=>n.key));
- const chosen=input.noteKeys==null?eligible.map(n=>n.key):input.noteKeys;
- if(!Array.isArray(chosen)||new Set(chosen).size!==chosen.length||chosen.some(k=>!ordered.some(n=>n.key===k)))return blocked('selection');
+ const chosen=input.noteKeys==null?eligible.map(n=>n.key):input.noteKeys,byKey=new Map(ordered.map(n=>[n.key,n]));
+ if(!Array.isArray(chosen)||new Set(chosen).size!==chosen.length||chosen.some(k=>!byKey.has(k)))return blocked('selection');
  if(chosen.some(k=>!eligibleKeys.has(k)))return blocked('note-issued-after-payment');
  let left=payment,allocated=0,weighted=0,dated=0;const allocations=[];
- for(const k of chosen){const n=ordered.find(n=>n.key===k),amount=Math.min(left,n.balance);if(!amount)continue;left-=amount;allocated+=amount;const elapsed=n.issued&&date(n.issued)===n.issued&&n.issued<=day?days(day,n.issued):null;if(elapsed!==null){weighted+=amount*elapsed;dated+=amount}allocations.push({key:k,number:n.number,issued:n.issued||'',before:n.balance,amount,after:n.balance-amount,days:elapsed})}
+ for(const k of chosen){const n=byKey.get(k),amount=Math.min(left,n.balance);if(!amount)continue;left-=amount;allocated+=amount;const elapsed=n.issued&&date(n.issued)===n.issued&&n.issued<=day?days(day,n.issued):null;if(elapsed!==null){weighted+=amount*elapsed;dated+=amount}allocations.push({key:k,number:n.number,issued:n.issued||'',before:n.balance,amount,after:n.balance-amount,days:elapsed})}
  const residual=left,openingApplied=Math.min(left,Math.max(0,opening));left-=openingApplied;
  const before=notesBalance+opening,after=before-payment;
  if(![before,after,allocated,weighted,dated,opening-residual,notesBalance-allocated].every(Number.isSafeInteger))return blocked('amount-limit');
@@ -477,23 +477,27 @@ function clientAccountStatement9773(rows,eventReport,input,allowed){
   }
  }
  const daysMap=new Map();for(const m of movements){const a=daysMap.get(m.date)||[];a.push(m);daysMap.set(m.date,a)}
- let running=0,prior=0;const groups=[];
+ let running=0,prior=0,receiptCents=0,receiptCount=0,weightedReceiptDays=0;const groups=[];
  for(const day of [...daysMap.keys()].sort()){
   const entries=daysMap.get(day).sort((a,b)=>a.number.localeCompare(b.number,'pt-BR',{numeric:true})||a.id.localeCompare(b.id));
   const debits=entries.filter(e=>e.deltaCents>0).reduce((s,e)=>s+e.deltaCents,0),credits=entries.filter(e=>e.deltaCents<0).reduce((s,e)=>s-e.deltaCents,0);
   const before=running;running+=debits-credits;if(![running,before,debits,credits].every(Number.isSafeInteger))return empty('amount-limit');
   if(from&&day<from){prior=running;continue}if(to&&day>to)continue;
+  // Prazo observado apenas sobre recebimentos com emissão e histórico conciliados.
+  for(const e of entries){if(e.type!=='payment-recorded')continue;const n=notes.get(e.noteKey),elapsed=days(day,n.issued),amount=-e.deltaCents;receiptCents+=amount;receiptCount++;weightedReceiptDays+=amount*elapsed;if(![receiptCents,receiptCount,weightedReceiptDays].every(Number.isSafeInteger)||elapsed<0)return empty('amount-limit');}
   groups.push({date:day,before,debits,credits,after:running,entries});
  }
  if(!Number.isSafeInteger(current+opening)||!Number.isSafeInteger(undated)||running!==current-undated)return empty('balance-review');
- return {...empty('local-statement'),rows:groups,issues,summary:{currentNotesCents:current,independentOpeningCents:opening,projectedCurrentCents:current+opening,datedBalanceCents:running,unreconciledBalanceCents:undated,priorDatedCents:prior,periodEndDatedCents:groups.length?groups[groups.length-1].after:prior,notes:notes.size,complete:issues.length===0}};
+ return {...empty('local-statement'),rows:groups,issues,summary:{currentNotesCents:current,independentOpeningCents:opening,projectedCurrentCents:current+opening,datedBalanceCents:running,unreconciledBalanceCents:undated,priorDatedCents:prior,periodEndDatedCents:groups.length?groups[groups.length-1].after:prior,notes:notes.size,receiptCents,receiptCount,receiptWeightedDays:receiptCents?weightedReceiptDays/receiptCents:null,complete:issues.length===0}};
 }
+function observedReceiptLabel9957(s){return s.receiptWeightedDays===null?'Prazo médio histórico: sem recebimentos conciliados no período.':'Prazo médio histórico ponderado: '+s.receiptWeightedDays.toFixed(1)+' dias · '+brl(s.receiptCents)+' em '+s.receiptCount+' registro(s) de recebimento conciliado(s). Não inclui compensações ou devoluções.'}
 function readClientStatement9773(id,rows,input){
  if(!historyAuthorized9710()||typeof window.HLGBSettlementHistory9653?.noteEvents!=='function'||typeof window.hlgbCanonicalProjectionInvoices!=='function')return {state:'unavailable'};
  const pending=pendingProtection9710();if(!pending)return {state:'unavailable'};
  if(rows.some(n=>{const m=n.type==='order'?'orders':'projectionInvoices';return pending.has(m+'::'+n.id)||pending.has(m+'|'+n.id)||list('finance').some(f=>sid(n.type==='order'?f.orderId:f.projectionInvoiceId)===n.id&&(pending.has('finance::'+f.id)||pending.has('finance|'+f.id)))}))return {state:'pending'};
  const canonicalRows=window.hlgbCanonicalProjectionInvoices();if(!Array.isArray(canonicalRows))return {state:'unavailable'};
- const sources=[...canonicalRows.map(record=>({key:'projection:'+sid(record.id),record})),...list('orders').map(record=>({key:'order:'+sid(record.id),record}))].filter(x=>rows.some(n=>n.key===x.key));
+ const keys=new Set(rows.map(n=>n.key));
+ const sources=[...canonicalRows.map(record=>({key:'projection:'+sid(record.id),record})),...list('orders').map(record=>({key:'order:'+sid(record.id),record}))].filter(x=>keys.has(x.key));
  const report=window.HLGBSettlementHistory9653.noteEvents({authenticated:true,clientsAllowed:true,notes:rows,noteSources:sources},{ownerId:sid(id),export:true});
  return clientAccountStatement9773(rows,report,{...input,clientKey:'id:'+sid(id)},true);
 }
@@ -745,7 +749,7 @@ function openAccountPreview9759(id){
    const v=readClientStatement9773(id,latest.rows,input);
    if(v.state!=='local-statement'){statementOut.textContent='Extrato não confirmado. Confira a sincronização, as datas e as notas.';return}
    statement=v;statementSignature=JSON.stringify({rows:latest.rows,input,v});exportButton.disabled=false;if(printButton)printButton.disabled=false;
-   const s=v.summary;statementOut.innerHTML='<p><b>Saldo atual das notas: '+brl(s.currentNotesCents)+' · Saldo inicial independente (simulado): '+brl(s.independentOpeningCents)+' · Saldo projetado: '+brl(s.projectedCurrentCents)+'</b></p><p>Saldo datado antes do período: '+brl(s.priorDatedCents)+' · Saldo datado ao final do período: '+brl(s.periodEndDatedCents)+' · Saldo de notas sem conciliação por data: '+brl(s.unreconciledBalanceCents)+'</p><p>'+(s.complete?'Histórico local conciliado por data.':'Histórico parcial: '+v.issues.length+' nota(s) a conferir, inclusive se estiverem quitadas.')+'</p>'+v.issues.map(x=>'<p class="sub">Nota '+esc(x.number)+' · '+esc(x.reason)+'</p>').join('');
+   const s=v.summary;statementOut.innerHTML='<p><b>Saldo atual das notas: '+brl(s.currentNotesCents)+' · Saldo inicial independente (simulado): '+brl(s.independentOpeningCents)+' · Saldo projetado: '+brl(s.projectedCurrentCents)+'</b></p><p>Saldo datado antes do período: '+brl(s.priorDatedCents)+' · Saldo datado ao final do período: '+brl(s.periodEndDatedCents)+' · Saldo de notas sem conciliação por data: '+brl(s.unreconciledBalanceCents)+'</p><p>'+(s.complete?'Histórico local conciliado por data.':'Histórico parcial: '+v.issues.length+' nota(s) a conferir, inclusive se estiverem quitadas.')+'</p><p>'+esc(observedReceiptLabel9957(s))+'</p>'+v.issues.map(x=>'<p class="sub">Nota '+esc(x.number)+' · '+esc(x.reason)+'</p>').join('');
    const body=document.createElement('div');statementOut.appendChild(body);let page=0;
    const draw=()=>{body.replaceChildren();for(const g of v.rows.slice(page,page+20)){
     const d=document.createElement('details'),sum=document.createElement('summary');sum.textContent=dateFmt(g.date)+' · entradas na conta '+brl(g.debits)+' · abatimentos '+brl(g.credits)+' · saldo '+brl(g.after);d.appendChild(sum);
@@ -772,7 +776,7 @@ function openAccountPreview9759(id){
    const latest=clientNotes9710(id),input=statementInput(),v=latest.available&&!latest.ambiguous?readClientStatement9773(id,latest.rows,input):null;
    if(JSON.stringify({rows:latest.rows,input,v})!==statementSignature){resetStatement();return}
    const s=v.summary,rows=v.rows.flatMap(g=>g.entries.map(m=>'<tr><td>'+esc(dateFmt(g.date))+'</td><td>'+esc(m.number)+'</td><td>'+esc(labels[m.type]||m.type)+(m.description?' · '+esc(m.description):'')+'</td><td>'+esc(brl(m.deltaCents))+'</td><td>'+esc(brl(g.after))+'</td></tr>')).join('');
-   const html='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Extrato de cliente HLGB</title><style>@page{size:A4;margin:12mm}body{font:12px Arial;color:#222}h1{font-size:20px}h2{font-size:15px}table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{border:1px solid #bbb;padding:5px;overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}th{background:#eee}td:nth-child(n+4){text-align:right}@media print{button{display:none}}</style><body><h1>HLGB Confecções — Extrato de cliente</h1><h2>'+esc(client.name)+'</h2><p>Período: '+esc(input.from||'Início disponível')+' a '+esc(input.to||'Fim disponível')+'</p><p>Consulta local, não é comprovante bancário. Saldo inicial independente simulado, sem gravação.</p><p><b>Saldo atual das notas: '+esc(brl(s.currentNotesCents))+' · Saldo inicial independente: '+esc(brl(s.independentOpeningCents))+' · Saldo projetado: '+esc(brl(s.projectedCurrentCents))+'</b></p><p>Saldo datado antes do período: '+esc(brl(s.priorDatedCents))+' · ao final: '+esc(brl(s.periodEndDatedCents))+' · sem conciliação por data: '+esc(brl(s.unreconciledBalanceCents))+'</p><p>'+(s.complete?'Histórico local conciliado por data.':'Histórico parcial: '+v.issues.length+' nota(s) a conferir.')+'</p><table><thead><tr><th>Data</th><th>Nota</th><th>Movimento</th><th>Valor</th><th>Saldo do dia</th></tr></thead><tbody>'+rows+'</tbody></table>'+v.issues.map(x=>'<p>Revisão · Nota '+esc(x.number)+' · '+esc(x.reason)+'</p>').join('')+'<button type="button" onclick="window.print()">Imprimir / salvar PDF</button></body></html>';
+   const html='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Extrato de cliente HLGB</title><style>@page{size:A4;margin:12mm}body{font:12px Arial;color:#222}h1{font-size:20px}h2{font-size:15px}table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{border:1px solid #bbb;padding:5px;overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}th{background:#eee}td:nth-child(n+4){text-align:right}@media print{button{display:none}}</style><body><h1>HLGB Confecções — Extrato de cliente</h1><h2>'+esc(client.name)+'</h2><p>Período: '+esc(input.from||'Início disponível')+' a '+esc(input.to||'Fim disponível')+'</p><p>Consulta local, não é comprovante bancário. Saldo inicial independente simulado, sem gravação.</p><p><b>Saldo atual das notas: '+esc(brl(s.currentNotesCents))+' · Saldo inicial independente: '+esc(brl(s.independentOpeningCents))+' · Saldo projetado: '+esc(brl(s.projectedCurrentCents))+'</b></p><p>Saldo datado antes do período: '+esc(brl(s.priorDatedCents))+' · ao final: '+esc(brl(s.periodEndDatedCents))+' · sem conciliação por data: '+esc(brl(s.unreconciledBalanceCents))+'</p><p>'+(s.complete?'Histórico local conciliado por data.':'Histórico parcial: '+v.issues.length+' nota(s) a conferir.')+'</p><p>'+esc(observedReceiptLabel9957(s))+'</p><table><thead><tr><th>Data</th><th>Nota</th><th>Movimento</th><th>Valor</th><th>Saldo do dia</th></tr></thead><tbody>'+rows+'</tbody></table>'+v.issues.map(x=>'<p>Revisão · Nota '+esc(x.number)+' · '+esc(x.reason)+'</p>').join('')+'<button type="button" onclick="window.print()">Imprimir / salvar PDF</button></body></html>';
    try{w=window.open('','_blank')}catch(_){}if(!w){inlinePrint9912(html);return}if(!currentStatement9912()){w.close();resetStatement();return}try{w.opener=null;w.document.open();w.document.write(html);w.document.close();w.focus()}catch(_){try{w.close()}catch(e){}inlinePrint9912(html)}
   }catch(_){try{w?.close()}catch(e){}resetStatement()}
  };
@@ -783,6 +787,7 @@ function openAccountPreview9759(id){
    const money=c=>(c/100).toFixed(2).replace('.',','),lines=[['Data','Nota','Movimento','Valor (R$)','Saldo do dia (R$)','Descrição']];
    for(const g of v.rows)for(const m of g.entries)lines.push([g.date,m.number,labels[m.type],money(m.deltaCents),money(g.after),m.description||'']);
    lines.push(['','','Saldo inicial independente (simulado)',money(v.summary.independentOpeningCents),'','Sem data atribuída'],['','','Saldo atual das notas',money(v.summary.currentNotesCents),'',''],['','','Saldo sem conciliação por data',money(v.summary.unreconciledBalanceCents),'','']);
+   lines.push(['','','Prazo médio histórico ponderado','','',observedReceiptLabel9957(v.summary)]);
    for(const issue of v.issues)lines.push(['',issue.number,'Revisão','','',issue.reason]);
    const url=URL.createObjectURL(new Blob(['\ufeff'+lines.map(l=>l.map(csvCell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='HLGB-extrato-cliente-'+today()+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
   }catch(_){resetStatement()}
@@ -804,11 +809,13 @@ function openAccountPreview9759(id){
  };
  btn.onclick=()=>{
   invalidateCloud();
-  if(!historyAuthorized9710())return;
+  if(!statementAuthorized())return;
   const latest=clientNotes9710(id),out=host.querySelector('#ca9759-result');if(!out)return;
   if(!latest.available||latest.ambiguous||JSON.stringify(latest.rows)!==signature){out.textContent='As notas mudaram. Reabra a consulta antes de simular.';return}
   const val=k=>host.querySelector('#ca9759-'+k)?.value;
-  const p=clientAccountPreview9759(latest.rows.map(n=>({...n,clientKey:'id:'+sid(id)})),{clientKey:'id:'+sid(id),openingCents:signedMoney9759(val('opening')),paymentCents:signedMoney9759(val('payment')),date:val('date'),reason:val('reason'),independentOpening:host.querySelector('#ca9759-independent')?.checked===true,noteKeys:Array.from(host.querySelectorAll('[data-ca9759-note]:checked')).map(x=>x.dataset.ca9759Note).sort((a,b)=>{const x=latest.rows.find(n=>n.key===a),y=latest.rows.find(n=>n.key===b);return (x.issued||'9999-12-31').localeCompare(y.issued||'9999-12-31')||a.localeCompare(b)})},true);
+  const selected=new Set(Array.from(host.querySelectorAll('[data-ca9759-note]:checked')).map(x=>x.dataset.ca9759Note));
+  if([...selected].some(k=>!latest.rows.some(n=>n.key===k))){out.textContent='A seleção mudou. Reabra a consulta.';return}
+  const p=clientAccountPreview9759(latest.rows.map(n=>({...n,clientKey:'id:'+sid(id)})),{clientKey:'id:'+sid(id),openingCents:signedMoney9759(val('opening')),paymentCents:signedMoney9759(val('payment')),date:val('date'),reason:val('reason'),independentOpening:host.querySelector('#ca9759-independent')?.checked===true,noteKeys:latest.rows.filter(n=>selected.has(n.key)).sort((a,b)=>(a.issued||'9999-12-31').localeCompare(b.issued||'9999-12-31')||a.key.localeCompare(b.key)).map(n=>n.key)},true);
   if(p.state!=='preview-only'){out.textContent=p.reason==='note-issued-after-payment'?'Uma nota selecionada tem emissão posterior ao recebimento ou data inválida. Desmarque-a ou confira a data do pagamento.':'Confira valores, saldo inicial independente e divergências das notas antes de simular.';return}
   const reviewed=host.querySelector('#ca9812-residual');if(reviewed)reviewed.checked=false;
   cloudPreview={preview:p,date:val('date')};if(checkBtn)checkBtn.disabled=!cloudCheckAllowed9812();if(checkOut)checkOut.textContent='Informe referência e forma de pagamento para conferir.';
