@@ -13,19 +13,29 @@
  function search(db,query,opts={}){
   if(opts.allowed!==true)return {state:'forbidden',rows:[],total:0};
   if(!Array.isArray(db?.products))return {state:'unavailable',rows:[],total:0};
-  const counts=new Map(),extra=new Map();for(const p of db.products.filter(live)){const k=sid(p.id);counts.set(k,(counts.get(k)||0)+1)}
-  const add=(id,terms)=>{if(!id||counts.get(id)!==1)return;const a=extra.get(id)||[];a.push(...terms.map(sid).filter(Boolean));extra.set(id,a)};
+  const counts=new Map(),extra=new Map(),terms=norm(query).replace(/#/g,'').split(/\s+/).filter(Boolean);for(const p of db.products.filter(live)){const k=sid(p.id);counts.set(k,(counts.get(k)||0)+1)}
+  const add=(id,values)=>{if(!id||counts.get(id)!==1)return;const a=extra.get(id)||new Set();for(const v of values){const term=norm(v);if(term)a.add(term)}extra.set(id,a)};
+  // The unfiltered catalog requires no operational history scan.
+  if(terms.length){
   if(opts.ordersAllowed===true)for(const o of uniqueRecords(db.orders))for(const g of orderGrade(o))add(sid(g.productId),[o.id,o.orderNumber,o.client,g.color,g.size]);
   if(opts.factionsAllowed===true)for(const f of uniqueRecords(db.factions))add(sid(f.productId),[f.name,f.factionName,f.id]);
-  if(opts.modules?.includes('cuts'))for(const c of uniqueRecords(db.cuts)){if(c.hiddenByModelSplitV1||c.modelSplitParentV1)continue;const id=sid(c.productId||c.product_id);if(!id)continue;add(id,[c.id,c.cutNumber,c.status,c.cutterName,c.cutter2Name,...cutGrade(c).filter(g=>sid(g.productId||g.product_id)===id||gradeIds(c).length===1&&!sid(g.productId||g.product_id)).flatMap(g=>[g.color,g.size])]);}
+  if(opts.modules?.includes('cuts'))for(const c of uniqueRecords(db.cuts)){
+   if(c.hiddenByModelSplitV1||c.modelSplitParentV1)continue;
+   const ids=gradeIds(c),grades=new Map();
+   for(const g of cutGrade(c)){const k=sid(g.productId||g.product_id)||(ids.length===1?ids[0]:'');if(!k)continue;const a=grades.get(k)||[];a.push(g.color,g.size);grades.set(k,a)}
+   for(const id of ids)add(id,[c.id,c.cutNumber,c.status,c.cutterName,c.cutter2Name,...(grades.get(id)||[])]);
+  }
   if(opts.modules?.includes('production'))for(const r of uniqueRecords(db.production))add(sid(r.productId||r.product_id),[r.id,r.productionLocationName,r.factionName,r.stage,r.color,r.size]);
   if(opts.materialsAllowed===true){const mats=new Map(uniqueRecords(db.materials).map(m=>[sid(m.id),m]));for(const p of uniqueRecords(db.products))for(const m of list(p.materials))add(sid(p.id),[m.name,m.materialName,mats.get(sid(m.materialId||m.id))?.name]);}
-  const terms=norm(query).replace(/#/g,'').split(/\s+/).filter(Boolean),rows=[];
+  }
+  const rows=[];
   for(const p of db.products.filter(live)){
    const id=sid(p.id);if(!id||counts.get(id)!==1)continue;
-   const attributes=[...list(p.variants),...list(p.grade),...list(p.sizes),...list(p.colors)];
-   const tokens=[id,p.name,p.code,p.sku,p.reference,p.description,...list(p.aliases).map(x=>typeof x==='object'?x.name:x),...attributes.flatMap(x=>typeof x==='object'?[x.color,x.size,x.name,x.sku,x.code]:[x]),...(extra.get(id)||[])];
-   const hay=norm(tokens.map(sid).join(' '));if(!terms.every(t=>hay.includes(t)))continue;
+   if(terms.length){
+    const attributes=[...list(p.variants),...list(p.grade),...list(p.sizes),...list(p.colors)];
+    const tokens=[id,p.name,p.code,p.sku,p.reference,p.description,...list(p.aliases).map(x=>typeof x==='object'?x.name:x),...attributes.flatMap(x=>typeof x==='object'?[x.color,x.size,x.name,x.sku,x.code]:[x]),...(extra.get(id)||[])];
+    const hay=norm(tokens.map(sid).join(' '));if(!terms.every(t=>hay.includes(t)))continue;
+   }
    rows.push({id,name:sid(p.name||p.code||id),code:sid(p.code||p.sku||p.reference),active:p.active!==false});
   }
   rows.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')||a.id.localeCompare(b.id));
@@ -46,11 +56,17 @@
    for(const r of list(db[source]).filter(live)){
     const id=sid(r.id),key=source+':'+id,oid=source==='orders'?id:sid(r.orderId);
     if(source==='cuts'&&(r.hiddenByModelSplitV1||r.modelSplitParentV1))continue;
-    const mixed=source==='cuts'&&gradeIds(r).length>1;
+    const cutIds=source==='cuts'?gradeIds(r):null,explicitId=sid(r.productId||r.product_id);
+    if(source!=='orders'&&(cutIds?!cutIds.includes(pid):explicitId!==pid)){
+     if(!(cutIds?cutIds.length:explicitId)&&oid&&orders.get(oid)&&orderGrade(orders.get(oid)).some(g=>sid(g.productId)===pid))unknown++;
+     continue;
+    }
+    // A secondary model is identified only by its explicit grade ID. Aggregate
+    // pieces remain unknown for mixed cuts, and no other model's grade is shown.
+    const mixed=source==='cuts'&&cutIds.length>1;
     const grade=source==='orders'?orderGrade(r):source==='cuts'?cutGrade(r).filter(g=>!mixed||sid(g.productId||g.product_id)===pid):source==='materialChecklists'?list(r.gradeV9198):list(r.actualCutGrade);
     const relevant=source==='orders'?grade.filter(g=>sid(g.productId)===pid):[];
     if(source==='orders'&&!relevant.length)continue;
-    if(source!=='orders'&&sid(r.productId||r.product_id)!==pid){if(!sid(r.productId||r.product_id)&&oid&&orders.get(oid)&&orderGrade(orders.get(oid)).some(g=>sid(g.productId)===pid))unknown++;continue}
     if(!id||counts.get(key)!==1){issues.push('missing-or-duplicate-id:'+source);continue}
     const amount=source==='orders'?relevant.map(g=>q(g.qty??g.quantity??g.pieces)):null;
     const qty=mixed?null:source==='orders'?(amount.every(v=>v!==null)?amount.reduce((s,v)=>s+v,0):null):q(source==='cuts'?r.pieces??r.done:source==='production'?r.done:source==='factions'?r.sent??r.quantity:r.qty??r.quantity??r.pieces);
