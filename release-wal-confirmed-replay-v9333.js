@@ -13,12 +13,23 @@ const sid=v=>String(v??'');
 function clone(v){try{return structuredClone(v)}catch(e){try{return JSON.parse(JSON.stringify(v))}catch(_){return v}}}
 function loggedIn(){try{const l=document.getElementById('loginScreen'),a=document.getElementById('appShell');if(!a)return false;if(l&&getComputedStyle(l).display!=='none')return false;return getComputedStyle(a).display!=='none'}catch(e){return false}}
 function editing(){try{if(document.querySelector('#modal.show'))return true;const a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/i.test(a.tagName)&&a.closest?.('#appShell'))}catch(e){return false}}
-function readWal(){try{const w=JSON.parse(localStorage.getItem(WAL_KEY)||'null');if(!w||typeof w!=='object')return {version:1,entries:{}};w.entries=w.entries&&typeof w.entries==='object'?w.entries:{};return w}catch(e){return {version:1,entries:{}}}}
+function readWal(strict=false){try{
+ const raw=localStorage.getItem(WAL_KEY);
+ if(raw===null)return {version:1,entries:{}};
+ const w=JSON.parse(raw);
+ if(!w||typeof w!=='object'||!w.entries||typeof w.entries!=='object'||Array.isArray(w.entries))throw Error('WAL local inválida');
+ return w;
+}catch(e){if(strict)throw e;return {version:1,entries:{}}}}
 function writeWal(w){try{localStorage.setItem(WAL_KEY,JSON.stringify(w));return true}catch(e){state.lastError=sid(e?.message||e);return false}}
 function idbPut(entry,key){return new Promise(resolve=>{if(typeof indexedDB==='undefined'){resolve(false);return}let r;try{r=indexedDB.open(DB)}catch(e){resolve(false);return}r.onupgradeneeded=()=>{try{const d=r.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'key'})}catch(e){}};r.onerror=()=>resolve(false);r.onsuccess=()=>{const d=r.result;try{const tx=d.transaction(STORE,'readwrite'),s=tx.objectStore(STORE),v={...clone(entry),key:key||entry?.key};s.put(v);tx.oncomplete=()=>{d.close();resolve(true)};tx.onerror=tx.onabort=()=>{d.close();resolve(false)}}catch(e){try{d.close()}catch(_){}resolve(false)}}})}
-function idbAll(strict=false){return new Promise(resolve=>{const fail=()=>resolve(strict?null:[]);if(typeof indexedDB==='undefined'){resolve([]);return}let r;try{r=indexedDB.open(DB)}catch(e){fail();return}r.onupgradeneeded=()=>{try{r.transaction.abort()}catch(e){};fail()};r.onerror=fail;r.onblocked=fail;r.onsuccess=()=>{const d=r.result;try{if(!d.objectStoreNames.contains(STORE)){d.close();fail();return}const tx=d.transaction(STORE,'readonly'),s=tx.objectStore(STORE),g=s.getAll();g.onsuccess=()=>{const out=Array.isArray(g.result)?g.result:null;try{d.close()}catch(_){}if(out)resolve(out);else fail()};g.onerror=()=>{try{d.close()}catch(_){}fail()};tx.onabort=()=>{try{d.close()}catch(_){}fail()}}catch(e){try{d.close()}catch(_){}fail()}}})}
+function idbAll(strict=false){return new Promise(resolve=>{const fail=()=>resolve(strict?null:[]);if(typeof indexedDB==='undefined'){fail();return}let r;try{r=indexedDB.open(DB)}catch(e){fail();return}r.onupgradeneeded=()=>{try{r.transaction.abort()}catch(e){};fail()};r.onerror=fail;r.onblocked=fail;r.onsuccess=()=>{const d=r.result;try{if(!d.objectStoreNames.contains(STORE)){d.close();fail();return}const tx=d.transaction(STORE,'readonly'),s=tx.objectStore(STORE),g=s.getAll();g.onsuccess=()=>{const out=Array.isArray(g.result)?g.result:null;try{d.close()}catch(_){}if(out)resolve(out);else fail()};g.onerror=()=>{try{d.close()}catch(_){}fail()};tx.onabort=()=>{try{d.close()}catch(_){}fail()}}catch(e){try{d.close()}catch(_){}fail()}}})}
 function newerWal(a,b){const ta=Date.parse(a?.updatedAt||a?.createdAt||'')||0,tb=Date.parse(b?.updatedAt||b?.createdAt||'')||0;return tb>ta?b:a}
-async function combinedEntries(){const w=readWal(),out={...(w.entries||{})};try{for(const e of await idbAll()){const key=sid(e?.key);if(!key)continue;out[key]=out[key]?newerWal(out[key],e):e}}catch(e){}return out}
+async function combinedEntries(){
+ const w=readWal(true),out={...(w.entries||{})},rows=await idbAll(true);
+ if(!Array.isArray(rows))throw Error('IndexedDB não verificado; WAL preservada');
+ for(const e of rows){const key=sid(e?.key);if(!key)throw Error('Operação IndexedDB sem identidade');out[key]=out[key]?newerWal(out[key],e):e}
+ return out;
+}
 /* v94.86: an ACK from a save only authorizes the EXACT operation sent.
    A newer edit with same opId is never deleted in the IndexedDB transaction. */
 function exactData(v){
@@ -57,7 +68,7 @@ function idbDeleteIfSame(key,expected){
 async function markAttempt(key,op){
  const rows=await idbAll(true);if(!rows)return null;
  const idb=rows.find(x=>sid(x?.key)===sid(key))||null;
- const local=readWal().entries?.[key]||null;
+ let local;try{local=readWal(true).entries?.[key]||null}catch(_){return null}
  if(!op?.opId||(!local&&!idb))return null;
  if(local&&!sameOperation(local,op,key)||idb&&!sameOperation(idb,op,key))return null;
  return clone(op);
@@ -70,7 +81,7 @@ function markFailure(key,expected,err){
 }
 async function confirmRemove(key,expected){
  if(!expected?.opId||!expected?.module||expected.id==null)return false;
- const wal=readWal(),local=wal?.entries?.[key]||null;
+ let wal;try{wal=readWal(true)}catch(_){return false}const local=wal?.entries?.[key]||null;
  const rows=await idbAll(true);if(!rows)return false;
  const idb=rows.find(x=>sid(x?.key)===sid(key))||null;
  if(local&&!sameOperation(local,expected,key))return false;
@@ -78,7 +89,7 @@ async function confirmRemove(key,expected){
  if(!local&&!idb)return false;
  let removed=false;
  if(idb){if(!await idbDeleteIfSame(key,expected))return false;removed=true}
- const fresh=readWal(),cur=fresh?.entries?.[key]||null;
+ let fresh;try{fresh=readWal(true)}catch(_){return false}const cur=fresh?.entries?.[key]||null;
  if(cur&&!sameOperation(cur,expected,key))return false;
  if(cur&&sameOperation(cur,expected,key)){
   delete fresh.entries[key];
