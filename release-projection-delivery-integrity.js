@@ -19,9 +19,13 @@ function expectedQty(order,row){
  const pid=productKey(row),ikey=sid(row?.item?.itemKey??pid);
  try{
   if(typeof window.projectionItemsForOrder==='function'){
-   const it=(window.projectionItemsForOrder(order)||[]).find(x=>
-    (ikey&&sid(x?.key)===ikey)||(pid&&sid(x?.productId)===pid));
-   if(q(it?.qty)>0)return q(it.qty);
+   const items=window.projectionItemsForOrder(order)||[];
+   const exact=items.filter(x=>ikey&&sid(x?.key)===ikey);
+   const matches=pid?items.filter(x=>sid(x?.productId)===pid):exact;
+   // Identidade do modelo prevalece sobre uma chave histórica contraditória.
+   if(pid&&exact.some(x=>sid(x?.productId)!==pid))return 0;
+   if(matches.length>1)return 0;
+   if(matches.length===1&&q(matches[0]?.qty)>0)return q(matches[0].qty);
   }
  }catch(e){}
  const grade=Array.isArray(order?.grade)?order.grade:[];
@@ -31,7 +35,8 @@ function expectedQty(order,row){
 function savedMeta(order,row){
  if(!order)return {};
  const pid=productKey(row),ikey=sid(row?.item?.itemKey??pid),p=order.projectionItems||{};
- return p[ikey]||p[pid]||{};
+ // O ID explícito não deve herdar metadados de uma chave de outro modelo.
+ return p[pid]||(ikey===pid?p[ikey]:null)||{};
 }
 function resolveClient(order,row){
  const item=row?.item||{},inv=row?.invoice||{};
@@ -39,14 +44,18 @@ function resolveClient(order,row){
  if(meaningful(inv.client))return {clientId:inv.clientId??item.clientId??null,clientName:inv.client};
  const meta=savedMeta(order,row),invoiceId=sid(inv.id);
  const hist=Array.isArray(meta?.deliveryHistory)?meta.deliveryHistory:[];
- const h=hist.find(x=>invoiceId&&sid(x?.invoiceId)===invoiceId&&meaningful(x?.clientName))
-   ||hist.slice().reverse().find(x=>meaningful(x?.clientName));
- if(h)return {clientId:h.clientId??null,clientName:h.clientName};
+ const knownId=item.clientId??inv.clientId??null;
+ const compatible=(id,name)=>meaningful(name)&&(!sid(knownId)||sid(id)===sid(knownId));
+ const h=hist.find(x=>invoiceId&&sid(x?.invoiceId)===invoiceId&&compatible(x?.clientId,x?.clientName))
+   ||(!invoiceId?hist.slice().reverse().find(x=>compatible(x?.clientId,x?.clientName)):null);
+ if(h)return {clientId:h.clientId??knownId,clientName:h.clientName};
  const pid=productKey(row),a=order?.productClientAssignments?.[pid]||null;
- if(a&&meaningful(a.clientName))return {clientId:a.clientId??null,clientName:a.clientName};
- if(meaningful(meta?.lastDeliveryClientName))return {clientId:meta.lastDeliveryClientId??null,clientName:meta.lastDeliveryClientName};
- if(meaningful(order?.client))return {clientId:order.clientId??null,clientName:order.client};
- return {clientId:item.clientId??inv.clientId??order?.clientId??null,clientName:'Sem cliente'};
+ if(a&&compatible(a.clientId,a.clientName))return {clientId:a.clientId??knownId,clientName:a.clientName};
+ // Última entrega pode pertencer a outro cliente; só usar se a identidade for
+ // comprovadamente a mesma, ou se não houver nota identificada.
+ if((sid(knownId)||!invoiceId)&&compatible(meta?.lastDeliveryClientId,meta?.lastDeliveryClientName))return {clientId:meta.lastDeliveryClientId??knownId,clientName:meta.lastDeliveryClientName};
+ if(compatible(order?.clientId,order?.client))return {clientId:order.clientId??knownId,clientName:order.client};
+ return {clientId:knownId??order?.clientId??null,clientName:'Sem cliente'};
 }
 function canonicalize(rows){
  const used=new Map(),out=[];

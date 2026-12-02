@@ -39,3 +39,19 @@ const canon=window.hlgbCanonicalProjectionDeliveredRows([
 assert.equal(canon.reduce((s,x)=>s+x.value,0),500,'unitPrice fallback must value rows even when old invoice value is empty');
 assert(canon.every(x=>x.item.clientName==='Gisele'));
 console.log('PASS projection delivery integrity: duplicate shadows are capped and legacy client/value attribution is recovered.');
+// Uma nota sem nome não pode herdar o cliente de outra entrega.
+const splitOrder={id:'O3',client:'Principal',clientId:'A',projectionItems:{P3:{deliveryHistory:[{invoiceId:'old',clientId:'B',clientName:'Outro cliente'}],lastDeliveryClientId:'B',lastDeliveryClientName:'Outro cliente'}}};
+const resolve=window.hlgbResolveProjectionDeliveryClient;
+assert.equal(resolve(splitOrder,{invoice:{id:'new',clientId:'C'},item:{productId:'P3'}}).clientName,'Sem cliente');
+assert.equal(resolve(splitOrder,{invoice:{id:'new',clientId:'C'},item:{productId:'P3'}}).clientId,'C');
+assert.equal(resolve(splitOrder,{invoice:{id:'old'},item:{productId:'P3'}}).clientName,'Outro cliente');
+assert.equal(resolve(splitOrder,{invoice:{id:'new'},item:{productId:'P3'}}).clientName,'Principal');
+// Chave histórica contraditória não pode impor o teto de outro modelo.
+window.projectionItemsForOrder=()=>[{key:'P3',productId:'P3',qty:10},{key:'P4',productId:'P4',qty:100}];
+const conflict=window.hlgbCanonicalProjectionDeliveredRows([{order:splitOrder,invoice:{id:'new'},item:{productId:'P4',itemKey:'P3',unitPrice:2},qty:25,value:50}]);
+assert.equal(conflict[0].qty,25);
+assert.equal(conflict[0].value,50);
+console.log('PASS delivery identity: distinct clients and conflicting historical model key.');
+
+const metaConflict={id:'O4',projectionItems:{P3:{deliveryHistory:[{invoiceId:'same',clientId:'wrong',clientName:'Cliente do modelo P3'}]},P4:{deliveryHistory:[{invoiceId:'same',clientId:'right',clientName:'Cliente do modelo P4'}]}}};
+assert.equal(resolve(metaConflict,{invoice:{id:'same'},item:{productId:'P4',itemKey:'P3'}}).clientId,'right');
