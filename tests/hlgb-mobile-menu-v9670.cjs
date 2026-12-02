@@ -30,6 +30,23 @@ const src=fs.readFileSync('release-mobile-friendly-v9512.js','utf8');
   await p.evaluate(()=>{const m=document.createElement('div');m.id='modal';m.className='modal';m.style.cssText='display:flex;position:fixed;inset:0';m.innerHTML='<div class="modalbox"><div class="toolbar"><div class="field" style="min-width:520px"><label>Quantidade conferida<input style="min-width:500px"></label></div><button style="min-width:420px">Salvar conferência detalhada</button></div></div>';document.body.append(m)});
   assert.equal(await p.locator('#modal .toolbar').evaluate(el=>el.scrollWidth<=el.clientWidth+2),true);
   assert.equal(await p.locator('#modal input').evaluate(el=>el.getBoundingClientRect().right<=innerWidth+2),true);
+  // Test the original modal/login layers as used by app9240, not just synthetic width.
+  await p.evaluate(()=>{window.__HLGB_AUTH_READY=true;window.dispatchEvent(new Event('hlgb:authenticated'));const m=document.getElementById('modal');m.style.cssText='position:fixed;inset:0;z-index:10;display:none';const st=document.createElement('style');st.textContent='#modal.show{display:flex!important}';document.head.append(st);const fab=document.createElement('button');fab.id='hlgbAssistantMobileFab9250';fab.textContent='Assistente';fab.style.cssText='position:fixed;bottom:80px;right:8px;z-index:9996';document.body.append(fab);const login=document.createElement('div');login.id='loginScreen';login.style.cssText='display:none;position:fixed;inset:0;z-index:9999';document.body.append(login);window.hlgbMobileFriendly9512.install()});
+  await p.locator('#hlgbMobileMenu9512').waitFor({state:'visible'});
+  await p.locator('#hlgbMobileMenu9512').click();await sheet.waitFor({state:'visible'});
+  await p.evaluate(()=>document.getElementById('modal').classList.add('show'));
+  await p.locator('#hlgbMobileNav9250').waitFor({state:'hidden'});await p.locator('#hlgbAssistantMobileFab9250').waitFor({state:'hidden'});await sheet.waitFor({state:'hidden'});
+  assert.equal(await p.locator('#hlgbMobileSheet9513').getAttribute('aria-hidden'),'true');
+  await p.evaluate(()=>document.getElementById('modal').classList.remove('show'));
+  await p.locator('#hlgbMobileMenu9512').waitFor({state:'visible'});
+  await p.evaluate(()=>document.getElementById('loginScreen').style.display='flex');
+  await p.locator('#hlgbMobileNav9250').waitFor({state:'hidden'});
+  await p.evaluate(()=>document.getElementById('loginScreen').style.display='none');
+  await p.locator('#hlgbMobileMenu9512').waitFor({state:'visible'});
+  await p.evaluate(()=>{const panel=document.createElement('div');panel.className='hlgb-team-grid';panel.style.display='grid';panel.style.gridTemplateColumns='repeat(auto-fit,minmax(280px,1fr))';panel.innerHTML='<article class="hlgb-team-card"><div class="hlgb-team-line"><b>Cliente com descrição longa sem quebra</b><span>Descrição extremamente longa da produção</span></div></article>';document.querySelector('.page').append(panel)});
+  assert.equal(await p.locator('.hlgb-team-grid').evaluate(el=>el.scrollWidth<=el.clientWidth+2),true);
+  await p.evaluate(()=>{window.__HLGB_AUTH_READY=false;window.dispatchEvent(new Event('hlgb:logout'))});
+  await p.locator('#hlgbMobileNav9250').waitFor({state:'hidden'});
   await p.close()
  }
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
