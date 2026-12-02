@@ -100,19 +100,31 @@ async function primeRecordLayer(){
  markReady();saveLocal();return out;
 }
 async function timed(promise,ms,label){let timer;try{return await Promise.race([Promise.resolve(promise),new Promise((_,rej)=>{timer=setTimeout(()=>rej(new Error(label||'Tempo esgotado')),ms)})])}finally{clearTimeout(timer)}}
+// Coalesce transport calls across the recovery scheduler and save-confirmation
+// wrappers. A timeout ends the wait, not the underlying network operation.
+const outgoingTasks=new Map();
+function outgoingTask(kind,invoke){
+ const existing=outgoingTasks.get(kind);
+ if(existing)return existing;
+ const task=Promise.resolve().then(invoke);
+ outgoingTasks.set(kind,task);
+ const release=()=>{if(outgoingTasks.get(kind)===task)outgoingTasks.delete(kind)};
+ task.then(release,release);
+ return task;
+}
 async function flushOutgoing(reason='sync'){
  let recordSyncAttempted=false,walFlushAttempted=false,lastError='';
  try{const store=pendingStoreFn();if(typeof store==='function')store()}catch(e){lastError=sid(e?.message||e)}
  try{
   const sync=normalizedSyncFn();
   if(recordPendingCount()>0&&typeof sync==='function'){
-   recordSyncAttempted=true;await timed(sync(false),20000,'Tempo esgotado ao enviar pendências por registro');
+   recordSyncAttempted=true;await timed(outgoingTask('normalized',()=>sync(false)),20000,'Tempo esgotado ao enviar pendências por registro');
   }
  }catch(e){lastError=sid(e?.message||e);console.warn('[HLGB sync '+V+'] pending records',reason,e)}
  try{
   const flush=window.hlgb955FlushSilent;
   if(walPendingCount()>0&&typeof flush==='function'){
-   walFlushAttempted=true;await timed(flush(),20000,'Tempo esgotado ao reenviar diário local');
+   walFlushAttempted=true;await timed(outgoingTask('wal',()=>flush()),20000,'Tempo esgotado ao reenviar diário local');
   }
  }catch(e){lastError=sid(e?.message||e);console.warn('[HLGB sync '+V+'] WAL flush',reason,e)}
  try{const store=pendingStoreFn();if(typeof store==='function')store()}catch(e){}
