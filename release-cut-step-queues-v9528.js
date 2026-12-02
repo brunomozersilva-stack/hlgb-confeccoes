@@ -91,14 +91,24 @@ let showAlreadyAssigned=false;
 /* v99.40 — do not paint destination rows from a temporary projection.
    Identical DOM output stays mounted; selection, focus and scroll survive. */
 let scheduled9940=false,epoch9940=0;
+const temporaryProjection9940=()=>!!(window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942);
 function deferQueue9940(){
  if(scheduled9940)return;
  scheduled9940=true;const epoch=epoch9940;
- Promise.resolve().then(()=>{
-  if(epoch!==epoch9940)return;scheduled9940=false;
-  if(window.__HLGB_AUTH_READY!==true||(window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942))return;
+ let retries=0;
+ const resume=()=>{
+  if(epoch!==epoch9940)return;
+  if(window.__HLGB_AUTH_READY!==true){scheduled9940=false;return}
+  // An asynchronous filtered renderer can outlive the first microtask.
+  // Coalesce requests and wait briefly for the canonical data to return.
+  if(temporaryProjection9940()){
+   if(retries++<8){setTimeout(resume,50);return}
+   scheduled9940=false;return;
+  }
+  scheduled9940=false;
   try{window.renderCutAssignmentQueue?.();window.renderCutTracking9173?.()}catch(e){console.warn('[HLGB fila]',e)}
- });
+ };
+ Promise.resolve().then(resume);
 }
 const stable9940=x=>Array.isArray(x)?x.map(stable9940):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable9940(x[k])])):x;
 function signature9940(rows,mode,search){
@@ -313,6 +323,8 @@ function options9846(select,rows){
  return true;
 }
 function refreshSelector9713(ctx){
+ // Never clear a valid selection from a temporary filtered data projection.
+ if(temporaryProjection9940()){deferQueue9940();return false}
  const current=assignmentModal9713();
  if(!ctx||!current||current.id!==ctx.id||current.dest!==ctx.dest)return false;
  const {id,service,dest,modal}=current;
