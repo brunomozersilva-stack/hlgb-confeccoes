@@ -707,6 +707,7 @@ function openAccountPreview9759(id){
  const statementHtml='<details id="ca9773-statement"><summary>Extrato detalhado por data</summary><p>Emissões, pagamentos, compensações, devoluções e estornos com evidência. O saldo inicial independente permanece separado, sem data fictícia. Não é extrato bancário.</p><div class="grid"><label>De<input id="ca9773-from" type="date"></label><label>Até<input id="ca9773-to" type="date"></label></div><button type="button" class="secondary" id="ca9773-load">Consultar extrato</button><button type="button" class="secondary" id="ca9773-export" disabled>Exportar extrato CSV</button><button type="button" class="secondary" id="ca9773-print9908" disabled>Imprimir extrato / PDF</button><div id="ca9773-output" aria-live="polite"></div></details>';
  window.openModal('Conta corrente — '+esc(client.name)+' (prévia)',html+hubReviewHtml+statementHtml,()=>window.closeModal?.());
  const host=document.getElementById('modalContent')||document.getElementById('modal'),btn=host?.querySelector('#ca9759-preview');if(!btn)return false;
+ window.hlgbClientBalance9972?.mount(host,{clientId:sid(id),actor:statementActor,active:()=>btn.isConnected&&statementActor9912()===statementActor&&cloudCheckAllowed9812()});
  const hubBtn=host.querySelector('#ca9814-review'),hubOut=host.querySelector('#ca9814-output');
  if(hubBtn)hubBtn.onclick=()=>{
   if(!cloudCheckAllowed9812()||!hubOut)return;
