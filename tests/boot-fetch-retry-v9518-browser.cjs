@@ -33,10 +33,10 @@ async function setup(browser){
    assert.ok(Math.abs(phase.metric.totalMs-phase.metric.baseFetchMs-phase.metric.patchMs-phase.metric.scriptsAndDocumentMs)<1);
    assert.ok(phase.metric.baseFetchMs>=450,'retry delay included in fetch phase');
    console.log('BOOT_PHASES_9844 '+JSON.stringify(phase.metric));
-   // The three personnel engines must not be requested before a permitted active page.
-   const names=['rh-planning-v9636.js','attendance-transport-preview-v9658.js','worker-registry-v9659.js'];
+   // Deferred engines must not be requested before an authorized demand.
+   const names=['rh-planning-v9636.js','attendance-transport-preview-v9658.js','worker-registry-v9659.js','production-planning-v9661.js'];
    assert.ok(phase.scripts.every(s=>names.every(n=>!s.includes(n))));
-   assert.deepEqual(await page.evaluate(()=>window.hlgbLazyPersonnel9906.status()),{rh:'deferred',attendance:'deferred',worker:'deferred'});
+   assert.deepEqual(await page.evaluate(()=>window.hlgbLazyPersonnel9906.status()),{rh:'deferred',attendance:'deferred',worker:'deferred',planning:'deferred'});
    let lazyRequests=0;
    await page.route('**/rh-planning-v9636.js*',route=>{lazyRequests++;if(lazyRequests===1)return route.abort('failed');return route.fulfill({status:200,contentType:'application/javascript',body:'window.HLGBRHPlanning9636={roster:function(){return []}};'})});
    await page.evaluate(()=>{const area=document.createElement('section');area.id='folhaPagamento';area.className='active';document.body.appendChild(area);window.__lazyRendered=0;window.__lazyActive=true;window.__lazyMount=()=>window.hlgbLazyPersonnel9906.mount('rh',area,()=>window.__lazyActive,()=>window.__lazyRendered++);window.__lazyMount()});
