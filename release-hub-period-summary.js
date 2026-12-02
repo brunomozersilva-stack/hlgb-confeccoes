@@ -36,9 +36,19 @@ function selectedRange(){
   if(mode==='year')return yearRange(document.getElementById('hlgbHubPeriodYear')?.value);
   return monthRange(document.getElementById('hlgbHubPeriodMonth')?.value);
 }
-function rangeRows(range){
+function settlementDate(entry){
+  const date = sid(entry.realizedAt);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return '';
+  const parsed = new Date(date+'T12:00:00Z');
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10)===date ? date : '';
+}
+function rangeRows(range, basis='entry', source=rows()){
   if(!range)return [];
-  return rows().filter(e=>e&&String(e.date||'').slice(0,10)>=range.start&&String(e.date||'').slice(0,10)<=range.end&&!String(e.kind||'').startsWith('hub_settings'));
+  return source.filter(entry=>{
+    if(!entry || sid(entry.kind).startsWith('hub_settings'))return false;
+    const date = basis==='settlement' ? (entry.status==='Realizado' ? settlementDate(entry) : '') : sid(entry.date).slice(0,10);
+    return date>=range.start && date<=range.end;
+  });
 }
 function expenseRows(range){return rangeRows(range).filter(e=>e.flow==='Saída')}
 function incomeRows(range){return rangeRows(range).filter(e=>e.flow==='Entrada')}
@@ -73,6 +83,7 @@ function ensurePanel(){
   panel.innerHTML='<h2>📊 Visão de despesas por período</h2><div class="sub">Veja matéria-prima, funcionários e qualquer outra categoria no curto ou longo prazo.</div>'+
     '<div class="toolbar" style="align-items:flex-end;flex-wrap:wrap;margin-top:10px">'+
     '<div class="field"><label>Visão</label><select id="hlgbHubPeriodMode" onchange="hlgbHubPeriodModeChange()"><option value="week">Semanal</option><option value="month" selected>Mensal</option><option value="year">Anual</option></select></div>'+
+    '<div class="field"><label for="hlgbHubPeriodBasis">Agrupar por</label><select id="hlgbHubPeriodBasis" onchange="hlgbHubPeriodRender()"><option value="entry">Data do lançamento</option><option value="settlement">Data da realização</option></select></div>'+ 
     '<div class="field" id="hlgbHubPeriodWeekWrap" style="display:none"><label>Semana</label><input id="hlgbHubPeriodWeek" type="week" value="'+week+'" onchange="hlgbHubPeriodRender()"></div>'+
     '<div class="field" id="hlgbHubPeriodMonthWrap"><label>Mês</label><input id="hlgbHubPeriodMonth" type="month" value="'+month+'" onchange="hlgbHubPeriodRender()"></div>'+
     '<div class="field" id="hlgbHubPeriodYearWrap" style="display:none"><label>Ano</label><input id="hlgbHubPeriodYear" type="number" min="2020" max="2100" value="'+year+'" onchange="hlgbHubPeriodRender()"></div>'+
@@ -87,14 +98,20 @@ function modeChange(){
 }
 function render(){
   if(!ensurePanel())return;
-  const range=selectedRange(),all=rangeRows(range),list=all.filter(e=>e.flow==='Saída'),s=summarize(list),cash=cashSummary(range,all);
+  const range=selectedRange(),source=rows(),basis=document.getElementById('hlgbHubPeriodBasis')?.value||'entry';
+  const all=rangeRows(range,basis,source),list=all.filter(e=>e.flow==='Saída'),s=summarize(list),cash=cashSummary(range,all);
   const label=document.getElementById('hlgbHubPeriodLabel');if(label)label.textContent=range?range.label+' · '+range.start+' até '+range.end:'Selecione um período válido.';
+  if(label && range && basis==='settlement'){
+    const missing=rangeRows(range,'entry',source).filter(entry=>entry.status==='Realizado' && !settlementDate(entry) && (entry.flow==='Entrada'||entry.flow==='Saída')).length;
+    label.textContent+=' · Entradas e saídas com data de realização confirmada.';
+    if(missing)label.textContent+=' Lançamentos realizados com data de lançamento neste período e sem data de realização válida: '+missing+'.';
+  }
   const cards=document.getElementById('hlgbHubPeriodCards');
   if(cards)cards.innerHTML=
     '<div class="card"><small>Total de despesas</small><strong>'+moneySafe(s.total)+'</strong></div>'+
     '<div class="card"><small>Entradas</small><strong>'+moneySafe(cash.inTotal)+'</strong></div>'+
     '<div class="card"><small>Resultado realizado</small><strong>'+(cash.realized>=0?'+ ':'- ')+moneySafe(Math.abs(cash.realized))+'</strong><div class="sub">'+(cash.realized>=0?'Lucro/sobra':'Déficit')+'</div></div>'+
-    '<div class="card"><small>Resultado previsto</small><strong>'+(cash.projected>=0?'+ ':'- ')+moneySafe(Math.abs(cash.projected))+'</strong><div class="sub">'+(cash.projected>=0?'Lucro/sobra':'Déficit')+'</div></div>'+
+    (basis==='settlement'?'':'<div class="card"><small>Resultado previsto</small><strong>'+(cash.projected>=0?'+ ':'- ')+moneySafe(Math.abs(cash.projected))+'</strong><div class="sub">'+(cash.projected>=0?'Lucro/sobra':'Déficit')+'</div></div>')+
     '<div class="card"><small>Lançamentos de saída</small><strong>'+s.count.toLocaleString('pt-BR')+'</strong></div>'+
     '<div class="card"><small>Categorias</small><strong>'+s.categories.length.toLocaleString('pt-BR')+'</strong></div>';
   const pie=document.getElementById('hlgbHubPeriodPie');
