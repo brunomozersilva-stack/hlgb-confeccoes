@@ -136,3 +136,11 @@ api.reconcileChecklistActions9941(card,'done-1',()=>true,nativeFixtureRow9941);a
 nativePresent=false;api.reconcileChecklistActions9941(card,'done-1',()=>true,nativeFixtureRow9941);assert.equal(actions.length,3);
 context.canOpenPage=()=>false;assert.equal(api.historyChecklistActions9941(card,'done-1'),false);
 console.log('PASS finalized and active checklist: stable actions, no duplicates, missing native or replaced print restored');
+
+// A material exclusive to one colour cannot consume the whole model grade.
+(function specificMaterialColor9951(){const p=context.db.products.find(x=>String(x.id)==='11'&&!x.deleted),old=p.materials;const oldMaterials=context.db.materials;context.db.materials=[{id:6,name:'Papiro',unit:'m',purchaseUnit:'rolo',purchaseConversion:50}];try{
+ p.materials=[{name:'Papiro',materialId:6,unit:'m',qty:.5,color:'Rubi'},{name:'Papiro',materialId:6,unit:'m',qty:.5,color:'Cor inexistente'}];
+ const cut=context.db.cuts.find(x=>x.id==='cut-48'),saved=cut.actualCutGrade;try{cut.actualCutGrade=[{productId:11,color:'Preto',size:'P',qty:40},{productId:11,color:'Rubi',size:'M',qty:60}];
+ const v=api.cutActionProof9820(cut,api.cutIndex9709());assert.equal(v.pieces,100);assert.equal(v.materials[0].amount,30);assert.equal(v.materials[0].byColor.length,1);assert.equal(v.materials[0].byColor[0].pieces,60);assert.equal(v.materials[0].rolls,1);assert.equal(v.materials[1].amount,null);assert.equal(v.materials[1].rolls,null);assert.equal(v.materials[1].byColor.length,0);assert.match(v.materials[1].issues.join(' '),/Cor específica/);
+ }finally{cut.actualCutGrade=saved}
+ }finally{p.materials=old;context.db.materials=oldMaterials}console.log('PASS specific colour material uses only its grade, missing colour requires review')})();
