@@ -464,7 +464,14 @@ async function financeLinkEvidence9720(audit){
   let rows;try{rows=await Promise.race([Promise.resolve(window.cloudRequest(query,{method:'GET',...(controller?{signal:controller.signal}:{})})),new Promise((_,reject)=>{timer=setTimeout(()=>{controller?.abort();reject(Error('timeout'))},12000)})])}finally{clearTimeout(timer)}
   if(!sameSession()||!Array.isArray(rows)||rows.length>keys.length)throw Error('invalid-response');
   const out=new Map();
-  for(const row of rows){const id=sid(row?.entity_id);if(row?.module!==module||!keys.includes(id)||out.has(id)||!Number.isSafeInteger(Number(row.revision))||Number(row.revision)<1||!Object.prototype.hasOwnProperty.call(row,'deleted_at'))throw Error('invalid-identity');out.set(id,row)}
+  for(const row of rows){
+   const id=sid(row?.entity_id);
+   if(row?.module!==module||!keys.includes(id)||out.has(id)||!Number.isSafeInteger(Number(row.revision))||Number(row.revision)<1||!Object.prototype.hasOwnProperty.call(row,'deleted_at'))throw Error('invalid-identity');
+   // Only a real tombstone timestamp proves logical deletion.
+   if(row.deleted_at!==null&&(typeof row.deleted_at!=='string'||!Number.isFinite(Date.parse(row.deleted_at))))throw Error('invalid-deletion-marker');
+   if(row.deleted_at===null&&(!row.data||typeof row.data!=='object'||Array.isArray(row.data)))throw Error('invalid-active-payload');
+   out.set(id,row);
+  }
   return out;
  }
  try{
