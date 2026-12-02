@@ -8,5 +8,7 @@ const start=loader.indexOf('const payrollGuardInBase='),end=loader.indexOf('func
 const run=new Function('h','files',loader.slice(start,end)+';return appendFiles');
 const eager=run('',files);assert(!eager.includes(engine));assert(eager.includes(view));for(const p of ['hlgb-modules/producao/joint-cut-core-v9628.js','hlgb-modules/producao/joint-cut-discovery-v9629.js','hlgb-modules/producao/fabric-remnant-policy-v9630.js','release-save-transport-v9320.js'])assert(eager.includes(p),p);
 assert(loader.includes("planning:'hlgb-modules/producao/production-planning-v9661.js'"));
-for(const p of new Set([...files,'app9240.html'])){if(p===engine||p===view)continue;assert(!fs.readFileSync(p,'utf8').includes('HLGBProductionPlanning9661'),'unexpected eager consumer: '+p)}
+for(const p of new Set([...files,'app9240.html'])){if(p===engine||p===view||p==='release-projection-team-view.js')continue;assert(!fs.readFileSync(p,'utf8').includes('HLGBProductionPlanning9661'),'unexpected eager consumer: '+p)}
 console.log('PASS deferred engine: canonical inventory preserved and no eager consumers in commercial base/manifest');
+
+const projection=fs.readFileSync('release-projection-team-view.js','utf8');assert(projection.includes("mount?.('planning',area,active"));assert(projection.includes("plannerActor()===actor"));assert(projection.includes('if(active())mountPlanner()'));console.log('PASS administrative projection is explicitly connected to the same demand loader');

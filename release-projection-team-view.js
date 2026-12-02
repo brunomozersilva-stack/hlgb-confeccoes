@@ -118,11 +118,17 @@ window.hlgbProjectionQuick=function(v){quick=v||'period';renderTeam()};
 
 function plannerActor(){try{return String(typeof cloudUser!=='undefined'?cloudUser?.id||'':typeof currentUser==='function'?currentUser()?.id||'':'')}catch(_){return ''}}
 function plannerAllowed(){try{return mode==='admin'&&window.__HLGB_AUTH_READY===true&&!!plannerActor()&&typeof canOpenPage==='function'&&['projecao','pedidos','producao','financeiro'].every(p=>canOpenPage(p)===true)&&document.getElementById('projecao')?.classList.contains('active')}catch(_){return false}}
-function clearPlanner(){document.getElementById('hlgbDeliveryCapacityPlanner')?.remove()}
+function clearPlanner(){document.getElementById('hlgbDeliveryCapacityPlanner')?.remove();document.getElementById('projecao')?.querySelector('[data-hlgb-lazy-personnel-status="planning"]')?.remove()}
 function mountPlanner(){
  if(!plannerAllowed()){clearPlanner();return}
  const today=()=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return ['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-')};
- const api=window.HLGBProductionPlanning9661,area=document.getElementById('projecao');if(!api?.deliveryCapacityPlan||!area)return;
+ const api=window.HLGBProductionPlanning9661,area=document.getElementById('projecao'),actor=plannerActor();if(!area||document.hidden)return;
+ if(!api?.deliveryCapacityPlan){
+  const active=()=>!document.hidden&&area.isConnected&&plannerAllowed()&&plannerActor()===actor;
+  window.hlgbLazyPersonnel9906?.mount?.('planning',area,active,()=>{if(active())mountPlanner()});
+  return;
+ }
+ area.querySelector('[data-hlgb-lazy-personnel-status="planning"]')?.remove();
  const prev=document.getElementById('hlgbDeliveryCapacityPlanner');if(prev?.dataset.actor===plannerActor())return;prev?.remove();
  const el=(tag,t,host)=>{const x=document.createElement(tag);x.textContent=t;host.appendChild(x);return x};
  const host=el('details','',area);host.id='hlgbDeliveryCapacityPlanner';host.className='panel';host.dataset.actor=plannerActor();host.open=true;

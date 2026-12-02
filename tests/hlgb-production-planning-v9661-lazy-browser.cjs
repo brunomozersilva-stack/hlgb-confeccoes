@@ -15,4 +15,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{chromium,webki
  await p.evaluate(()=>{document.getElementById('hlgbJointCutPage9732').classList.remove('active');document.getElementById('corte').classList.add('active')});await shortcut.click();await p.locator('#hlgbJointCut9661').waitFor();assert.equal(requests,2);
  assert.equal(await p.evaluate(()=>JSON.stringify(db)===before),true);assert.deepEqual(errors,[]);
  console.log('PASS planning on demand, failed request retry, route reentry and no commercial writes');
+ const q=await b.newPage(),projectionErrors=[];q.on('pageerror',e=>projectionErrors.push(e.message));let projectionRequests=0;
+ await q.route('**/*',route=>{const url=route.request().url();if(url==='http://localhost:4173/projection')return route.fulfill({contentType:'text/html',body:'<!doctype html><main><section id="projecao" class="page active"><div class="sub">Projeção</div><div class="panel">Período</div></section></main>'});if(url==='http://localhost:4173/'+engine+'?fresh=123'){projectionRequests++;return route.fulfill({contentType:'application/javascript',body:fs.readFileSync(engine,'utf8')})}return route.abort()});
+ await q.goto('http://localhost:4173/projection');
+ await q.evaluate(()=>{localStorage.setItem('hlgb_projection_team_view_v1','team');window.__HLGB_AUTH_READY=true;window.canOpenPage=()=>true;window.currentUser=()=>({id:'fixture'});window.db={orders:[],products:[],materials:[],cuts:[],production:[],operationalWriteoffs:[]};window.allProjectionRows=()=>[];window.projectionDeliverableQty=()=>0;window.money=()=>'';window.before=JSON.stringify(db)});
+ await q.addScriptTag({content:loader.slice(start,end)+';lazyPersonnel9906({planning:"./'+engine+'?fresh=123"});'});
+ for(const file of ['joint-cut-core-v9628.js','joint-cut-discovery-v9629.js','fabric-remnant-policy-v9630.js'])await q.addScriptTag({path:'hlgb-modules/producao/'+file});
+ await q.addScriptTag({path:'release-projection-team-view.js'});assert.equal(projectionRequests,0);
+ await q.getByRole('button',{name:/Visão administrativa/}).click();await q.locator('#hlgbDeliveryCapacityPlanner').waitFor();assert.equal(projectionRequests,1);
+ await q.getByRole('button',{name:/Visão da equipe/}).click();assert.equal(await q.locator('#hlgbDeliveryCapacityPlanner').count(),0);
+ await q.getByRole('button',{name:/Visão administrativa/}).click();await q.locator('#hlgbDeliveryCapacityPlanner').waitFor();assert.equal(projectionRequests,1);
+ assert.equal(await q.evaluate(()=>JSON.stringify(db)===before),true);assert.deepEqual(projectionErrors,[]);
+ console.log('PASS administrative projection first demand, team view and reentry');
  }finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});
