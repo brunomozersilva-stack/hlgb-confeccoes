@@ -16,7 +16,7 @@ const cloudRequest=async(path)=>{
   const module=decodeURIComponent(path.match(/module=eq\.([^&]+)/)?.[1]||'');
   const id=decodeURIComponent(path.match(/entity_id=eq\.([^&]+)/)?.[1]||'');
   const data=remote.get(module+':'+id);
-  return data?[{module,entity_id:id,data:copy(data),deleted_at:null}]:[];
+  return data?[{module,entity_id:id,data:copy(data),deleted_at:null,revision:1}]:[];
  }
  if(path.includes('module=eq.receipts'))return [...remote.entries()].filter(([k])=>k.startsWith('receipts:')).map(([k,v])=>({entity_id:k.slice(9),data:copy(v),deleted_at:null}));
  throw Error('Unexpected query '+path);

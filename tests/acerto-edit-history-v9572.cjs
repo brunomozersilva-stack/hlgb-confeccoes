@@ -6,10 +6,10 @@ const invoice={id:'n1',client:'Quesia',date:'2026-11-05',issueDate:'2026-11-05',
  items:[{productId:'p1',productName:'Modelo A',qty:100,unitPrice:10,value:1000}],
  paymentHistory:[{id:'p0',value:200,date:'2026-11-05',method:'PIX'}]};
 const db={projectionInvoices:[invoice],orders:[],finance:[{id:'f1',projectionInvoiceId:'n1',paid:200,value:1000,remaining:800,status:'Parcial'}]};
-let saved=0,pending=false,fail=false;
-const w={db,addEventListener(){},localSaveOnly(){},renderNotes9214(){},renderOrderNotes(){},
+let saved=0,pending=false,fail=false;const remote=new Map();
+const w={db,cloudRequest:async(q,opts)=>{assert.equal(opts.method,'GET');const m=decodeURIComponent(q.match(/module=eq\.([^&]+)/)[1]),id=decodeURIComponent(q.match(/entity_id=eq\.([^&]+)/)[1]);const data=remote.get(m+'|'+id);return data?[{module:m,entity_id:id,revision:1,deleted_at:null,data:JSON.parse(JSON.stringify(data))}]:[]},addEventListener(){},localSaveOnly(){},renderNotes9214(){},renderOrderNotes(){},
  hlgbWalIdbGuard9536:{probe:async()=>true,ids:()=>pending?['projectionInvoices::n1']:[],status:()=>({readFailed:false})},
- hlgbRecordSaveWithRetry:async(m,id,row)=>{if(fail)return {applied:false,reason:'nuvem falhou'};saved++;return {applied:true,data:JSON.parse(JSON.stringify(row))}}};
+ hlgbRecordSaveWithRetry:async(m,id,row)=>{if(fail)return {applied:false,reason:'nuvem falhou'};saved++;remote.set(m+'|'+id,JSON.parse(JSON.stringify(row)));return {applied:true,data:JSON.parse(JSON.stringify(row))}}};
 const ctx={window:w,console,Date,Math,setTimeout(){},document:{}};
 vm.createContext(ctx);vm.runInContext(code,ctx);
 const api=w.hlgbAcertoReturns9565;

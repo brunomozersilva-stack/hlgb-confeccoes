@@ -28,10 +28,15 @@ window.openModal=(title,html)=>{
 window.closeModal=()=>document.getElementById('modal')?.remove();
 // Simulated browser WAL is readable and has no pending local writes.
 window.hlgbWalIdbGuard9536={probe:async()=>({count:0}),ids:()=>new Set(),status:()=>({readFailed:false})};
+const remoteRows=new Map();
+window.cloudRequest=async(query,opts)=>{
+ if(opts?.method!=='GET')throw Error('Fixture: somente GET de releitura');
+ const module=decodeURIComponent(query.match(/module=eq\.([^&]+)/)?.[1]||''),id=decodeURIComponent(query.match(/entity_id=eq\.([^&]+)/)?.[1]||'');
+ const data=remoteRows.get(module+'|'+id);return data?[{module,entity_id:id,data:JSON.parse(JSON.stringify(data)),deleted_at:null,revision:1}]:[];
+};
 window.hlgbRecordSaveWithRetry=async(module,id,row)=>{
  window.__writes++;
- const arr=window.db[module];const index=arr.findIndex(x=>String(x.id)===String(id));
- const fresh=JSON.parse(JSON.stringify(row));if(index>=0)arr[index]=fresh;else arr.push(fresh);
+ const fresh=JSON.parse(JSON.stringify(row));remoteRows.set(module+'|'+id,fresh);
  return {applied:true,data:fresh};
 };
 window.hlgbNotesLiveSync9563={refresh:async()=>{window.__cloudChecks++;return {ok:true}},status:()=>({lastAt:new Date().toISOString(),unverified:false})};
