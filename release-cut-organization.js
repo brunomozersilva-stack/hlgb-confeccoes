@@ -374,7 +374,15 @@ function ensureRequiredCutActions9820(row,c,model){
 }
 function historyChecklistActions9941(card,id){
  if(!requiredCutAllowed9820())return false;
- return reconcileChecklistActions9941(card,id,()=>card.isConnected&&card.dataset.completedCutId===sid(id),null,true);
+ const current=()=>card.isConnected&&card.dataset.completedCutId===sid(id);
+ const result=reconcileChecklistActions9941(card,id,current,null,true);
+ const old=card.querySelector('[data-hlgb-history-weight9954]');
+ if(typeof window.hlgbCutWeight9579?.show==='function'&&!old){
+  const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Registrar / consultar pesagem';b.dataset.hlgbHistoryWeight9954='1';
+  b.onclick=()=>{const c=cutIndex9709().cuts.get(sid(id));if(!current()||!requiredCutAllowed9820()||!cutLive9819(c)||norm(c.status)!=='finalizado'||c.modelSplitParentV1||c.hiddenByModelSplitV1)return;if(c.modelSplitChildV1&&window.hlgbCutModelSplit?.competingModelCuts?.(c)?.length>1){alert('Corte duplicado: confira antes de pesar.');return}window.hlgbCutWeight9579.show(id)};
+  card.appendChild(b);
+ }
+ return result;
 }
 function cutWorkVisible9799(meta,filters,invalid){return !meta.completed&&!invalid&&matchesCut9709(meta,filters)}
 function matchesCut9709(meta,filters){
@@ -794,10 +802,7 @@ function ensureGradeAction9722(row,cut,model){
    addMaterialAction9937(card,r.id,()=>card.isConnected&&card.dataset.completedCutId===r.id);
    historyChecklistActions9941(card,r.id);
    if(r.grade.length){const d=el('details','',card);d.dataset.hlgbHistoryGrade9819=JSON.stringify(r.grade);d.open=expanded.get(r.id)===d.dataset.hlgbHistoryGrade9819;el('summary','Ver grade realmente cortada',d);for(const g of r.grade)el('p',g.model+' · '+g.color+' '+g.size+': '+g.qty,d)}
-   if(typeof window.hlgbCutWeight9579?.show==='function'){
-    const b=el('button',r.weight?'Consultar / atualizar peso':'Registrar peso do corte',card);b.type='button';b.className='secondary';
-    b.onclick=()=>{if(window.__HLGB_AUTH_READY!==true||canOpenPage('corte')!==true||!card.isConnected)return;const fresh=arr('cuts').filter(c=>sid(c?.id)===r.id&&!c.deleted&&!c.deletedAt&&!c.deleted_at&&!c._deleted);if(fresh.length!==1||norm(fresh[0].status)!=='finalizado'||fresh[0].modelSplitParentV1||fresh[0].hiddenByModelSplitV1){alert('Corte mudou. Atualize o histórico.');return}if(fresh[0].modelSplitChildV1&&window.hlgbCutModelSplit?.competingModelCuts?.(fresh[0])?.length>1){alert('Corte duplicado: confira antes de pesar.');return}window.hlgbCutWeight9579.show(r.id)};
-   }
+
   }
   if(!rows.length)el('p','Nenhum corte finalizado corresponde aos filtros.');
   if(completedOffset>0){const b=el('button','Anterior');b.type='button';b.onclick=()=>{completedOffset-=25;apply()}}

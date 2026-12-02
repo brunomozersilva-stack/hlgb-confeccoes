@@ -189,3 +189,14 @@ test('assigned totals are indexed once and ambiguous IDs across cuts never hide 
  assert.equal(api.pendingProductionRows().length,2002);
  assert.equal(JSON.stringify(db),before);
 });
+
+
+test('Juliana e Lindsey Plus preserve exact cut identity before and after internal allocation',()=>{
+ const {ctx,db}=fixture(),api=ctx.hlgbCutStepQueues9528;
+ const juliana={id:1796143010324,cutId:1793034488838901,orderId:1793015637350,productId:1788436472958,planned:88,stage:'Aguardando atribuição'};
+ const lindsey={id:1796034765840,cutId:1795788637714527,orderId:1795788452313,productId:1788443106989,planned:120,stage:'Aguardando atribuição'};
+ for(const p of [juliana,lindsey]){db.production.push(p);db.cuts.push({id:p.cutId,orderId:p.orderId,productId:p.productId,pieces:p.planned,status:'Finalizado'});assert.equal(api.productionCut9954(p).id,p.cutId)}
+ assert(api.pendingProductionRows().includes(juliana));assert(api.pendingProductionRows().includes(lindsey));
+ lindsey.productionLocationId=101;assert(!api.pendingProductionRows().includes(lindsey));assert.equal(api.productionCut9954(lindsey).id,lindsey.cutId);
+ lindsey.productId=juliana.productId;assert.equal(api.productionCut9954(lindsey),null);
+});
