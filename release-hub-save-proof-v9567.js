@@ -10,7 +10,9 @@ if(window.hlgbHubSaveProof9567?.version===VERSION)return;
 const state={clicks:0,created:0,validated:0,confirmed:0,failed:0,blocked:0,
  last:{phase:'not-tested',outcome:'not-tested',at:'',source:'',traceAttempt:0,traceOutcome:'not-tested',clickObserved:false},
  events:[]};
-let busy=false;
+let busy=false,sessionEpoch=0;
+const actor=()=>{try{return String(typeof cloudUser!=='undefined'?cloudUser?.id??'':window.cloudUser?.id??(typeof currentUser==='function'?currentUser()?.id??'':''))}catch(_){return ''}};
+window.addEventListener?.('hlgb:logout',()=>{sessionEpoch++});
 const iso=()=>new Date().toISOString(),sid=v=>String(v??'');
 function trace(){try{return window.hlgbHubSaveTrace9483?.status?.()||null}catch(_){return null}}
 function put(phase,outcome,detail={}){
@@ -19,7 +21,7 @@ function put(phase,outcome,detail={}){
   clickObserved:detail.clickObserved===true,errorCode:detail.errorCode||''};
  state.last=item;state.events.push(item);if(state.events.length>24)state.events.shift();
  try{window.dispatchEvent?.(new CustomEvent('hlgb:hub-save-ui-proof',{detail:item}))}catch(_){}
- renderMessage();
+ if(!detail.scope||detail.scope())renderMessage();
  return item;
 }
 function host(){
@@ -60,54 +62,61 @@ async function submit(btn){
  state.clicks++;
  if(busy){state.blocked++;put('blocked','blocked',{errorCode:'duplicate-click'});return false}
  const save=window.modalSave;
+ const epoch=sessionEpoch,owner=actor(),auth=window.__HLGB_AUTH_READY;
+ const sameSession=()=>epoch===sessionEpoch&&actor()===owner&&window.__HLGB_AUTH_READY===auth;
+ const sameForm=()=>sameSession()&&btn.isConnected&&btn.closest?.('#modal')===document.getElementById('modal')&&window.modalSave===save;
+ const report=(phase,outcome,detail={})=>put(phase,outcome,{...detail,scope:sameForm});
+ const message=text=>{if(sameForm())renderMessage(text)};
  if(typeof save!=='function'){
-  state.failed++;put('failed','failed',{errorCode:'no-modal-callback'});
-  renderMessage('O botão não possui uma função de salvamento ativa. O formulário foi preservado. Reabra esta janela sem limpar dados.');
+  state.failed++;report('failed','failed',{errorCode:'no-modal-callback'});
+  message('O botão não possui uma função de salvamento ativa. O formulário foi preservado. Reabra esta janela sem limpar dados.');
   return false;
  }
  busy=true;
  const before=trace(),beforeAttempts=Number(before?.attempts||0);
- put('click-received','in-progress',{traceAttempt:beforeAttempts});
+ report('click-received','in-progress',{traceAttempt:beforeAttempts});
  const original=btn.textContent;
  btn.disabled=true;btn.textContent='☁️ Conferindo salvamento…';
  let warning=null;
  try{
   warning=setTimeout(()=>{
-   if(busy)renderMessage('O servidor ainda não confirmou o lançamento. Mantenha esta janela aberta; não salve novamente.');
+   if(busy)message('O servidor ainda não confirmou o lançamento. Mantenha esta janela aberta; não salve novamente.');
   },10000);
   const result=await Promise.resolve(save());
+  if(!sameSession())return false;
   const after=trace(),fresh=Number(after?.attempts||0)>beforeAttempts;
   const verified=fresh&&(after?.outcome==='confirmed'||after?.outcome==='already-saved')&&
    (after?.confirmation==='rpc-ack-and-readback'||after?.confirmation==='readback-only')&&
    !!after?.readbackAt&&after?.clickObserved===true;
   if(result===true&&verified){
-   state.confirmed++;put('confirmed','confirmed',{traceAttempt:after.attemptId,traceOutcome:after.outcome,clickObserved:true});
+   state.confirmed++;report('confirmed','confirmed',{traceAttempt:after.attemptId,traceOutcome:after.outcome,clickObserved:true});
    return true;
   }
   if(result===false){
    if(fresh&&after?.outcome==='failed'){
     state.failed++;
-    put('failed','failed',{traceAttempt:after?.attemptId||0,traceOutcome:after?.outcome||'failed',
+    report('failed','failed',{traceAttempt:after?.attemptId||0,traceOutcome:after?.outcome||'failed',
      errorCode:after.errorCode||'unverified'});
-    renderMessage('O envio foi tentado, mas a nuvem não confirmou a gravação. O formulário foi preservado. Verifique o erro apresentado.');
+    message('O envio foi tentado, mas a nuvem não confirmou a gravação. O formulário foi preservado. Verifique o erro apresentado.');
     return false;
    }
-   state.blocked++;put('blocked','blocked',{traceAttempt:after?.attemptId||0,
+   state.blocked++;report('blocked','blocked',{traceAttempt:after?.attemptId||0,
     traceOutcome:after?.outcome||'not-tested',errorCode:'form-rejected'});
-   renderMessage('O formulário não foi enviado. Confira os campos obrigatórios e a mensagem de validação.');return false}
-  state.failed++;put('unverified','unverified',{traceAttempt:after?.attemptId||0,traceOutcome:after?.outcome||'not-tested',errorCode:'no-ack-readback'});
-  renderMessage('O retorno não comprovou o salvamento desta tentativa. Não foi informado sucesso. Confira o Auditor.');
+   message('O formulário não foi enviado. Confira os campos obrigatórios e a mensagem de validação.');return false}
+  state.failed++;report('unverified','unverified',{traceAttempt:after?.attemptId||0,traceOutcome:after?.outcome||'not-tested',errorCode:'no-ack-readback'});
+  message('O retorno não comprovou o salvamento desta tentativa. Não foi informado sucesso. Confira o Auditor.');
   return false;
  }catch(e){
+  if(!sameSession())return false;
   state.failed++;
   const msg=sid(e?.message||e);
-  put('failed','failed',{errorCode:/conflito/i.test(msg)?'revision-conflict':/network|fetch|timeout|conexão/i.test(msg)?'network':'unverified'});
-  renderMessage('Falha ao salvar. Os dados devem permanecer no formulário. '+msg.slice(0,240));
+  report('failed','failed',{errorCode:/conflito/i.test(msg)?'revision-conflict':/network|fetch|timeout|conexão/i.test(msg)?'network':'unverified'});
+  message('Falha ao salvar. Os dados devem permanecer no formulário. '+msg.slice(0,240));
   return false;
  }finally{
   if(warning!=null)clearTimeout(warning);
   busy=false;
-  if(btn.isConnected){btn.disabled=false;btn.textContent=original}
+  if(sameForm()){btn.disabled=false;btn.textContent=original}
  }
 }
 function onClick(event){
