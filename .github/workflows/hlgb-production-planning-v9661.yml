@@ -6,6 +6,8 @@ on:
       - 'hlgb-modules/producao/joint-lot-record-contract-v9758.cjs'
       - 'release-cut-organization.js'
       - 'release-projection-team-view.js'
+      - 'hlgb-modules/assistente/evidence-query-v9655.js'
+      - 'tests/hlgb-assistant-evidence-v9655.cjs'
       - 'tests/hlgb-production-planning-v9661*'
       - 'app-stable3.html'
       - '.github/workflows/hlgb-production-planning-v9661.yml'
@@ -29,6 +31,7 @@ jobs:
       - run: node tests/hlgb-production-planning-v9661-selection-view.cjs
       - run: node tests/hlgb-integration-v9651.cjs
       - run: node tests/hlgb-production-planning-v9661-lazy-contract.cjs
+      - run: node tests/hlgb-assistant-evidence-v9655.cjs
   browser:
     runs-on: ubuntu-24.04
     strategy:

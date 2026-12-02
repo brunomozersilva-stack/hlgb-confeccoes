@@ -166,7 +166,7 @@ function lazyPersonnel9906(config){
   observer=new MutationObserver(records=>{if(records.some(r=>r.target.classList.contains('active')&&!String(r.oldValue||'').split(/\s+/).includes('active')))for(const cb of callbacks)cb()});
   observer.observe(area,{attributes:true,attributeFilter:['class'],attributeOldValue:true});
  }
- root.hlgbLazyPersonnel9906=Object.freeze({mount,register(cb){if(typeof cb==='function')callbacks.add(cb);watch()},status:()=>Object.fromEntries(Object.keys(catalog).map(k=>[k,ready(k)?'ready':states.get(k)||'deferred']))});
+ root.hlgbLazyPersonnel9906=Object.freeze({mount,ensure,register(cb){if(typeof cb==='function')callbacks.add(cb);watch()},status:()=>Object.fromEntries(Object.keys(catalog).map(k=>[k,ready(k)?'ready':states.get(k)||'deferred']))});
  root.addEventListener('hlgb:authenticated',watch);root.addEventListener('hlgb:logout',()=>document.querySelectorAll('[data-hlgb-lazy-personnel-status]').forEach(x=>x.remove()));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){watch();for(const cb of callbacks)cb()}});
 }

@@ -27,4 +27,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{chromium,webki
  await q.getByRole('button',{name:/Visão administrativa/}).click();await q.locator('#hlgbDeliveryCapacityPlanner').waitFor();assert.equal(projectionRequests,1);
  assert.equal(await q.evaluate(()=>JSON.stringify(db)===before),true);assert.deepEqual(projectionErrors,[]);
  console.log('PASS administrative projection first demand, team view and reentry');
+ const a=await b.newPage(),assistantErrors=[];a.on('pageerror',e=>assistantErrors.push(e.message));let assistantRequests=0;
+ await a.route('**/*',route=>{const url=route.request().url();if(url==='http://localhost:4173/assistant')return route.fulfill({contentType:'text/html',body:'<!doctype html><div class="hlgb-assistant-input"><input id="hlgbAssistantInput"></div>'});if(url==='http://localhost:4173/'+engine+'?fresh=123'){assistantRequests++;return route.fulfill({contentType:'application/javascript',body:fs.readFileSync(engine,'utf8')})}return route.abort()});
+ await a.goto('http://localhost:4173/assistant');
+ await a.evaluate(()=>{window.__HLGB_AUTH_READY=true;window.canOpenPage=()=>true;window.currentUser=()=>({id:'fixture'});window.db={orders:[{id:'1',orderNumber:'1',grade:[{qty:10}],status:'Corte'}],products:[],materials:[],cuts:[],production:[],factions:[],productionLocations:[]};window.before=JSON.stringify(db)});
+ await a.addScriptTag({content:loader.slice(start,end)+';lazyPersonnel9906({planning:"./'+engine+'?fresh=123"});'});
+ for(const file of ['joint-cut-core-v9628.js','joint-cut-discovery-v9629.js','fabric-remnant-policy-v9630.js'])await a.addScriptTag({path:'hlgb-modules/producao/'+file});
+ await a.addScriptTag({path:'hlgb-modules/assistente/evidence-query-v9655.js'});await a.locator('#hlgbAssistantInput').focus();const ask=a.getByRole('button',{name:'Consulta com evidências',exact:true});
+ await a.locator('#hlgbAssistantInput').fill('pedido 1');await ask.click();await a.getByText(/10 peças/).waitFor();assert.equal(assistantRequests,0);
+ await a.locator('#hlgbAssistantInput').fill('produção histórico');await ask.click();await a.getByText(/Últimas 12 semanas completas/).waitFor();assert.equal(assistantRequests,1);
+ assert.equal(await a.evaluate(()=>JSON.stringify(db)===before),true);assert.deepEqual(assistantErrors,[]);
+ console.log('PASS assistant basic query without engine, historical query on demand');
  }finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});

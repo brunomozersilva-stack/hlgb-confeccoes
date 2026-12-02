@@ -18,13 +18,26 @@ function mount(){
  if(existing&&existing.dataset.actor===actor()&&existing.dataset.scope===scopeStamp())return;clear();
  const host=document.createElement('section');host.id='hlgbEvidenceQuery9655';host.className='panel';host.dataset.actor=actor();host.dataset.scope=scopeStamp();host.style.cssText='max-width:100%;min-width:0;overflow-wrap:anywhere';
  const active=()=>host.isConnected&&input.isConnected&&auth()&&actor()===host.dataset.actor&&scopeStamp()===host.dataset.scope;
+ // Demand loading is kept outside the pure synchronous evidence engine.
+ const withPlanning=async(button,target,snapshot,readSnapshot,run)=>{
+  if(!active()||button.disabled)return;
+  if(deps.planningApi?.discover){run();return}
+  const ensure=root.hlgbLazyPersonnel9906?.ensure;if(typeof ensure!=='function'){run();return}
+  button.disabled=true;target.textContent='Carregando planejamento…';
+  try{const ok=await ensure('planning');if(!active())return;
+   target.replaceChildren();if(JSON.stringify(readSnapshot())!==JSON.stringify(snapshot)){target.textContent='Consulta alterada. Confira os dados e execute novamente.';return}
+   if(!ok||!deps.planningApi?.discover){target.textContent='Planejamento indisponível. Clique novamente para tentar.';return}run();
+  }catch(_){if(active())target.textContent='Não foi possível carregar o planejamento. Tente novamente.'}
+  finally{button.disabled=false}
+ };
  const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Consulta com evidências';const out=document.createElement('div');out.setAttribute('aria-live','polite');out.dataset.evidenceOutput='1';
  const help=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Exemplos de consultas';help.appendChild(summary);
  for(const [label,query] of [['Andamento de pedido','pedido 125'],['Histórico de modelo','histórico produto Camisola'],['Matéria-prima','material malha'],['Acertos de facção','acertos facção Roseli'],['Notas de cliente','acertos cliente NOME'],['Folha paga','acertos funcionário NOME'],['Previsão semanal','financeiro semana'],['Histórico produtivo','produção histórico'],['Facções atrasadas','facções atrasadas'],['Prazos de facção','prazos facção Roseli'],['Resumo gerencial','resumo operação'],['Carteira de pedidos','carteira pedidos']]){
   const btn=document.createElement('button');btn.type='button';btn.className='secondary';btn.style.cssText='max-width:100%;white-space:normal';btn.textContent=label;btn.onclick=()=>{if(active()){input.value=query;out.replaceChildren();input.focus()}};help.appendChild(btn)
  }
  host.append(b,help,out);input.closest('.hlgb-assistant-input')?.insertAdjacentElement('afterend',host);if(!host.isConnected)input.insertAdjacentElement('afterend',host);
- b.onclick=()=>{out.replaceChildren();if(!active())return;const x=api.ask(input.value,deps);if(!active())return;const p=document.createElement('p');p.textContent=x.message;out.appendChild(p);for(const row of x.rows){const item=document.createElement('p');item.textContent=row.label+' · '+row.detail+' · Origem: '+row.source+' / '+row.id;out.appendChild(item)}};
+ b.onclick=()=>{if(!active()||b.disabled)return;const query=input.value;const run=()=>{out.replaceChildren();const x=api.ask(query,deps);if(!active())return;const p=document.createElement('p');p.textContent=x.message;out.appendChild(p);for(const row of x.rows){const item=document.createElement('p');item.textContent=row.label+' · '+row.detail+' · Origem: '+row.source+' / '+row.id;out.appendChild(item)}};
+ if(api.planningAreas(query)?.every(can))return withPlanning(b,out,query,()=>input.value,run);run()};
  // Manual, ephemeral scenario; no local storage or database writes.
  if(['pedidos','corte','producao','faccoes','produtos','hubFinanceiro','folhaPagamento'].every(can)){
   const details=document.createElement('details'),heading=document.createElement('summary');heading.textContent='Simular novo pedido — prazo e caixa';details.appendChild(heading);
@@ -48,7 +61,8 @@ function mount(){
   const check=document.createElement('input');check.type='checkbox';const checkLabel=document.createElement('label');checkLabel.append(check,document.createTextNode(' Revisei as premissas; custo e recebimento do novo pedido não constam dos compromissos existentes.'));details.appendChild(checkLabel);
   const submit=document.createElement('button');submit.type='button';submit.className='secondary';submit.textContent='Calcular cenário';const answer=document.createElement('div');answer.setAttribute('aria-live','polite');details.append(submit,answer);host.appendChild(details);
   const invalidate=()=>{answer.replaceChildren();check.checked=false};for(const el of Object.values(fields))el.addEventListener('input',invalidate);check.addEventListener('change',()=>answer.replaceChildren());
-  submit.onclick=()=>{answer.replaceChildren();if(!active())return;const raw=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]));const x=api.simulateOrder({...raw,reviewed:check.checked},deps);if(!active())return;const p=document.createElement('p');p.textContent=x.message;answer.appendChild(p);for(const row of x.rows){const line=document.createElement('p');line.textContent=row.label+' · '+row.detail;answer.appendChild(line)}};
+  const readScenario=()=>({...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value])),reviewed:check.checked});
+  submit.onclick=()=>{if(!active()||submit.disabled)return;const raw=readScenario(),run=()=>{answer.replaceChildren();const x=api.simulateOrder(raw,deps);if(!active())return;const p=document.createElement('p');p.textContent=x.message;answer.appendChild(p);for(const row of x.rows){const line=document.createElement('p');line.textContent=row.label+' · '+row.detail;answer.appendChild(line)}};if(raw.reviewed)return withPlanning(submit,answer,raw,readScenario,run);run()};
  }
  if(['produtos','producao','faccoes'].every(can)){
   const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Distribuir produção entre facções';details.appendChild(summary);
@@ -65,7 +79,8 @@ function mount(){
    const first=document.createElement('option');first.value='';first.textContent='Escolha o modelo';product.appendChild(first);for(const p of x.products){const o=document.createElement('option');o.value=p.id;o.textContent=p.name+' · '+p.id;product.appendChild(o)}
    for(const t of x.teams){const group=document.createElement('details'),title=document.createElement('summary');title.textContent=t.name+' · '+t.id;group.appendChild(title);const choose=document.createElement('input');choose.type='checkbox';const tag=document.createElement('label');tag.append(choose,document.createTextNode(' Incluir: equipe externa compatível com o modelo'));group.appendChild(tag);const capacity=field(group,'Capacidade semanal revisada (peças)','number'),extra=field(group,'Compromissos extras ainda não incluídos na fila (peças)','number');extra.value='0';for(const el of [choose,capacity,extra])el.addEventListener('input',invalidate);teamsHost.appendChild(group);controls.push({id:t.id,choose,capacity,extra})}
   };
-  submit.onclick=()=>{answer.replaceChildren();if(!active())return;const x=api.simulateDistribution({productId:product.value,pieces:pieces.value,dueDate:due.value,finish:finish.value,buffer:buffer.value,closed:closed.value,reviewed:confirm.checked,teams:controls.filter(t=>t.choose.checked).map(t=>({id:t.id,capacity:t.capacity.value,extra:t.extra.value}))},deps);if(!active())return;const p=document.createElement('p');p.textContent=x.message;answer.appendChild(p);for(const row of x.rows){const line=document.createElement('p');line.textContent=row.label+' · '+row.detail;answer.appendChild(line)}};
+  const readDistribution=()=>({productId:product.value,pieces:pieces.value,dueDate:due.value,finish:finish.value,buffer:buffer.value,closed:closed.value,reviewed:confirm.checked,teams:controls.filter(t=>t.choose.checked).map(t=>({id:t.id,capacity:t.capacity.value,extra:t.extra.value}))});
+  submit.onclick=()=>{if(!active()||submit.disabled)return;const raw=readDistribution(),run=()=>{answer.replaceChildren();const x=api.simulateDistribution(raw,deps);if(!active())return;const p=document.createElement('p');p.textContent=x.message;answer.appendChild(p);for(const row of x.rows){const line=document.createElement('p');line.textContent=row.label+' · '+row.detail;answer.appendChild(line)}};if(raw.reviewed)return withPlanning(submit,answer,raw,readDistribution,run);run()};
  }
  if(!boundInputs.has(input)){boundInputs.add(input);input.addEventListener('input',()=>document.getElementById('hlgbEvidenceQuery9655')?.querySelector('[data-evidence-output]')?.replaceChildren(),{passive:true})}
 }
@@ -350,5 +365,13 @@ if(typeof document!=='undefined'){document.addEventListener('click',()=>setTimeo
    return result('unsupported','Use “pedido 125”, “histórico produto Camisola”, “material malha”, “acertos facção Roseli” “financeiro semana”, “produção histórico” ou “resumo operação”. Para as demais funções, utilize o Assistente original.');
   }catch(_){return result('unavailable','Não foi possível conferir a consulta. Nenhuma alteração foi feita.')}
  }
- return {ask,simulateOrder,distributionChoices,simulateDistribution};
+ function planningAreas(raw){
+  const q=String(raw??'').trim();if(!q||q.length>180)return null;
+  if(/^fac[cç][oõ]es atrasadas\??$/i.test(q)||/^prazos? (?:da )?fac[cç][aã]o\s+(.+?)\??$/i.test(q))return ['produtos','producao','faccoes'];
+  if(/^(?:carteira (?:de )?pedidos|carteira real|pedidos em aberto)\??$/i.test(q))return ['pedidos','produtos','notas'];
+  if(/^(?:resumo opera[cç][aã]o|resumo gerencial|vis[aã]o geral da opera[cç][aã]o)\??$/i.test(q))return ['corte','producao','faccoes','produtos','hubFinanceiro','folhaPagamento'];
+  if(/^(?:produ[cç][aã]o hist[oó]rico|hist[oó]rico (?:da )?produ[cç][aã]o|m[eé]dia (?:de )?produ[cç][aã]o)\??$/i.test(q))return ['corte','producao','faccoes','produtos'];
+  return null;
+ }
+ return {ask,planningAreas,simulateOrder,distributionChoices,simulateDistribution};
 })());
