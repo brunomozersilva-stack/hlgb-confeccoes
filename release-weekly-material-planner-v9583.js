@@ -46,15 +46,22 @@ function saveDraft(){
 }
 function catalogUnit(m,c){return sid(m?.unit||c?.unit||'').trim()}
 function keyFor(m,c,name,unit){return (c?.id!=null?'id:'+sid(c.id):'nome:'+norm(name))+'|un:'+norm(unit)+'|cor:'+norm(m?.color||'')}
-function supplyMatches(item,stocks){
- // Never subtract uncoloured stock from multiple colour-specific requirements.
- const sameColor=s=>!item.color||Boolean(s?.color&&norm(s.color)===norm(item.color));
- const byId=stocks.filter(s=>s?.materialId!=null&&sid(s.materialId)===sid(item.materialId)&&sameColor(s));
- const byName=stocks.filter(s=>norm(s?.item||s?.name)===norm(item.name)&&sameColor(s));
- return byId.length?byId:byName;
+const live9949=x=>!!x&&x.deleted!==true&&x._deleted!==true&&!x.deletedAt&&!x.deleted_at;
+function uniqueIndex9949(rows){
+ const index=new Map();for(const x of rows.filter(live9949)){const id=sid(x.id);if(id)index.set(id,index.has(id)?null:x)}return index;
 }
-function stockFor(item,stocks){
- const candidates=supplyMatches(item,stocks),matched=candidates.length;
+function supplyMatches(item,stocks){
+ // A legacy name-only stock entry is a fallback, never override a conflicting ID.
+ const sameColor=s=>!item.color||Boolean(s?.color&&norm(s.color)===norm(item.color));
+ const valid=stocks.filter(s=>live9949(s)&&sameColor(s)),mid=sid(item.materialId);
+ const byId=mid?valid.filter(s=>sid(s.materialId)===mid):[];
+ const byName=valid.filter(s=>!sid(s.materialId)&&norm(s.item||s.name)===norm(item.name));
+ return byId.length?byId:item.nameAmbiguous9949?[]:byName;
+}
+function stockFor(item,stocks,candidatesOverride=null){
+ const candidates=candidatesOverride||supplyMatches(item,stocks),matched=candidates.length;
+ const ids=new Set();
+ if(candidates.some(s=>{const id=sid(s.id);if(!id)return false;if(ids.has(id))return true;ids.add(id);return false}))return {known:false,amount:null,note:'Identificação duplicada de estoque; conferir registros'};
  if(!matched)return {known:false,amount:null,note:'Sem estoque cadastrado'};
  let total=0,failed=false,notes=[];
  for(const s of candidates){
@@ -117,20 +124,23 @@ function supplierFor(item,suppliers){
 function calculate(selection=state.selected,data=dbRef()){
  const products=Array.isArray(data.products)?data.products:[],materials=Array.isArray(data.materials)?data.materials:[],
  stocks=Array.isArray(data.stock)?data.stock:[],suppliers=Array.isArray(data.suppliers)?data.suppliers:[];
- const materialMap=new Map(),models=[],warnings=[],selected=new Map();
+ const materialMap=new Map(),models=[],warnings=[],selected=new Map(),productIndex=uniqueIndex9949(products),catalogIndex=uniqueIndex9949(materials),catalogNames=new Map();
+ for(const m of materials.filter(live9949)){const name=norm(m.name);if(name)catalogNames.set(name,(catalogNames.get(name)||0)+1)}
  for(const s of selection){
   const id=sid(s?.productId),pieces=Number(s?.pieces);
   if(!id||!Number.isInteger(pieces)||pieces<=0||pieces>10000000){warnings.push('Seleção com quantidade inválida');continue}
   selected.set(id,(selected.get(id)||0)+pieces);
  }
  for(const [id,pieces] of selected){
-  const p=products.find(x=>sid(x.id)===id);
-  if(!p){warnings.push('Produto '+id+' não encontrado');continue}
+  const p=productIndex.get(id);
+  if(!p){warnings.push('Produto '+id+(productIndex.has(id)?' com identificação duplicada':' não encontrado'));continue}
+  if(!Number.isSafeInteger(pieces)||pieces>10000000){warnings.push('Quantidade consolidada inválida para '+sid(p.name||id));continue}
   const model={productId:id,name:sid(p.name||p.code||id),pieces,materials:[],warnings:[],baseCostKnown:0,missingUnitPrices:0};
   const components=Array.isArray(p.materials)?p.materials:[];
   if(!components.length)model.warnings.push('Modelo sem ficha técnica de materiais');
   for(const m of components){
-   const c=materials.find(x=>sid(x.id)===sid(m?.materialId))||null;
+   const mid=sid(m?.materialId),c=catalogIndex.get(mid)||null;
+   if(mid&&catalogIndex.has(mid)&&!c){model.warnings.push('Material '+mid+' com identificação duplicada: conferir cadastro');continue}
    const name=sid(m?.name||c?.name).trim(),unit=catalogUnit(m,c),per=pos(m?.qty),loss=nonneg(m?.loss??0);
    const mode=sid(m?.calcMode||'consumption'),validMode=mode==='yield'||mode==='consumption';
    if(c?.unit&&m?.unit&&norm(c.unit)!==norm(m.unit)){
@@ -145,7 +155,7 @@ function calculate(selection=state.selected,data=dbRef()){
     model.warnings.push('Consumo inválido para '+name);continue;
    }
    const key=keyFor(m,c,name,unit),value={key,materialId:c?.id??m.materialId??null,
-    name,unit,color:sid(m.color||''),category:sid(m.cat||c?.cat||''),catalog:c,fallback:m};
+    name,unit,color:sid(m.color||''),category:sid(m.cat||c?.cat||''),catalog:c,fallback:m,nameAmbiguous9949:(catalogNames.get(norm(name))||0)>1};
    let t=materialMap.get(key);
    if(!t){t={...value,needed:0,models:[]};materialMap.set(key,t)}
    t.needed+=needed;
@@ -159,9 +169,19 @@ function calculate(selection=state.selected,data=dbRef()){
   warnings.push(...model.warnings.map(x=>model.name+': '+x));
   models.push(model);
  }
+ // Match each stock record before subtracting any amount. If a row can cover
+ // more than one material/colour group, do not allocate it twice or guess.
+ const claims=new Map(),matches=new Map(),stockIds=new Map();
+ for(const row of stocks.filter(live9949)){const id=sid(row.id);if(id)stockIds.set(id,(stockIds.get(id)||0)+1)}
+ for(const item of materialMap.values()){
+  const rows=supplyMatches(item,stocks);matches.set(item.key,rows);
+  for(const row of rows)claims.set(row,(claims.get(row)||0)+1);
+ }
  let totalKnown=0,unknownCost=0,unverifiedStock=0,allNeed=0,wholePrice=false;
  const consolidated=[...materialMap.values()].map(item=>{
-  const stock=stockFor(item,stocks);
+  const candidates=matches.get(item.key),ambiguous=candidates.some(row=>claims.get(row)>1||(sid(row.id)&&stockIds.get(sid(row.id))>1));
+  const stock=ambiguous?{known:false,amount:null,note:'Estoque compartilhado ou duplicado entre necessidades; conferir cor e material'}:stockFor(item,stocks,candidates);
+  if(ambiguous||item.nameAmbiguous9949&&!candidates.length)warnings.push(item.name+': '+(ambiguous?stock.note:'Nome de material ambíguo; conferir vínculo de estoque'));
   if(!stock.known)unverifiedStock++;
   const missing=stock.known?Math.max(0,item.needed-stock.amount):item.needed;
   const purchase=buyTerms(item,missing);
