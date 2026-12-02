@@ -93,13 +93,13 @@
   el('p','Escolha um modelo ou material para consultar os pares, mesmo com cores diferentes. Esta consulta inclui registros que ainda exigem revisão; não autoriza corte nem compra.',allPanel);
   const allFocus=el('select','',allPanel),allMat=el('select','',allPanel),allOut=el('div','',allPanel);
   for(const [s,label] of [[allFocus,'Todos os modelos em pedidos'],[allMat,'Matéria-prima da consulta completa']]){s.setAttribute('aria-label',label);s.style.cssText='display:block;width:100%;max-width:100%;margin:6px 0'}
-  let allIndex=null,allSelection=new Set();
-  function fillAll(s,items,first){const old=s.value;s.replaceChildren();const a=el('option',first,s);a.value='';for(const [v,t] of items){const o=el('option',t,s);o.value=v}s.value=items.some(([v])=>v===old)?old:''}
+  let allIndex=null,allSelection=new Map();
+  function fillAll(s,items,first){const old=s.value,signature=JSON.stringify([first,items]);if(s.__hlgbOptionSignature9945===signature&&s.children.length===items.length+1)return;s.replaceChildren();const a=el('option',first,s);a.value='';for(const [v,t] of items){const o=el('option',t,s);o.value=v}s.value=items.some(([v])=>v===old)?old:'';s.__hlgbOptionSignature9945=signature}
   function drawAll(d){
    if(!active())return;
    allIndex=api.orderMaterialCompatibility(data(),d,true);
    fillAll(allFocus,allIndex.models.map(m=>[m.key,'#'+m.orderNumber+' · '+m.productName+' · '+fmt(m.pieces)+' pç']),'Todos os modelos ('+allIndex.models.length+')');
-   refreshAllMaterials();renderAll();drawAccessories9911();
+   refreshAllMaterials();renderAll();drawAccessories9911(allIndex);
   }
   function refreshAllMaterials(){
    const g=allIndex?.groups||[];fillAll(allMat,g.filter(x=>!allFocus.value||x.models.some(m=>m.key===allFocus.value)).map(x=>[x.materialId,x.materialName+' · '+x.models.length+' pedido(s)/modelo(s)']),'Escolher matéria-prima');
@@ -134,8 +134,11 @@
    if(!g){if(focus)for(const x of allIndex.groups.filter(x=>x.models.some(m=>m.key===focus.key)))el('p',x.materialName+' · '+Math.max(0,x.models.length-1)+' outro(s) pedido(s)/modelo(s)',allOut);return}
    el('strong',g.materialName+' · '+g.models.length+' pedido(s)/modelo(s) com a mesma matéria-prima',allOut);
    const simulation=el('div','',allOut),list=el('div','',allOut);let shown=0;
-   function simulate(){
-    simulation.replaceChildren();const models=g.models.filter(m=>allSelection.has(m.key)&&!m.review&&m.pieces>0);
+   function simulate(recheck=false){
+    simulation.replaceChildren();if(!active())return;
+    const current=recheck?currentAccessories9911():allIndex,latest=current?.groups.find(x=>x.materialId===g.materialId);
+    if(!latest||[...allSelection].some(([key,signature])=>{const m=latest.models.find(x=>x.key===key);return !m||m.review||api.modelSignature(m)!==signature})){el('p','Grades ou materiais alterados. Limpe a seleção e atualize a consulta antes de simular.',simulation);return}
+    const models=latest.models.filter(m=>allSelection.has(m.key)&&!m.review&&m.pieces>0);
     if(models.length<2){el('p','Marque dois ou mais modelos para comparar as grades pedidas.',simulation);return}
     const cap=maxLayers.value===''?null:Number(maxLayers.value);
     const plans=api.gradeSuggestions({...g,models},cap);
@@ -146,7 +149,7 @@
     const adjustments=el('div','',adjust);const refresh=()=>{adjustments.replaceChildren();if(!active())return;showAdjustment({...g,models},adjustments,active)};targetField.addEventListener('input',()=>{desiredLayers=targetField.value;refresh()});refresh();
     el('p','Simulação sobre quantidades pedidas, não saldo disponível. Cores diferentes permanecem em enfestos separados; encaixe físico não verificado.',simulation);
    }
-   function append(){for(const m of g.models.slice(shown,shown+25)){const label=el('label','',list);label.style.cssText='display:block;padding:6px 0;overflow-wrap:anywhere';const c=el('input','',label);c.type='checkbox';c.checked=allSelection.has(m.key);c.disabled=m.review||!m.pieces;c.addEventListener('change',()=>{if(c.checked)allSelection.add(m.key);else allSelection.delete(m.key);simulate()});const shared=focus?m.grade.some(a=>focus.grade.some(b=>norm(a.color)===norm(b.color))):null;el('span',' #'+m.orderNumber+' · '+m.productName+' · '+fmt(m.pieces)+' pç · '+[...new Set(m.grade.map(x=>x.color))].join(', ')+' · Pedido: '+m.status+' · Corte: '+m.cutStatus+(m.planningEligible?' · candidato ao planejamento':' · apenas consulta/simulação; não liberar novo corte')+(focus&&m.key!==focus.key?(shared?' · cor em comum':' · cor diferente / enfesto separado'):'')+(m.review?' · grade/cadastro a revisar':''),label)}shown+=25;more.hidden=shown>=g.models.length}
+   function append(){for(const m of g.models.slice(shown,shown+25)){const label=el('label','',list);label.style.cssText='display:block;padding:6px 0;overflow-wrap:anywhere';const c=el('input','',label);c.type='checkbox';c.checked=allSelection.has(m.key);c.disabled=m.review||!m.pieces;c.addEventListener('change',()=>{if(!active())return;if(c.checked)allSelection.set(m.key,api.modelSignature(m));else allSelection.delete(m.key);simulate(true)});const shared=focus?m.grade.some(a=>focus.grade.some(b=>norm(a.color)===norm(b.color))):null;el('span',' #'+m.orderNumber+' · '+m.productName+' · '+fmt(m.pieces)+' pç · '+[...new Set(m.grade.map(x=>x.color))].join(', ')+' · Pedido: '+m.status+' · Corte: '+m.cutStatus+(m.planningEligible?' · candidato ao planejamento':' · apenas consulta/simulação; não liberar novo corte')+(focus&&m.key!==focus.key?(shared?' · cor em comum':' · cor diferente / enfesto separado'):'')+(m.review?' · grade/cadastro a revisar':''),label)}shown+=25;more.hidden=shown>=g.models.length}
    const more=button('Mais modelos deste material',allOut,append);append();simulate();
    button('Limpar seleção da consulta completa',allOut,()=>{allSelection.clear();renderAll()});
   }
@@ -156,9 +159,11 @@
   const accSearch=field('Buscar pedido ou modelo para aviamentos',accessoryPanel,'search'),accList=el('div','',accessoryPanel),accOut=el('div','',accessoryPanel);let accOffset=0;
   const accSelection=session.accessories;
   function currentAccessories9911(){return api.orderMaterialCompatibility(data(),fresh(),active())}
-  function accessoryResult9911(){
+  function accessoryResult9911(snapshot){
    accOut.replaceChildren();if(!active())return;
-   const selection=api.orderAccessorySelection9911(currentAccessories9911(),[...accSelection.values()],true);
+   // A fresh index supplied by this synchronous draw can be reused; separate user
+   // actions always recalculate from current records, never from a persistent cache.
+   const selection=api.orderAccessorySelection9911(snapshot||currentAccessories9911(),[...accSelection.values()],true);
    if(selection.state!=='local-preview'){el('p','Seleção de aviamentos desatualizada ou ambígua. Limpe e marque novamente os modelos.',accOut);return}
    el('p',selection.rows.length+' pedido(s)/modelo(s) · '+fmt(selection.orderedPieces)+' peças pedidas únicas',accOut);
    if(!selection.rows.length)return;
@@ -170,9 +175,11 @@
    for(const i of d.issues)el('p','Revisar: '+i.productName+' · '+(i.materialId||'sem código')+' · '+i.reason,accOut);
    el('p','Cor da peça não comprova a cor física do aviamento; confira a ficha. Sem baixa de estoque ou compra.',accOut);
   }
-  function drawAccessories9911(){
+  function drawAccessories9911(snapshot){
    accList.replaceChildren();if(!active()||!allIndex)return;
-   const terms=norm(accSearch.value).replace(/#/g,'').trim().split(/\s+/).filter(Boolean),models=allIndex.models.filter(m=>terms.every(t=>norm([m.orderNumber,m.productName,m.status].join(' ')).includes(t)));
+   const current=snapshot||currentAccessories9911();
+   const terms=norm(accSearch.value).replace(/#/g,'').trim().split(/\s+/).filter(Boolean),models=current.models.filter(m=>{const text=norm([m.orderNumber,m.productName,m.status].join(' '));return terms.every(t=>text.includes(t))});
+   accOffset=Math.min(accOffset,Math.max(0,Math.floor((models.length-1)/30)*30));
    el('p',models.length+' modelo(s) no filtro · '+accSelection.size+' marcados no total',accList);
    for(const m of models.slice(accOffset,accOffset+30)){
     const label=el('label','',accList);label.style.cssText='display:block;padding:6px 0';const c=el('input','',label);c.type='checkbox';c.checked=accSelection.has(m.key);c.disabled=m.review||!m.pieces;
@@ -181,7 +188,7 @@
    }
    if(accOffset>0)button('Aviamentos — anteriores',accList,()=>{accOffset=Math.max(0,accOffset-30);drawAccessories9911()});
    if(accOffset+30<models.length)button('Aviamentos — mais modelos',accList,()=>{accOffset+=30;drawAccessories9911()});
-   button('Limpar seleção de aviamentos',accList,()=>{if(!active())return;accSelection.clear();drawAccessories9911()});accessoryResult9911()
+   button('Limpar seleção de aviamentos',accList,()=>{if(!active())return;accSelection.clear();drawAccessories9911()});accessoryResult9911(current)
   }
   accSearch.addEventListener('input',()=>{accOffset=0;drawAccessories9911()});
   const flow=el('p','2. Selecionar modelos → 3. Comparar grades e enfestos → 4. Revisar a cesta e planejar compras',host);flow.style.cssText='font-weight:600;margin:12px 0';
@@ -374,7 +381,7 @@
    el('p','Não são saldos confirmados. Ausência de par na consulta local não comprova incompatibilidade física.',unpaired);
    const reviewText={'no-canonical-material':'Material cortável não identificado','written-off-or-blocked':'Baixa ou bloqueio registrado','ambiguous-grade-or-product':'Grade ou produto ambíguo','invalid-grade':'Grade inválida','missing-grade':'Grade ausente','ambiguous-order':'Pedido ambíguo'};
    const singleList=el('div','',unpaired);let singleOffset=0;
-   const filteredSingles=singles.filter(m=>tokens.every(t=>norm([m.orderId,m.productId,m.productName,...m.materials.map(z=>z.name)].join(' ')).includes(t)));
+   const filteredSingles=singles.filter(m=>{const text=norm([m.orderId,m.productId,m.productName,...m.materials.map(z=>z.name)].join(' '));return tokens.every(t=>text.includes(t))});
    const moreSingles=button('Mais registros sem combinação',unpaired,()=>appendSingles());
    function appendSingles(){for(const m of filteredSingles.slice(singleOffset,singleOffset+30))el('p','Pedido ID '+m.orderId+' · '+(m.productName||'Modelo ID '+(m.productId||'não identificado'))+' · '+(m.reason==='review'?(reviewText[m.reviewReason]||'Conferir cadastro'):'Nenhum outro pedido/modelo candidato com o mesmo material nesta consulta: '+m.materials.map(z=>z.name).join(', ')),singleList);singleOffset+=30;moreSingles.hidden=singleOffset>=filteredSingles.length}
    appendSingles();
@@ -418,7 +425,7 @@
      drawEvidence(g,card,history,materialHistory,evidence);loaded=true;
     });
     const update=(currentDiscovery,checked)=>{result.replaceChildren();if(!active())return;for(const [key,c] of boxes)c.checked=selected.has(key);const current=currentDiscovery.groups?.find(z=>z.materialId===g.materialId);if(!current||JSON.stringify(current.models)!==JSON.stringify(g.models)){el('p','Pedidos ou baixas mudaram. Atualize a consulta antes de combinar.',result);return}
-     const keys=g.models.filter(m=>selected.has(m.key)).map(m=>m.key);if(!keys.length){el('p','Selecione os cortes acima para simular sua combinação.',result);return}if(keys.some(key=>api.modelSignature(current.models.find(m=>m.key===key))!==selected.get(key)?.signature)||checked?.state!=='local-preview'){el('p','Seleção alterada ou ambígua. Limpe e selecione novamente.',result);return}const v=api.combine(current,keys);el('h4',fmt(v.orderedPieces)+' peças selecionadas · '+v.models.length+' modelos/pedidos',result);const matrix=el('details','',result);el('summary','Conferir grade combinada por cor e tamanho',matrix);combinedMatrix9714(v.combinedGrade,matrix);if(v.models.length){const preview=el('details','',result);el('summary','3. Simular enfestos somente dos modelos selecionados',preview);let built=false;preview.addEventListener('toggle',()=>{if(preview.open&&!built&&active()){built=true;drawGradeSuggestions({...current,models:v.models},preview,true)}})}if(v.isCombined&&typeof api.jointPrintDraft==='function'&&typeof root.hlgbCutterSheetV9523?.previewOnPage9523==='function'){const print=el('details','',result);el('summary','Impressão compacta — rascunho',print);el('p','Escolha uma alternativa por cor. Imprime apenas a escolha, incluindo quantidades complementares. Não comprova saldo ou encaixe físico.',print);
+     const keys=g.models.filter(m=>selected.has(m.key)).map(m=>m.key);if(!keys.length){el('p','Selecione os cortes acima para simular sua combinação.',result);return}const currentModels=new Map(current.models.map(m=>[m.key,m]));if(keys.some(key=>api.modelSignature(currentModels.get(key))!==selected.get(key)?.signature)||checked?.state!=='local-preview'){el('p','Seleção alterada ou ambígua. Limpe e selecione novamente.',result);return}const v=api.combine(current,keys);el('h4',fmt(v.orderedPieces)+' peças selecionadas · '+v.models.length+' modelos/pedidos',result);const matrix=el('details','',result);el('summary','Conferir grade combinada por cor e tamanho',matrix);combinedMatrix9714(v.combinedGrade,matrix);if(v.models.length){const preview=el('details','',result);el('summary','3. Simular enfestos somente dos modelos selecionados',preview);let built=false;preview.addEventListener('toggle',()=>{if(preview.open&&!built&&active()){built=true;drawGradeSuggestions({...current,models:v.models},preview,true)}})}if(v.isCombined&&typeof api.jointPrintDraft==='function'&&typeof root.hlgbCutterSheetV9523?.previewOnPage9523==='function'){const print=el('details','',result);el('summary','Impressão compacta — rascunho',print);el('p','Escolha uma alternativa por cor. Imprime apenas a escolha, incluindo quantidades complementares. Não comprova saldo ou encaixe físico.',print);
      const cap=maxLayers.value===''?null:Number(maxLayers.value),group={...current,models:v.models},scenarioKeys=v.models.map(m=>({key:m.key,signature:api.modelSignature(m)})),choiceKey=JSON.stringify([scenarioKeys,cap]),draft=session.choiceDrafts.get(current.materialId),choices=Object.assign(Object.create(null),draft?.key===choiceKey?draft.choices:{});
      const rememberChoices=()=>{if(session.choiceDrafts.size>=100&&!session.choiceDrafts.has(current.materialId))session.choiceDrafts.clear();session.choiceDrafts.set(current.materialId,{key:choiceKey,choices:{...choices}})};
      let options=[];try{options=api.selectedGradePlan(group,cap,choices,true)}catch(_){}
@@ -769,22 +776,39 @@ for(const [mode,label] of [['combined','Prévia da ficha conjunta'],['individual
   cash.addEventListener('input',e=>{cashOut.replaceChildren();if(e.target!==confirmed)confirmed.checked=false});
  }
 
- function refresh(){jointState9910();if(document.hidden)return;mountCutShortcut();mountCut();mountRemnants();mountDeliveryPlanner9845();observePlanningPages9895();if(!cutAllowed()||!document.getElementById('hlgbJointCut9661'))root.hlgbJointWorkspaceEvidence9714={observed:false}}
- let operationalPending9845=false,planningObserver9895=null;
+ const planningAreas9944=new Set(['corte',jointPage,'produtos','metas']);
+ const refreshStats9944={scheduled:0,executed:0,unrelatedClicks:0,hiddenOrUnauthenticated:0,canceled:0};
+ function refresh(){if(document.hidden||!auth())return;refreshStats9944.executed++;jointState9910();mountCutShortcut();mountCut();mountRemnants();mountDeliveryPlanner9845();observePlanningPages9895();if(!cutAllowed()||!document.getElementById('hlgbJointCut9661'))root.hlgbJointWorkspaceEvidence9714={observed:false}}
+ let operationalPending9845=false,planningObserver9895=null,planningTimer9944=null,planningEpoch9944=0;
 const planningPages9895=new Map();
 function observePlanningPages9895(){
  if(typeof MutationObserver!=='function')return;
  if(!planningObserver9895)planningObserver9895=new MutationObserver(entries=>{if(entries.some(e=>e.target.classList.contains('active')!==planningPages9895.get(e.target))){for(const e of entries)planningPages9895.set(e.target,e.target.classList.contains('active'));scheduleOperational9845()}});
- const pages=[...document.querySelectorAll('.page')];
- if([...planningPages9895.keys()].some(x=>!pages.includes(x))){planningObserver9895.disconnect();planningPages9895.clear()}
+ // Observe page transitions (including programmatic navigation), not page contents.
+ const pages=new Set(document.querySelectorAll('.page'));
+ if([...planningPages9895.keys()].some(x=>!pages.has(x))){planningObserver9895.disconnect();planningPages9895.clear()}
  for(const page of pages)if(!planningPages9895.has(page)){planningPages9895.set(page,page.classList.contains('active'));planningObserver9895.observe(page,{attributes:true,attributeFilter:['class']})}
 }
 function scheduleOperational9845(){
+ if(document.hidden||!auth()){refreshStats9944.hiddenOrUnauthenticated++;return}
  if(operationalPending9845)return;
- operationalPending9845=true;
- setTimeout(()=>{operationalPending9845=false;refresh()},0);
+ operationalPending9845=true;refreshStats9944.scheduled++;const epoch=planningEpoch9944;
+ planningTimer9944=setTimeout(()=>{if(epoch!==planningEpoch9944)return;planningTimer9944=null;operationalPending9845=false;refresh()},0);
 }
-document.addEventListener('click',scheduleOperational9845,true);document.addEventListener('visibilitychange',()=>{
+function planningClick9944(event){
+ const page=event?.target?.closest?.('.page');
+ // A click in an unrelated page cannot require remounting planning. A nav or
+ // global action outside a page keeps the old refresh path; observers cover transitions.
+ if(page?.id&&!planningAreas9944.has(page.id)){refreshStats9944.unrelatedClicks++;return}
+ scheduleOperational9845();
+}
+function stopPlanning9944(){
+ planningEpoch9944++;if(operationalPending9845)refreshStats9944.canceled++;
+ if(planningTimer9944!==null&&typeof clearTimeout==='function')clearTimeout(planningTimer9944);
+ planningTimer9944=null;operationalPending9845=false;planningObserver9895?.disconnect();planningObserver9895=null;planningPages9895.clear();
+}
+root.hlgbPlanningRefresh9944=Object.freeze({status:()=>({...refreshStats9944,pending:operationalPending9845,observedPages:planningPages9895.size})});
+document.addEventListener('click',planningClick9944,true);document.addEventListener('visibilitychange',()=>{
  root.hlgbJointWorkspaceEvidence9714={observed:false};
  const actor=user();
  for(const x of document.querySelectorAll('[data-planning9661]')){
@@ -792,7 +816,7 @@ document.addEventListener('click',scheduleOperational9845,true);document.addEven
   x.remove();
  }
  if(!document.hidden)refresh();
-});root.addEventListener?.('hlgb:logout',clear);root.addEventListener?.('hlgb:authenticated',()=>{clear();refresh()});setTimeout(refresh,1000);
+});root.addEventListener?.('hlgb:logout',()=>{stopPlanning9944();clear()});root.addEventListener?.('hlgb:authenticated',()=>{stopPlanning9944();clear();refresh()});setTimeout(refresh,1000);
 })(typeof window!=='undefined'?window:null);
 
 
@@ -808,7 +832,8 @@ document.addEventListener('click',scheduleOperational9845,true);document.addEven
   metas:[['hlgbDeliveryPlanner9845','Planejamento de produção e entregas']]
  };
  const prefix='hlgb-operational-access-9845-';
- let timer=null,pending=false,observer=null;const watched=new Set();
+ let timer=null,pending=false,observer=null,epoch9944=0;const watched=new Map();
+ const stats9944={scheduled:0,executed:0,unrelatedClicks:0,ignoredMutations:0,canceled:0};
  const auth=()=>root.__HLGB_AUTH_READY===true;
  const can=p=>{try{return auth()&&typeof canOpenPage==='function'&&canOpenPage(p)===true}catch(_){return false}};
  const actor=()=>{try{return String(typeof cloudUser!=='undefined'?cloudUser?.id||'':typeof currentUser==='function'?currentUser()?.id||'':'')}catch(_){return ''}};
@@ -827,7 +852,7 @@ document.addEventListener('click',scheduleOperational9845,true);document.addEven
  const panel=(area,id)=>{const target=document.getElementById(id);return target&&area.contains(target)&&access[id]?.every(can)?target:null};
  function clear(){for(const page of Object.keys(sections))document.getElementById(prefix+page)?.remove()}
  function refresh(){
-  const owner=actor();if(!auth()||!owner){clear();return}
+  const owner=actor();if(!auth()||!owner){clear();return}if(document.hidden)return;stats9944.executed++;
   for(const [page,entries] of Object.entries(sections)){
    const area=document.getElementById(page);let bar=document.getElementById(prefix+page);
    if(!area?.classList.contains('active')||!can(page)||document.hidden){bar?.remove();continue}
@@ -842,15 +867,32 @@ document.addEventListener('click',scheduleOperational9845,true);document.addEven
     b.onclick=()=>{if(!auth()||actor()!==owner||!area.classList.contains('active')||!can(page))return;const target=panel(area,id);if(!target)return;target.setAttribute('tabindex','-1');target.focus?.({preventScroll:true});target.scrollIntoView?.({block:'start',behavior:'auto'})};bar.appendChild(b)}
   }
  }
- function schedule(){if(pending)return;pending=true;timer=setTimeout(()=>{pending=false;timer=null;refresh()},0)}
+ function schedule(){if(pending||document.hidden||!auth())return;pending=true;stats9944.scheduled++;const e=epoch9944;timer=setTimeout(()=>{if(e!==epoch9944)return;pending=false;timer=null;refresh()},0)}
+ function mutations9944(records){
+  let changed=false;
+  for(const r of records){
+   const area=r.target,active=area?.classList?.contains('active')===true;
+   if(r.type==='attributes'){const previous=watched.get(area);watched.set(area,active);if(previous!==active)changed=true;continue}
+   if(active&&r.type==='childList'){
+    const nodes=[...(r.addedNodes||[]),...(r.removedNodes||[])];
+    // The quick-access bar itself must not schedule another global pass.
+    if(nodes.some(n=>n.id!==prefix+area.id))changed=true;
+   }
+  }
+  if(changed)schedule();else stats9944.ignoredMutations++;
+ }
  function observe(){
   if(typeof MutationObserver!=='function')return;
-  if(!observer)observer=new MutationObserver(schedule);
-  for(const page of Object.keys(sections)){const area=document.getElementById(page);if(area&&!watched.has(area)){watched.add(area);observer.observe(area,{attributes:true,attributeFilter:['class'],childList:true})}}
+  const areas=Object.keys(sections).map(page=>document.getElementById(page)).filter(Boolean),current=new Set(areas);
+  if(!observer)observer=new MutationObserver(mutations9944);
+  if([...watched.keys()].some(area=>!current.has(area))){observer.disconnect();watched.clear()}
+  for(const area of areas)if(!watched.has(area)){watched.set(area,area.classList.contains('active'));observer.observe(area,{attributes:true,attributeFilter:['class'],childList:true})}
  }
- root.hlgbOperationalAccess9845={refresh};
- function boot(){observe();schedule()}
- document.addEventListener('click',boot,true);document.addEventListener('visibilitychange',boot);
- root.addEventListener?.('hlgb:authenticated',boot);root.addEventListener?.('hlgb:logout',()=>{if(timer!==null&&typeof clearTimeout==='function')clearTimeout(timer);timer=null;pending=false;clear()});
+ root.hlgbOperationalAccess9845={refresh,status:()=>({...stats9944,pending,observedPages:watched.size})};
+ function boot(){if(!auth()||document.hidden)return;observe();schedule()}
+ function click9944(event){const page=event?.target?.closest?.('.page');if(page?.id&&!Object.prototype.hasOwnProperty.call(sections,page.id)){stats9944.unrelatedClicks++;return}boot()}
+ function stop9944(){epoch9944++;if(pending)stats9944.canceled++;if(timer!==null&&typeof clearTimeout==='function')clearTimeout(timer);timer=null;pending=false;observer?.disconnect();observer=null;watched.clear();clear()}
+ document.addEventListener('click',click9944,true);document.addEventListener('visibilitychange',boot);
+ root.addEventListener?.('hlgb:authenticated',()=>{stop9944();boot()});root.addEventListener?.('hlgb:logout',stop9944);
  boot();setTimeout(boot,1000);
 })(typeof window!=='undefined'?window:null);

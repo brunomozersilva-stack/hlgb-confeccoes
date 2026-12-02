@@ -9,7 +9,8 @@
   // Never infer cloud/WAL verification from a local copy. This adapter cannot emit approved suggestions.
   const plan=core.plan(db,{lines:[],blockedPairs,snapshotVerified:false,writeoffsVerified:false});
   const activity=new Set(),plannedPairs=new Map();let uncertain=false,plannedRows=0,adjustedRows=0,duplicatePlannedPairs=0;
-  const cuts=db.cuts.filter(x=>x&&!deleted(x)),orders=new Map();
+  const cuts=db.cuts.filter(x=>x&&!deleted(x)),orders=new Map(),childCounts=new Map();
+  for(const c of cuts)if(c.modelSplitChildV1===true){const k=JSON.stringify([id(c.orderId),id(c.modelSplitFromParentCutId),id(c.productId)]);childCounts.set(k,(childCounts.get(k)||0)+1)}
   for(const o of db.orders.filter(x=>x&&!deleted(x))){const k=id(o.id);orders.set(k,orders.has(k)?null:o)}
   const norm=x=>id(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const signature=rows=>Array.isArray(rows)&&rows.length&&rows.every(x=>id(x?.productId)&&id(x?.color)&&id(x?.size)&&Number.isSafeInteger(Number(x?.qty))&&Number(x.qty)>0)?JSON.stringify(rows.map(x=>[id(x.productId),id(x.color),id(x.size),Number(x.qty)]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))):null;
@@ -28,7 +29,7 @@
   function splitParent(x){
    if(x.modelSplitParentV1!==true||x.hiddenByModelSplitV1!==true||norm(x.status)!=='desmembrado por modelo'||physical(x))return false;
    const o=orders.get(id(x.orderId)),ids=[...new Set((Array.isArray(o?.grade)?o.grade:[]).map(g=>id(g.productId)).filter(Boolean))];
-   return ids.length>=2&&ids.every(pid=>cuts.filter(c=>c.modelSplitChildV1===true&&id(c.orderId)===id(x.orderId)&&id(c.modelSplitFromParentCutId)===id(x.id)&&id(c.productId)===pid).length===1);
+   return ids.length>=2&&ids.every(pid=>childCounts.get(JSON.stringify([id(x.orderId),id(x.id),pid]))===1);
   }
   for(const x of cuts){
    if(!id(x.orderId)){uncertain=true;continue}
