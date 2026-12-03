@@ -134,12 +134,12 @@ function show(noteId,host){
  sec.querySelector('#np76-save').addEventListener('click',async()=>{
   const btn=sec.querySelector('#np76-save'),file=sec.querySelector('#np76-file')?.files?.[0],paymentId=sec.querySelector('#np76-payment')?.value||'';
   if(!file){feedback.textContent='Selecione o PDF antes de salvar.';return}++querySequence;btn.disabled=true;checkBtn.disabled=true;feedback.textContent='Preparando envio…';
-  try{await save(noteId,file,paymentId,stage=>{feedback.textContent=stage});feedback.textContent='✓ PDF salvo e confirmado na nuvem.';paint(cache.get(key(noteId))||[]);sec.querySelector('#np76-file').value=''}
+  try{await save(noteId,file,paymentId,stage=>{feedback.textContent=stage});feedback.textContent='✓ PDF salvo e confirmado na nuvem. Para registrar o pagamento, use Salvar recebimento abaixo.';paint(cache.get(key(noteId))||[]);sec.querySelector('#np76-file').value=''}
   catch(e){feedback.textContent='⚠ '+sid(e?.message||e)}
   finally{btn.disabled=false;checkBtn.disabled=false}
  });
  state.lastNote=sid(noteId);return true;
 }
-window.hlgbNoteReceipts9576={version:V,save,readFile,readRemote,list,show,download,status:()=>({...state,loading:busy.size})};
+window.hlgbNoteReceipts9576={version:V,save,readFile,readRemote,list,show,download,isSaving:noteId=>busy.has(key(noteId)),status:()=>({...state,loading:busy.size})};
 console.info('[HLGB] v'+V+' comprovantes PDF de notas isolados e confirmados no servidor');
 })();
