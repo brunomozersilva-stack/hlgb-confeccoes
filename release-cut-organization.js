@@ -1241,7 +1241,7 @@ function secondaryPanels(){
 }
 function applyExtraState(){
   let open=false;try{open=localStorage.getItem('hlgb_cut_extra_open_v9985')==='1'}catch(e){}
-  secondaryPanels().forEach(p=>{if(!p.dataset.hlgbCutOriginalDisplay)p.dataset.hlgbCutOriginalDisplay=p.style.display||'';p.style.display=open?p.dataset.hlgbCutOriginalDisplay:'none'});
+  secondaryPanels().forEach(p=>{if(!Object.prototype.hasOwnProperty.call(p.dataset,'hlgbCutOriginalDisplay'))p.dataset.hlgbCutOriginalDisplay=p.style.display||'';p.style.display=open?p.dataset.hlgbCutOriginalDisplay:'none'});
 }
 function toggleExtra(){let open=false;try{open=localStorage.getItem('hlgb_cut_extra_open_v9985')==='1';localStorage.setItem('hlgb_cut_extra_open_v9985',open?'0':'1')}catch(e){}applyExtraState()}
 window.hlgbCutApplyFilters=apply;window.hlgbCutClearFilters=clearFilters;window.hlgbCutToggleExtra=toggleExtra;window.hlgbCutOrganization={openJointSimulation9837,apply,cutActionProof9820,materialActionProof9937,addMaterialAction9937,ensureMaterialAction9937,reconcileChecklistActions9941,historyChecklistActions9941,openFullCutChecklist9820,printCutChecklist9824,printRequiredCut9820,completedCutHistory,historyPage9799,cutWorkVisible9799,secondaryPanels,merchandiseEvidence9755,organizeMerchandise9755,cutIdentity9709,cutMeta9709,cutIndex9709,matchesCut9709,compareCut9712,orderDate9985,validateRegistration9985,status:()=>({...filterEvidence9709}),renderMaterials:renderSeparationWorkspace9643,scheduleMaterials:scheduleMaterials9711,materialsStatus9711:()=>({...materialsEvidence9711}),separationDockStatus9715:()=>({...separationDockEvidence9715}),dockSeparation9715,openModelSeparation9715};

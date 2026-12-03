@@ -57,7 +57,7 @@ function routeStatus9534(message,kind='warn'){
 function routeCollect9534(base,draftId,createdAt){
  const els=[...document.querySelectorAll('#opsRouteStops .ops-route-stop')];
  if(!els.length)throw new Error('Adicione pelo menos uma parada.');
- const locs=routeLocations(),stops=[];
+ const locs=routeLocations(),stops=[],selectedReturns9986=new Set();
  for(const [i,el] of els.entries()){
   const sel=sid(el.querySelector('.ops-route-loc')?.value);
   const loc=routeResolveLocation9778(el.querySelector('.ops-route-loc'),locs);
@@ -75,6 +75,14 @@ function routeCollect9534(base,draftId,createdAt){
   if(sameSaved&&Array.isArray(saved.routeItems)){
    const keys=new Set(items.map(x=>sid(x.key)));
    for(const old of saved.routeItems)if(old?.key&&!keys.has(sid(old.key))){items.push(clone(old));keys.add(sid(old.key))}
+  }
+  for(const [key,line] of el.__returnKnown9985||[]){if(!items.some(x=>x.key===key)&&(carry.includes(line)||pickup.includes(line)))items.push({key,line,direction:pickup.includes(line)?'pickup':'carry',source:'faction-return',productionId:'',orderId:'',productId:''})}
+  const historicalRoute9986=!!base&&/^conclu[ií]d[ao]$|^cancelad[ao]$/i.test(sid(base.status))&&/^conclu[ií]d[ao]$|^cancelad[ao]$/i.test(sid(document.getElementById('opsRouteStatus')?.value));
+  for(const item of items){
+   if(item.source!=='faction-return'||(!carry.includes(item.line)&&!pickup.includes(item.line)))continue;
+   if(selectedReturns9986.has(item.key)&&!historicalRoute9986)throw Error('A mesma devolução consta em duas paradas. Retire a duplicação da rota.');
+   selectedReturns9986.add(item.key);
+   if(!historicalRoute9986&&(!el.__returnVerified9986||!el.__returnPending9986?.has(item.key)))throw Error('Devolução não confirmada como pendente na parada '+(i+1)+'. Atualize devoluções e retire itens já concluídos ou cancelados.');
   }
   const writeoffs=routeWriteoffIndex9733();
   for(const item of items){const inCarry=carry.includes(item.line),inPickup=pickup.includes(item.line);if((inCarry||inPickup)&&routeWrittenOff9733(item,writeoffs)&&(!base||!/^conclu[ií]d[ao]$|^cancelad[ao]$/i.test(sid(base.status))||!/^conclu[ií]d[ao]$|^cancelad[ao]$/i.test(sid(document.getElementById('opsRouteStatus')?.value))))throw Error('A parada '+(i+1)+' contém item já baixado operacionalmente: '+sid(item.line)+'. Retire esta linha de LEVAR/BUSCAR; o histórico permanece preservado.');if(inCarry&&inPickup)throw new Error('O mesmo item está em LEVAR e BUSCAR na parada '+(i+1)+'. Confira a direção.');if(item.source==='faction-return'&&((inCarry&&item.direction!=='carry')||(inPickup&&item.direction!=='pickup')))throw Error('A direção da devolução é fixa. Confira a nota da parada '+(i+1)+'.');if(inCarry)item.direction='carry';else if(inPickup)item.direction='pickup'}
@@ -371,13 +379,13 @@ function openReturnDraft9985(){
 window.addEventListener?.('hlgb:logout',()=>{returnListGeneration9985++;returnDraft9985=null});
 function clearRouteReturns9985(stop,removeLines){
  const host=stop?.querySelector('.ops-route-returns9985');if(!host)return;
- stop.__returnGeneration9985=(stop.__returnGeneration9985||0)+1;
+ stop.__returnGeneration9985=(stop.__returnGeneration9985||0)+1;stop.__returnVerified9986=false;stop.__returnPending9986=null;
  if(removeLines){const lines=new Set([...host.querySelectorAll('[data-route-item9249]')].map(it=>sid(it.dataset.line)));for(const line of stop.__returnKnown9985?.values?.()||[])lines.add(line);for(const item of stop.__routeSaved9683?.routeItems||[])if(item.source==='faction-return')lines.add(sid(item.line));for(const line of lines)routeEditLine9683(stop,line,null);stop.__returnKnown9985=new Map()}
  host.replaceChildren();
 }
 async function routeReturns9985(stop,loc,autoInclude){
  const host=stop?.querySelector('.ops-route-returns9985');if(!host||loc?.type!=='Facção')return;
- const owner=returnSession9985(),gen=(stop.__returnGeneration9985||0)+1;stop.__returnGeneration9985=gen;if(!owner){host.textContent='Devoluções: sessão não confirmada.';return}
+ const owner=returnSession9985(),gen=(stop.__returnGeneration9985||0)+1;stop.__returnGeneration9985=gen;stop.__returnVerified9986=false;if(!owner){host.textContent='Devoluções: sessão não confirmada.';return}
  const valid=()=>host.isConnected&&owner&&owner===returnSession9985()&&gen===stop.__returnGeneration9985&&stop.dataset.routeLocationKey9534===sid(loc.type)+'|'+sid(loc.id)&&routeLocationKey9778(routeResolveLocation9778(stop.querySelector('.ops-route-loc')))===routeLocationKey9778(loc);
  const previous=new Map([...host.querySelectorAll('[data-route-item9249]')].map(n=>[n.dataset.key,n.dataset.line]));
  // Retain known return lines even when a refresh is interrupted or the person changes.
@@ -385,7 +393,7 @@ async function routeReturns9985(stop,loc,autoInclude){
  host.replaceChildren();const msg=returnElement9985('p','Consultando devoluções desta facção…',host);msg.className='sub';
  try{
   const rows=await readReturnNotes9985(loc.id);if(!valid())return;
-  const items=returnNoteRouteItems9985(rows,loc);msg.textContent='Devoluções pendentes · '+items.length;
+  const items=returnNoteRouteItems9985(rows,loc);stop.__returnPending9986=new Set(items.map(x=>x.key));stop.__returnVerified9986=true;msg.textContent='Devoluções pendentes · '+items.length;
   for(const x of items){
    const row=returnElement9985('div',null,host);row.className='panel';Object.assign(row.dataset,{routeItem9249:'1',key:x.key,line:x.line,direction:x.direction,source:x.source});
    const carry=stop.querySelector('.ops-route-carry'),pickup=stop.querySelector('.ops-route-pickup'),selected=(x.direction==='carry'?routeLines9249(carry.value):routeLines9249(pickup.value)).includes(x.line);
@@ -395,8 +403,20 @@ async function routeReturns9985(stop,loc,autoInclude){
    returnButton9985('Retirar da rota',()=>{if(valid())routeEditLine9683(stop,x.line,null)},row);
    returnButton9985('Imprimir nota',()=>{if(valid())printReturnNote9985(x.note)},row);
   }
+  // Keep historical text and expose an explicit remove action.
+  const prior=new Map(known),saved=stop.__routeSaved9683;
+  if(saved&&sid(saved.locationId)===sid(loc.id)&&sid(saved.type)===sid(loc.type))for(const x of saved.routeItems||[])if(x.source==='faction-return')prior.set(x.key,x.line);
+  for(const [key,line] of prior){
+   if(stop.__returnPending9986.has(key))continue;
+   const carry=stop.querySelector('.ops-route-carry'),pickup=stop.querySelector('.ops-route-pickup');
+   if(!routeLines9249(carry.value).includes(line)&&!routeLines9249(pickup.value).includes(line))continue;
+   const row=returnElement9985('div',null,host);row.className='panel';
+   Object.assign(row.dataset,{routeItem9249:'1',key,line,direction:routeLines9249(pickup.value).includes(line)?'pickup':'carry',source:'faction-return'});
+   returnElement9985('p','Não está mais na lista pendente: '+line,row);
+   returnButton9985('Retirar devolução não pendente',()=>{if(valid()){routeEditLine9683(stop,line,null);row.remove()}},row);
+  }
   returnButton9985('Atualizar devoluções',()=>routeReturns9985(stop,loc,false),host);
- }catch(e){if(valid())msg.textContent='Devoluções NÃO conferidas: '+sid(e?.message||e)+' · Itens existentes na rota preservados.'}
+ }catch(e){if(valid()){msg.textContent='Devoluções NÃO conferidas: '+sid(e?.message||e)+' · Itens existentes na rota preservados.';returnButton9985('Tentar conferir devoluções novamente',()=>routeReturns9985(stop,loc,autoInclude),host)}}
 }
 
 
