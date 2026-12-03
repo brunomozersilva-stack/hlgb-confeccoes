@@ -35,7 +35,18 @@ const engine=process.env.HLGB_BROWSER==='webkit'?webkit:chromium;
   const panel=await page.locator('#hlgbCutSplitPanel').innerText();
   for(const name of ['Body Ritinha','Camisola Leticia','Camisola Marcia','Fio Bianca',
    'Fio Emily','Fio Jamile','Short Doll Yza','Tanga Nora'])assert(panel.includes(name));
-  assert(panel.includes('8 modelo(s) para cortar'),'unique model count must not double');
+  // The legacy heading is no longer rendered: verify the physical queue and the unique-model count directly.
+  assert.equal(await page.locator('#cutTable > table').count(),1);
+  assert.equal(await page.locator('#cutTable > table > tbody').count(),1);
+  const unique=await page.evaluate(()=>{
+   const ids=Array.from(document.querySelectorAll('#hlgbCutSplitPanel > tr[data-hlgb-model-source9987]'),row=>row.dataset.hlgbCutModelId);
+   return {rows:ids.length,models:new Set(ids.map(id=>{
+    const c=db.cuts.find(x=>String(x.id)===id);
+    if(!c)throw new Error('Unknown cut in physical queue: '+id);
+    return String(c.orderId)+'|'+String(c.productId);
+   })).size,summary:window.hlgbCutModelSplit.buildSplitPanel9987().includes('8 modelo(s) para cortar')};
+  });
+  assert.deepEqual(unique,{rows:10,models:8,summary:true},'unique model count must not double');
   assert.match(panel,/Cortes duplicados encontrados:.*Fio Jamile.*Short Doll Yza/s);
   assert.equal(await page.locator('#hlgbCutSplitPanel .hlgbAdjustSplitGradeBtn').count(),10);
   assert.equal(await page.locator('#hlgbCutSplitPanel .hlgbAdjustSplitGradeBtn:disabled').count(),4,
