@@ -1,0 +1,21 @@
+name: HLGB devoluções por histórico de produção
+on:
+  push:
+    paths:
+      - 'release-operations-pack.js'
+      - 'hlgb-modules/producao/product-history-search-v9652.js'
+      - 'tests/return-destination-history-v9997.cjs'
+      - '.github/workflows/return-destination-history-v9997.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check release-operations-pack.js
+      - run: node --test tests/return-destination-history-v9997.cjs
