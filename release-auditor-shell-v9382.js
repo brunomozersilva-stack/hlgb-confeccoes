@@ -3,7 +3,7 @@
 'use strict';
 if(window.HLGB_AUDITOR_SHELL_9382)return;
 const V='93.82';
-const KEEP=new Set(['hlgbAuditorUnifiedRun9434A','hlgbMultiuserOpen','hlgbMultiuserCapture','hlgbMultiuserDownload','hlgbSmartTest','hlgbSmartProblem','hlgbSmartHistoryBtn','hlgbAuthorityBtn9374','hlgbHygieneBtn9503','hlgbHygieneLauncherBtn9504','hlgbAuthorityHygieneBtn9504','hlgbHygieneCacheClean9503','hlgbHygieneDownload9503','hlgbBootAnalysisBtn9381','hlgbBootDownload9381','hlgbAuthorityDownload9374','hlgbSafariDownload9368','hlgbSafariTestDownload9368','hlgbDailyReport9368','hlgbSafariDailyDownload9368','hlgbProblemDownload9399','hlgbAuditorIntelligenceBtn9396','hlgbAuditorIntelligenceDownload9396','hlgbAuditorBusinessBtn9401','hlgbAuditorBusinessDownload9401']);
+const KEEP=new Set(['hlgbMultiuserOpen','hlgbMultiuserCapture','hlgbMultiuserDownload','hlgbSmartTest','hlgbSmartProblem','hlgbSmartHistoryBtn','hlgbAuthorityBtn9374','hlgbHygieneBtn9503','hlgbHygieneLauncherBtn9504','hlgbAuthorityHygieneBtn9504','hlgbHygieneCacheClean9503','hlgbHygieneDownload9503','hlgbBootAnalysisBtn9381','hlgbBootDownload9381','hlgbAuthorityDownload9374','hlgbSafariDownload9368','hlgbSafariTestDownload9368','hlgbDailyReport9368','hlgbSafariDailyDownload9368','hlgbProblemDownload9399','hlgbAuditorIntelligenceBtn9396','hlgbAuditorIntelligenceDownload9396','hlgbAuditorBusinessBtn9401','hlgbAuditorBusinessDownload9401']);
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 let installed=false;
 const LEGACY_HIDE=['#hlgbAuditorMaxDebug9292','#hlgbAuditorBlackbox9299','#hlgbAuditFull9315','#hlgbAuditCritical9315','#hlgbAuditDownloadFull9315','#hlgbAuditDownloadCritical9315','#hlgbAuditorHubDeep9315'];
@@ -16,8 +16,7 @@ function ensureStyle(){
  retireLegacyActionFilter();
  let st=document.getElementById('hlgbAuditorShellStyle9382');
  if(!st){st=document.createElement('style');st.id='hlgbAuditorShellStyle9382';(document.head||document.documentElement).appendChild(st)}
- const css=['#hlgbMultiuserOpen','#hlgbMultiuserCapture','#hlgbMultiuserDownload','#hlgbSmartTest','#hlgbSmartProblem','#hlgbSmartHistoryBtn','#hlgbAuthorityBtn9374','#hlgbHygieneBtn9503','#hlgbHygieneLauncherBtn9504','#hlgbAuthorityHygieneBtn9504','#hlgbHygieneCacheClean9503','#hlgbHygieneDownload9503','#hlgbBootAnalysisBtn9381','#hlgbBootDownload9381','#hlgbAuthorityDownload9374','#hlgbSafariDownload9368','#hlgbSafariTestDownload9368','#hlgbDailyReport9368','#hlgbSafariDailyDownload9368','#hlgbProblemDownload9399','#hlgbAuditorIntelligenceBtn9396','#hlgbAuditorIntelligenceDownload9396','#hlgbAuditorBusinessBtn9401','#hlgbAuditorBusinessDownload9401'] .map(x=>x+'{display:inline-block!important;visibility:visible!important}').join('');
- if(st.textContent!==css)st.textContent=css;
+ st.textContent=['#hlgbMultiuserOpen','#hlgbMultiuserCapture','#hlgbMultiuserDownload','#hlgbSmartTest','#hlgbSmartProblem','#hlgbSmartHistoryBtn','#hlgbAuthorityBtn9374','#hlgbHygieneBtn9503','#hlgbHygieneLauncherBtn9504','#hlgbAuthorityHygieneBtn9504','#hlgbHygieneCacheClean9503','#hlgbHygieneDownload9503','#hlgbBootAnalysisBtn9381','#hlgbBootDownload9381','#hlgbAuthorityDownload9374','#hlgbSafariDownload9368','#hlgbSafariTestDownload9368','#hlgbDailyReport9368','#hlgbSafariDailyDownload9368','#hlgbProblemDownload9399','#hlgbAuditorIntelligenceBtn9396','#hlgbAuditorIntelligenceDownload9396','#hlgbAuditorBusinessBtn9401','#hlgbAuditorBusinessDownload9401'].map(x=>x+'{display:inline-block!important;visibility:visible!important}').join('');
 }
 function smartStatus(){
  try{
@@ -110,8 +109,7 @@ window.hlgbAuditorMultiuser={schema:MU_SCHEMA,capture:captureMultiuser,compare:c
 function currentBody(){
  return '<div class="sub">Auditoria automática e somente de leitura. A interface atual usa um único ponto de entrada e mantém os diagnósticos profundos por trás.</div>'+
  '<div class="panel" id="hlgbSmartStatus" style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><div>'+smartStatus()+'</div><span class="badge ok">Auditor '+V+'</span></div></div>'+
- '<div id="hlgbOfficialAuditorActions9382" class="hlgb-auditor-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">'+
- '<button id="hlgbAuditorUnifiedRun9434A" class="primary" type="button" onclick="window.hlgbAuditorSingleUiReclaim9434A?.run?.()">🧪 Auditar e corrigir · gerar diagnóstico completo</button>'+
+ '<div class="hlgb-auditor-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">'+
  '<button id="hlgbMultiuserOpen" class="secondary" type="button" onclick="hlgbAuditorMultiuser.open()">👥 Validação multiusuário</button>'+
  '<button id="hlgbSmartTest" class="primary" type="button" onclick="hlgbAuditorSmartRun()">🧪 Testar sistema</button>'+
  '<button id="hlgbSmartProblem" class="secondary" type="button" onclick="hlgbAuditorSmartProblem()">🛠️ Registrar problema</button>'+
@@ -128,14 +126,11 @@ function root(){const s=document.getElementById('hlgbSmartStatus');return s?.clo
 function normalize(){
  ensureStyle();
  const r=root();if(!r)return false;
- // The canonical single-action controller owns its toolbar. Do not fight its styles.
- const single=window.hlgbAuditorSingleUiReclaim9434A;
- if(single&&typeof single.heal==='function'){single.heal('shell-normalize');return true}
  for(const el of r.querySelectorAll('button,a,[role="button"]')){
   const txt=String(el.textContent||'').trim(),code=String(el.getAttribute?.('onclick')||'');
   const close=el.classList?.contains('modalSave')||/fechar|close/i.test(txt)||/closeModal/.test(code);
   const keep=(KEEP.has(el.id)||close)&&!(el.id==='hlgbMultiuserDownload'&&!el.getAttribute('href'));
-  if(el.hidden===keep)el.hidden=!keep;
+  el.hidden=!keep;
   if(keep){el.removeAttribute?.('data-hlgb-auditor-hidden');el.style.setProperty?.('display','inline-block','important');el.style.setProperty?.('visibility','visible','important')}else el.setAttribute?.('data-hlgb-auditor-hidden','1');
  }
  bindIntelligence();
@@ -152,7 +147,6 @@ function openCurrent(){
  try{window.hlgbAuditorAuthority9374?.decorate?.()}catch(e){}
  try{window.hlgbAuditorBootAnalysis9381?.decorate?.()}catch(e){}
  [0,30,120,350,700].forEach(ms=>setTimeout(normalize,ms));
- try{window.hlgbAuditorSingleUiReclaim9434A?.heal?.('shell-open')}catch(e){console.warn('[HLGB Auditor] ação oficial',e)}
 }
 function install(){
  retireLegacyEntryCapture();

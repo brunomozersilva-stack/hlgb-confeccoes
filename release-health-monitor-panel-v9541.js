@@ -210,7 +210,7 @@ function badge(label,cls){
 function createPanel(){
  const modal=document.getElementById('modalContent');
  if(!modal)return null;
- const actions=modal.querySelector('.hlgb-auditor-actions');
+ const actions=modal.querySelector('#hlgbMonitorStandaloneActions9543')||modal.querySelector('.hlgb-auditor-actions');
  if(!actions)return null;
  let panel=modal.querySelector('#hlgbHourlyHealthPanel9541');
  if(panel)return panel;
@@ -222,7 +222,7 @@ function createPanel(){
  const intro=E('div','sub','Resultados reais do GitHub Actions. Não executa correções nem altera dados.');
  const summary=E('div','hlgb-health-body');
  summary.id='hlgbHealthSummary9541';summary.setAttribute('aria-live','polite');
- const controls=E('div','hlgb-auditor-actions hlgb-health-download-controls');
+ const controls=E('div','hlgb-health-download-controls');
  controls.id='hlgbHealthDownloadControls9544';
  const refresh=E('button','secondary','🔄 Atualizar agora');
  refresh.type='button';refresh.id='hlgbHealthRefresh9541';
@@ -506,7 +506,7 @@ function openStandalone(){
  }
  window.openModal('📊 Monitor de Saúde do HLGB',
   '<div class="sub">Bot de verificação horária. O relatório abaixo não altera pedidos nem pendências locais.</div>'+
-  '<div class="hlgb-auditor-actions" id="hlgbMonitorStandaloneActions9543">'+
+  '<div class="hlgb-health-standalone-actions" id="hlgbMonitorStandaloneActions9543">'+
   '<button type="button" class="primary" id="hlgbHealthDownloadTop9544" hidden aria-hidden="true" style="display:none!important" onclick="window.hlgbHourlyHealthPanel9541.download()">⬇️ BAIXAR RELATÓRIO DO BOT (JSON)</button>'+
   '</div>'+
   '<button type="button" class="secondary modalSave">Fechar</button>',
