@@ -122,16 +122,37 @@ function accountingCsv9991(report){
  const cell=v=>{let t=sid(v);if(/^[=+\-@\t\r\n]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
  return '\uFEFF'+[['Competência',report.month],accountingHeaders9991,...report.rows.map(accountingCells9991)].map(row=>row.map(cell).join(';')).join('\r\n');
 }
+const accountingSummaryHeaders9992=['Funcionário','Confecção','Vales (R$)','Compras (R$)','Total a descontar (R$)'];
+function accountingSummary9992(report){
+ const rows=report.rows.filter(g=>g.total>0);
+ const totals=rows.reduce((t,g)=>({advance:t.advance+g.advance,purchase:t.purchase+g.purchase,total:t.total+g.total}),{advance:0,purchase:0,total:0});
+ const cells=g=>[g.name,g.company,accountingMoney9991(g.advance),accountingMoney9991(g.purchase),accountingMoney9991(g.total)];
+ return {rows,cells:rows.map(cells),totals,footer:cells({...totals,name:'TOTAL GERAL',company:''})};
+}
+function accountingSummaryCsv9992(report){
+ const s=accountingSummary9992(report),cell=v=>{let t=sid(v);if(/^[=+\-@\t\r\n]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
+ return '\uFEFF'+[['Competência',report.month],accountingSummaryHeaders9992,...s.cells,s.footer].map(row=>row.map(cell).join(';')).join('\r\n');
+}
 function accountingAllowed9991(){try{return window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('folhaPagamento')===true}catch(_){return false}}
 function openAccounting9991(){
  if(!accountingAllowed9991())return false;
  const selected=document.getElementById('payrollMonth')?.value||today().slice(0,7);
- openModal('Relatório de vales e compras — contabilidade','<div class="sub">Valores da folha são a referência do desconto. Vales pagos e saldos pendentes aparecem separados, sem somar novamente. Confira divergências antes de enviar.</div><div class="toolbar"><div class="field"><label>Competência da folha</label><input id="hlgbAccountingMonth9991" type="month" value="'+escSafe(selected)+'"></div><button type="button" class="secondary" id="hlgbAccountingRefresh9991">Conferir relatório</button><button type="button" class="primary" id="hlgbAccountingCsv9991">Baixar CSV para Excel</button></div><div id="hlgbAccountingReport9991"></div>');
- const month=document.getElementById('hlgbAccountingMonth9991'),out=document.getElementById('hlgbAccountingReport9991'),download=document.getElementById('hlgbAccountingCsv9991'),refresh=document.getElementById('hlgbAccountingRefresh9991');
- if(!month||!out||!download||!refresh)return false;
+ openModal('Vales e compras — contabilidade','<div class="sub">Resumo dos descontos registrados na folha. As pendências ficam em uma conferência separada.</div><div class="toolbar" style="align-items:flex-end;flex-wrap:wrap;margin:12px 0"><div class="field"><label>Competência da folha</label><input id="hlgbAccountingMonth9991" type="month" value="'+escSafe(selected)+'"></div><button type="button" class="primary" id="hlgbAccountingCsv9991">Baixar resumo para contabilidade</button><button type="button" class="secondary" id="hlgbAccountingRefresh9991">Atualizar</button></div><div id="hlgbAccountingReport9991"></div><details id="hlgbAccountingDetails9992" style="margin-top:16px"><summary style="cursor:pointer;font-weight:700">Conferência detalhada e pendências</summary><div class="sub" style="margin:8px 0">Consulta interna: valores pendentes não fazem parte do desconto da folha.</div><button type="button" class="secondary" id="hlgbAccountingFull9992">Baixar conferência completa (CSV)</button><div id="hlgbAccountingReview9992"></div></details>');
+ const month=document.getElementById('hlgbAccountingMonth9991'),out=document.getElementById('hlgbAccountingReport9991'),download=document.getElementById('hlgbAccountingCsv9991'),refresh=document.getElementById('hlgbAccountingRefresh9991'),detail=document.getElementById('hlgbAccountingReview9992'),full=document.getElementById('hlgbAccountingFull9992'),details=document.getElementById('hlgbAccountingDetails9992');
+ if(!month||!out||!download||!refresh||!detail||!full||!details)return false;
  function collect(){if(!accountingAllowed9991())throw Error('Acesso à folha não confirmado.');return accountingReport9991(db,month.value,e=>e&&typeof employeeCompanyName==='function'?employeeCompanyName(e):'')}
- function show(){try{const report=collect();const totals=report.rows.reduce((t,g)=>[t[0]+g.advance,t[1]+g.purchase,t[2]+g.total],[0,0,0]);out.innerHTML='<p><b>'+report.rows.length+' funcionário(s) · Vales na folha: R$ '+accountingMoney9991(totals[0])+' · Compras na folha: R$ '+accountingMoney9991(totals[1])+' · Total: R$ '+accountingMoney9991(totals[2])+'</b></p>'+(report.warnings.length?'<p class="sub">Há '+report.warnings.length+' aviso(s) de conferência. Pendências não fazem parte do total.</p>':'')+'<div style="overflow:auto">'+(report.rows.length?table(accountingHeaders9991,report.rows.map(g=>accountingCells9991(g).map(escSafe))):'<div class="empty">Nenhum vale ou compra para esta competência.</div>')+'</div>';download.disabled=!report.rows.length;return report}catch(e){out.textContent=String(e.message||e);download.disabled=true;return null}}
- refresh.onclick=show;month.onchange=show;download.onclick=()=>{const report=show();if(!report||!report.rows.length)return;const blob=new Blob([accountingCsv9991(report)],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='HLGB-vales-compras-'+report.month+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)};
+ function show(){try{
+  const report=collect(),summary=accountingSummary9992(report),money=c=>'R$ '+accountingMoney9991(c),totals=summary.totals;
+  const cards=[['Vales',totals.advance],['Compras',totals.purchase],['Total a descontar',totals.total]].map(([label,c])=>'<div class="card"><small>'+label+'</small><strong>'+money(c)+'</strong></div>').join('');
+  const head=accountingSummaryHeaders9992.map(x=>'<th scope="col">'+escSafe(x)+'</th>').join('');
+  const row=(cells,tag='td')=>'<tr>'+cells.map((v,i)=>'<'+tag+(i>=2?' style="text-align:right;white-space:nowrap"':'')+'>'+escSafe(v)+'</'+tag+'>').join('')+'</tr>';
+  const summaryTable=summary.rows.length?'<div style="overflow-x:auto"><table style="width:100%"><thead><tr>'+head+'</tr></thead><tbody>'+summary.cells.map(c=>row(c)).join('')+'</tbody><tfoot style="font-weight:bold;background:#f5f1f4">'+row(summary.footer)+'</tfoot></table></div>':'<div class="empty">Nenhum desconto de vale ou compra registrado na folha deste mês.</div>';
+  out.innerHTML='<div class="cards" style="margin:10px 0">'+cards+'</div><h3 style="margin:12px 0">Funcionários com desconto ('+summary.rows.length+')</h3>'+summaryTable+(report.warnings.length?'<p role="status" style="color:#875600">Há '+report.warnings.length+' aviso(s). Confira os detalhes antes de enviar à contabilidade.</p>':'');
+  detail.innerHTML=(report.warnings.length?'<div style="margin:10px 0">'+report.warnings.map(x=>'<p class="sub">'+escSafe(x)+'</p>').join('')+'</div>':'')+'<div style="overflow-x:auto">'+(report.rows.length?table(accountingHeaders9991,report.rows.map(g=>accountingCells9991(g).map(escSafe))):'<div class="empty">Nenhum lançamento para esta competência.</div>')+'</div>';
+  download.disabled=!summary.rows.length;full.disabled=!report.rows.length;return report;
+ }catch(e){out.textContent=String(e.message||e);detail.textContent='';download.disabled=true;full.disabled=true;return null}}
+ function save(report,complete){const csv=complete?accountingCsv9991(report):accountingSummaryCsv9992(report),blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='HLGB-vales-compras-'+report.month+(complete?'-conferencia':'')+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+ refresh.onclick=show;month.onchange=show;download.onclick=()=>{const report=show();if(report&&accountingSummary9992(report).rows.length)save(report,false)};full.onclick=()=>{const report=show();if(report&&report.rows.length)save(report,true)};
  show();return true;
 }
 function ensureAccounting9991(){
@@ -142,6 +163,6 @@ function ensureAccounting9991(){
 function install(){ensure();ensureAccounting9991();const r=window.renderPayroll;if(typeof r==='function'&&!r.__empbuy9250){window.renderPayroll=function(){const x=r.apply(this,arguments);setTimeout(render,0);return x};window.renderPayroll.__empbuy9250=true}}
 setTimeout(install,1800);setInterval(()=>{ensure();ensureAccounting9991()},4000);
 window.renderEmployeePurchases9250=render;
-window.hlgbEmployeePurchases9250={productStock,render,accountingReport9991,accountingCsv9991,openAccounting9991};
+window.hlgbEmployeePurchases9250={productStock,render,accountingReport9991,accountingCsv9991,accountingSummary9992,accountingSummaryCsv9992,openAccounting9991};
 console.info('[HLGB] '+V+' ativo');
 })();
