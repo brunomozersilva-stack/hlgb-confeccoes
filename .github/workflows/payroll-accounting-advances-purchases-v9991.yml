@@ -1,0 +1,23 @@
+name: HLGB Folha - relatório contábil de vales e compras
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'release-employee-purchases-v9250.js'
+      - 'tests/payroll-accounting-advances-purchases-v9991.cjs'
+      - '.github/workflows/payroll-accounting-advances-purchases-v9991.yml'
+  pull_request:
+    paths:
+      - 'release-employee-purchases-v9250.js'
+      - 'tests/payroll-accounting-advances-purchases-v9991.cjs'
+      - '.github/workflows/payroll-accounting-advances-purchases-v9991.yml'
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check release-employee-purchases-v9250.js
+      - run: node --test tests/payroll-accounting-advances-purchases-v9991.cjs
