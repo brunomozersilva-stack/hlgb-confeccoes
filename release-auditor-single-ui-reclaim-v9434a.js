@@ -28,19 +28,20 @@ function stamp(){
  try{if((parseFloat(sid(window.HLGB_RELEASE_VERSION))||0)<Number(APP_BASE))window.HLGB_RELEASE_VERSION=APP_BASE}catch(e){}
  try{const el=document.querySelector('#appShell .logo small');if(el&&((parseFloat(sid(el.textContent).replace(/^v/i,''))||0)<Number(APP_BASE)))el.textContent='v'+APP_BASE}catch(e){}
 }
+const HOST_SELECTOR='.hlgb-auditor-actions:not(.hlgb-health-download-controls):not(#hlgbMonitorStandaloneActions9543)';
 function root(){
- const s=document.getElementById('hlgbSmartStatus');
- return s?.closest?.('[role="dialog"],.modal,.modal-content,.modalCard,.modal-card,.dialog')||s?.parentElement?.parentElement||null;
+ const s=document.getElementById('hlgbSmartStatus'),fallback=document.querySelector(HOST_SELECTOR);
+ return s?.closest?.('[role="dialog"],.modal,.modal-content,.modalCard,.modal-card,.dialog')||s?.parentElement?.parentElement||fallback?.parentElement||null;
 }
 function host(){
  const r=root();
- return r?.querySelector?.('.hlgb-auditor-actions')||null;
+ return r?.querySelector?.(HOST_SELECTOR)||document.querySelector(HOST_SELECTOR)||document.getElementById('hlgbSmartTest')?.parentElement||document.getElementById('hlgbSmartProblem')?.parentElement||null;
 }
 function ensureStyle(){
  let st=document.getElementById(STYLE_ID);
  if(!st){st=document.createElement('style');st.id=STYLE_ID;(document.head||document.documentElement).appendChild(st)}
  const css=[
-  '#modalContent:has(#hlgbSmartStatus) .hlgb-auditor-actions:not(.hlgb-health-download-controls)>button:not(#'+BUTTON_ID+'){display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important}',
+  HOST_SELECTOR+'>button:not(#'+BUTTON_ID+'){display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important}',
   ...LEGACY_IDS.map(id=>'#'+id+'{display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important}'),
   ...TOOL_IDS.map(id=>'#'+id+'{display:none!important;visibility:hidden!important}'),
   ...REDUNDANT_REPORT_IDS.map(id=>'#modalContent #'+id+'{display:none!important;visibility:hidden!important;pointer-events:none!important}'),
@@ -53,7 +54,7 @@ function setImportant(el,name,value){try{if(el.style.getPropertyValue(name)!==va
 function hideElement(el){if(!el||el.id===BUTTON_ID)return;try{if(!el.hidden)el.hidden=true;if(el.getAttribute('aria-hidden')!=='true')el.setAttribute('aria-hidden','true');setImportant(el,'display','none');setImportant(el,'visibility','hidden');setImportant(el,'opacity','0');setImportant(el,'pointer-events','none')}catch(e){}}
 function showButton(btn){if(!btn)return;try{if(btn.hidden)btn.hidden=false;if(btn.hasAttribute('aria-hidden'))btn.removeAttribute('aria-hidden');setImportant(btn,'display','inline-flex');setImportant(btn,'visibility','visible');setImportant(btn,'opacity','1');setImportant(btn,'pointer-events','auto');setImportant(btn,'align-items','center')}catch(e){}}
 function hideLegacy(){host()?.querySelectorAll(':scope > button').forEach(hideElement);for(const id of LEGACY_IDS)hideElement(document.getElementById(id));for(const id of TOOL_IDS){const el=document.getElementById(id);if(el){try{if(!el.hidden)el.hidden=true;if(el.getAttribute('aria-hidden')!=='true')el.setAttribute('aria-hidden','true');setImportant(el,'display','none');setImportant(el,'visibility','hidden')}catch(e){}}}}
-function enforceActions(h=host()){if(!h)return false;try{h.querySelectorAll(':scope > button').forEach(el=>el.id===BUTTON_ID?showButton(el):hideElement(el))}catch(e){document.querySelectorAll('.hlgb-auditor-actions > button').forEach(el=>el.id===BUTTON_ID?showButton(el):hideElement(el))}return true}
+function enforceActions(h=host()){if(!h)return false;try{h.querySelectorAll(':scope > button').forEach(el=>el.id===BUTTON_ID?showButton(el):hideElement(el))}catch(e){h.querySelectorAll('button').forEach(el=>el.id===BUTTON_ID?showButton(el):hideElement(el))}return true}
 function ensureActionObserver(){
  const h=host(),r=root()||h;if(!h||!r||typeof MutationObserver!=='function')return false;
  if(actionObserver&&actionObserverRoot===r){if(actionObserverHost!==h){actionObserverHost=h;state.hostRebinds++}enforceActions(h);return true}
