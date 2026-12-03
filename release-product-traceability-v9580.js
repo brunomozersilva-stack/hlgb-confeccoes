@@ -262,19 +262,19 @@ function historySearchPermissions9652(){
  const modules=[];if(can('pedidos'))modules.push('orders');if(can('corte'))modules.push('cuts');if(can('producao'))modules.push('production');if(can('faccoes'))modules.push('factions','materialChecklists');const financialAllowed=can('pagamentosFaccoes')&&can('financeiro');if(financialAllowed)modules.push('factionPayments');
  return {allowed:can('produtos'),ordersAllowed:modules.includes('orders'),factionsAllowed:modules.includes('factions'),financialAllowed,materialsAllowed:can('materiais'),modules};
 }
-function mountHistorySearch9652(host){
+function mountHistorySearch9652(host,options={}){
  const api=window.HLGBProductHistory9652;if(!api)return;
  const el=(tag,txt,parent)=>{const e=document.createElement(tag);e.textContent=txt;parent.appendChild(e);return e};
- const box=el('section','',host);box.className='panel';el('h3','Pesquisar produto e consultar remessas',box);el('p','Consulta dos registros locais autorizados. Não prova cobertura integral da nuvem.',box);
- const label=el('label','Pesquisar modelo, código, pedido, corte, facção, cor ou material',box);label.style.display='block';const input=el('input','',label);input.type='search';input.style.cssText='width:100%;min-width:0;box-sizing:border-box';
+ const box=el('section','',host);box.className='panel';el('h3','Localizar modelo',box);el('p','Consulta dos registros locais autorizados. Não prova cobertura integral da nuvem.',box);
+ const label=el('label','Pesquisar modelo, código, pedido, corte, facção, cor ou material',box);label.style.display='block';const input=el('input','',label);input.type='search';input.placeholder='Digite o nome ou código do modelo…';input.autocomplete='off';input.style.cssText='width:100%;min-width:0;box-sizing:border-box';
  const choices=el('div','',box),filters=el('div','',box),results=el('div','',box);
  filters.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
  function filterField(title,type){const l=el('label',title+' ',filters),x=el('input','',l);x.type=type;x.setAttribute('aria-label',title);x.style.maxWidth='100%';return x}
  const from=filterField('Histórico de','date'),to=filterField('Histórico até','date'),order=filterField('ID do pedido','text');
  const originLabel=el('label','Origem ',filters),origin=el('select','',originLabel);for(const [k,name] of [['','Todas'],['orders','Pedidos'],['cuts','Corte'],['production','Produção'],['factions','Facções'],['materialChecklists','Checklists'],['factionPayments','Pagamentos']]){const o=el('option',name,origin);o.value=k}
- const refresh=el('button','Atualizar histórico',filters);refresh.type='button';let offset=0,selected='',selectedName='',eventOffset=0,cutOffset=0;
+ const refresh=el('button','Atualizar histórico',filters);refresh.type='button';let offset=0,selected=sid(options.selected||''),selectedName=sid(one('products',selected)?.name||''),eventOffset=0,cutOffset=0;if(selectedName)input.value=selectedName;
  function drawEvents(openEvents=false){results.replaceChildren();if(!selected)return;const p=historySearchPermissions9652();if(!p.allowed){el('p','Acesso indisponível.',results);return}if(from.value&&to.value&&from.value>to.value){el('p','A data inicial deve ser anterior à final.',results);return}const scope={...p,from:from.value,to:to.value,orderId:order.value.trim()},x=api.timeline(database(),selected,{...scope,source:origin.value,offset:eventOffset,limit:30});
- const sheet=el('section','',results);sheet.className='panel';el('h3',selectedName,sheet);const patternPid=selected;mountPatternArchive9979(sheet,patternPid,()=>selected===patternPid&&sheet.isConnected);
+ const sheet=el('section','',results);sheet.className='panel';el('h3',selectedName,sheet);const patternPid=selected;if(!options.checklist)mountPatternArchive9979(sheet,patternPid,()=>selected===patternPid&&sheet.isConnected);
  if(typeof api.remittances==='function'){
   const z=api.remittances(database(),selected,{...scope,offset:cutOffset,limit:20});
   if(z.state==='local-observation'){
@@ -301,6 +301,16 @@ function mountHistorySearch9652(host){
      line(d,e.date||'Sem data',[labels[e.source],e.sourceId,e.destination,e.status,desc].filter(Boolean).join(' · '));
     }
     if(!g.events.length)el('p','Sem movimentações vinculadas por ID de corte.',d);
+    if(scope.modules.includes('cuts')){
+     const actions=el('div','',d);actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0';
+     const button=el('button','Imprimir checklist deste corte',actions);button.type='button';button.className='secondary';
+     button.onclick=()=>{const p=historySearchPermissions9652();if(!p.allowed||!p.modules.includes('cuts'))return;const found=arr('cuts').filter(c=>sid(c.id)===sid(g.cutId)&&!c.hiddenByModelSplitV1),orders=arr('orders').filter(o=>sid(o.id)===sid(g.orderId));if(found.length!==1||orders.length!==1||!p.ordersAllowed||typeof window.hlgbCutterSheetV9523?.printSheet!=='function'){el('p','Folha original indisponível nesta sessão; confira o registro do corte.',actions);return}window.hlgbCutterSheetV9523.printSheet(orders[0],found[0])};
+    }
+    if(scope.modules.includes('materialChecklists')){
+     const checks=g.events.filter(e=>e.source==='materialChecklists');el('h4','Checklists registrados nesta remessa · '+checks.length,d);
+     for(const e of checks){const found=arr('materialChecklists').filter(c=>sid(c.id)===sid(e.sourceId));if(found.length!==1)continue;const c=found[0],card=el('details','',d);el('summary',[c.destinationName||e.destination||'Checklist',c.status||''].filter(Boolean).join(' · '),card);line(card,'Conferido por',c.receivedBy||'Não registrado');line(card,'Recebimento',c.receivedAt||'Não registrado');for(const m of (Array.isArray(c.materials)?c.materials:[]))line(card,(m.checked?'✓ ':'○ ')+(m.name||'Material'),fmt(m.qty,m.unit));if(!Array.isArray(c.materials)||!c.materials.length)el('p','Materiais não registrados nesta folha.',card)}
+     if(!checks.length)el('p','Nenhum checklist de destino com vínculo comprovado neste corte.',d);
+    }
    }
    if(!z.total)el('p','Nenhuma remessa de corte encontrada nos registros autorizados.',sheet);
    if(z.unlinked)el('p',z.unlinked+' movimentação(ões) sem vínculo comprovado com as remessas listadas. Consulte os eventos por origem.',sheet);
@@ -311,9 +321,9 @@ function mountHistorySearch9652(host){
  const eventPanel=el('details','',results);eventPanel.open=openEvents;eventPanel.className='panel';el('summary','Todos os eventos por origem · '+x.total,eventPanel);const eventHost=el('div','',eventPanel);if(x.state!=='local-observation'){el('p','Consulta indisponível.',eventHost);return}
  for(const r of x.rows){const item=el('article','',eventHost);item.className='panel';el('strong',r.source+' · '+r.sourceId,item);el('p',(r.date||'Data não registrada')+' · Pedido '+(r.orderId||'sem vínculo')+' · '+(r.quantity===null?'Quantidade não informada':r.quantity+' peças'),item);if(r.destination||r.actor||r.status)el('p',[r.destination,r.actor,r.status].filter(Boolean).join(' · '),item);if(r.grade.length)el('p',r.grade.map(g=>[g.color,g.size,g.qty===null?'?':g.qty].join(' ')).join(' · '),item);if(r.source==='factionPayments')el('p','Valor do lançamento: '+(r.estimatedAmount===null?'Não informado':money(r.estimatedAmount))+' · Pago registrado: '+(r.paidAmount===null?'Não informado':money(r.paidAmount))+(r.document?' · Comprovante registrado':''),item)}
  if(x.issues.length)el('p','Lacunas para revisar: '+x.issues.join(' · '),eventHost);if(eventOffset>0){const b=el('button','Eventos anteriores',eventHost);b.type='button';b.onclick=()=>{eventOffset=Math.max(0,eventOffset-30);drawEvents(true)}}if(eventOffset+30<x.total){const b=el('button','Mais eventos',eventHost);b.type='button';b.onclick=()=>{eventOffset+=30;drawEvents(true)}}}
- function draw(){choices.replaceChildren();const p=historySearchPermissions9652(),x=api.search(database(),input.value,{...p,offset,limit:30});el('p',x.state==='local-observation'?x.total+' modelos encontrados nos dados locais.':'Consulta indisponível.',choices);for(const r of x.rows){const b=el('button',r.name+' · '+(r.code||r.id)+' · ID '+r.id+(r.active?'':' · Inativo'),choices);b.type='button';b.className='secondary';b.style.cssText='display:block;max-width:100%;white-space:normal;margin:4px 0';b.onclick=()=>{selected=r.id;selectedName=r.name;eventOffset=0;cutOffset=0;drawEvents()}}if(offset>0){const b=el('button','Modelos anteriores',choices);b.type='button';b.onclick=()=>{offset=Math.max(0,offset-30);draw()}}if(offset+30<x.total){const b=el('button','Mais modelos',choices);b.type='button';b.onclick=()=>{offset+=30;draw()}}}
+ function draw(){choices.replaceChildren();if(!input.value.trim()){el('p','Digite para ver sugestões de modelos.',choices);return}const p=historySearchPermissions9652(),x=api.search(database(),input.value,{...p,offset,limit:12});el('p',x.state==='local-observation'?x.total+' modelos encontrados nos dados locais.':'Consulta indisponível.',choices);for(const r of x.rows){const b=el('button',r.name+' · '+(r.code||r.id)+' · ID '+r.id+(r.active?'':' · Inativo'),choices);b.type='button';b.className='secondary';b.style.cssText='display:block;max-width:100%;white-space:normal;margin:4px 0';b.onclick=()=>{if(options.onSelect){options.onSelect(r);return}selected=r.id;selectedName=r.name;state.historyProduct=r.id;input.value=r.name;choices.replaceChildren();eventOffset=0;cutOffset=0;drawEvents()}}if(offset>0){const b=el('button','Modelos anteriores',choices);b.type='button';b.onclick=()=>{offset=Math.max(0,offset-12);draw()}}if(offset+12<x.total){const b=el('button','Mais modelos',choices);b.type='button';b.onclick=()=>{offset+=12;draw()}}}
  const reload=()=>{eventOffset=0;cutOffset=0;drawEvents(true)};for(const x of [from,to,order,origin])x.addEventListener('change',reload);refresh.onclick=reload;
- input.addEventListener('input',()=>{offset=0;selected='';results.replaceChildren();draw()});draw();
+ input.addEventListener('input',()=>{offset=0;selected='';results.replaceChildren();draw()});if(selected)drawEvents();else draw();
 }
 
 function inspectDxf9980(text){
@@ -379,7 +389,7 @@ function mountPatternArchive9979(host,productId,selectionActive=()=>state.histor
 }
 function renderHistory(){
  const host=document.getElementById(PAGES.history+'Host');if(!host)return false;
- if(!state.historyProduct)state.historyProduct=sid(arr('products').find(p=>p?.id!=null)?.id||'');
+ // Wait for explicit model selection; do not construct the first product history on opening.
  const permission=historySearchPermissions9652();
  if(!permission.allowed){host.textContent='Acesso ao histórico indisponível.';return false}
  const scope=window.HLGBProductHistory9652?.scopeLegacy;
@@ -396,8 +406,7 @@ function renderHistory(){
  '<div class="empty">Não há eventos vinculados a este produto nos registros carregados.</div>')+
  '<p class="sub">Atenção: esta linha do tempo é reconstruída das informações operacionais atuais e dos novos eventos de checklist. Não substitui o histórico de revisões anteriores do banco.</p></details></div>';
  host.querySelector('#ptr80-product')?.addEventListener('change',e=>{state.historyProduct=e.target.value;renderHistory()});
- mountHistorySearch9652(host);
- mountPatternArchive9979(host,state.historyProduct);
+ mountHistorySearch9652(host,{selected:state.historyProduct});
  state.historyRenders++;return {count:events.length,productId:state.historyProduct,name};
 }
 function orderOptions(pid){
@@ -406,7 +415,8 @@ function orderOptions(pid){
 }
 function renderChecklist(){
  const host=document.getElementById(PAGES.checklist+'Host');if(!host)return false;
- if(!state.checkProduct)state.checkProduct=sid(arr('products').find(p=>p?.id!=null)?.id||'');
+ if(!historySearchPermissions9652().allowed){host.textContent='Acesso ao checklist indisponível.';return false}
+ if(!state.checkProduct){host.replaceChildren();mountHistorySearch9652(host,{checklist:true,onSelect:r=>{if(state.working)return;state.checkProduct=sid(r.id);state.checkRound='';renderChecklist()}});return true}
  const rounds=roundsFor(state.checkProduct);
  if(!state.checkRound||!rounds.some(x=>sid(x.id)===sid(state.checkRound)))
   state.checkRound=sid(rounds.at(-1)?.id||'');
@@ -422,7 +432,7 @@ function renderChecklist(){
   (e.destination?' · Destino: '+esc(e.destination):'')+(e.note?' · '+esc(e.note):'')+'</div>').join('')||'Nenhuma alteração registrada.';
  host.innerHTML='<div class="panel"><h2 style="margin-top:0">✅ Checklist de produtos</h2>'+
  '<p class="sub">Por modelo e por lote ou pedido. Funciona para produção interna, facção, embalagem ou outro destino, com responsável e evento de cada marcação.</p>'+
- productPicker(state.checkProduct,'ptr80-check-product')+
+ '<div id="ptr80-check-search"></div><details><summary>Seleção anterior de modelo</summary>'+productPicker(state.checkProduct,'ptr80-check-product')+'</details>'+
  '<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin:10px 0">'+
  '<div class="field"><label>Rodada / lote</label><select id="ptr80-round"><option value="">Selecione</option>'+
  rounds.map(r=>'<option value="'+esc(r.id)+'"'+(sid(r.id)===state.checkRound?' selected':'')+'>'+esc(r.name)+' ('+esc(r.orderId||'Geral')+')</option>').join('')+'</select></div>'+
@@ -445,6 +455,7 @@ function renderChecklist(){
  '<div class="field"><label>Observação da alteração (opcional)</label><input id="ptr80-note" maxlength="500" placeholder="Ex.: 30 peças conferidas novamente"></div>'+
  '<div id="ptr80-feedback" class="sub" role="status"></div>'+
  '<details style="margin-top:10px"><summary><b>📚 Histórico de alterações deste checklist</b></summary>'+history+'</details></div>';
+ const searchHost=host.querySelector('#ptr80-check-search');if(searchHost)mountHistorySearch9652(searchHost,{checklist:true,selected:state.checkProduct,onSelect:r=>{if(state.working)return;state.checkProduct=sid(r.id);state.checkRound='';renderChecklist()}});
  const get=id=>host.querySelector('#'+id)?.value||'';
  const feedback=host.querySelector('#ptr80-feedback');
  host.querySelector('#ptr80-actor')?.addEventListener('input',e=>{state.actor=e.target.value});
@@ -508,7 +519,7 @@ window.hlgbProductTraceability9580={version:V,inspectDxf9980,STEPS,WORK_STAGES,t
  remoteProduct,renderHistory,renderChecklist,install,status:()=>({...state})};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
 [500,1600,3300].forEach(ms=>setTimeout(install,ms));
-function clearHistory9657(){const host=document.getElementById(PAGES.history+'Host');host?.replaceChildren();state.historyProduct=''}
+function clearHistory9657(){document.getElementById(PAGES.history+'Host')?.replaceChildren();document.getElementById(PAGES.checklist+'Host')?.replaceChildren();state.historyProduct='';state.checkProduct='';state.checkRound='';state.actor=''}
 window.addEventListener?.('hlgb:logout',clearHistory9657);
 window.addEventListener?.('hlgb:authenticated',()=>{clearHistory9657();setTimeout(()=>{install();if(document.getElementById(PAGES.history)?.classList.contains('active'))renderHistory()},500)});
 console.info('[HLGB] v'+V+' timeline de produção e checklist universal com eventos imutáveis');
