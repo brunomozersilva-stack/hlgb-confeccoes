@@ -15,3 +15,15 @@ for(const changes of [{value:70},{status:'Realizado'},{date:'2026-12-02'},{reali
 assert.equal(api.forecastLinkReview9815({...input,hubRows:[h.data,{id:'other',sourceId:'t'}]},true).reason,'competing-link');
 assert.equal(api.forecastLinkReview9815({...input,records:[n,t,{...h,data:{...h.data,sourceId:'t'}}]},true).reason,'already-marked');
 (async()=>{const deps={allowed:()=>true,pending:async()=>[],canonical:()=>[n.data],read:async(m)=>m==='projectionInvoices'?[n]:m==='finance'?[t]:[h],hubs:async()=>[h]};assert.equal((await api.forecastLinkCloud9815(input,deps)).state,'link-review-only');assert.equal((await api.forecastLinkCloud9815(input,{...deps,hubs:async()=>[{...h,revision:3}]})).reason,'hub-changed');console.log('PASS explicit forecast review, no guessed links, no writes')})().catch(e=>{console.error(e);process.exitCode=1});
+
+const alloc=[{noteId:'n',titleId:'t',titleRevision:4,beforeCents:8000}];
+const coverage=(hs=[h],ps=[],ts=[t])=>api.forecastCoverage9974(alloc,ts,hs,ps);
+assert.equal(coverage().rows[0].state,'one-candidate-review');
+assert.equal(coverage([]).rows[0].state,'no-exact-candidate');
+assert.equal(coverage([h,rec('hubFinanceEntries','j',{flow:'Entrada',status:'Previsto',value:80,date:'2026-12-01'})]).rows[0].state,'multiple-candidates-review');
+assert.equal(coverage([h],['hubFinanceEntries::h']).rows[0].state,'no-exact-candidate');
+assert.equal(coverage([h],['finance::t']).state,'unavailable');
+assert.equal(coverage([{...h,data:{...h.data,sourceId:'t'}}]).rows[0].state,'existing-link-review');
+assert.equal(coverage([h],[],[{...t,revision:5}]).state,'unavailable');
+assert.equal(coverage([{...h,data:{...h.data,value:81}}]).rows[0].state,'no-exact-candidate');
+assert.equal(coverage().canWrite,false);
