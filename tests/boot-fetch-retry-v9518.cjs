@@ -23,4 +23,13 @@ assert(!/localStorage\.clear\(/.test(loader));
 assert.match(loader,/!personnelFiles9906\.has\(f\)/);
 assert.match(loader,/function lazyPersonnel9906\(config\)/);
 assert.match(loader,/dossierConfig9893\+personnelConfig9906\+appendFiles/);
+// The list shown in the report is bounded, but essential failures must never be truncated.
+const start=loader.indexOf('const bootCompleted='),end=loader.indexOf(';/* v98.44',start);
+assert(start>=0&&end>start);const markup=new Function(loader.slice(start,end)+';return bootCompleted')();
+const block=markup.match(/<script>([\s\S]*?)<\/script>/i)[1];
+const critical='release-save-transport-v9320.js',optional=Array.from({length:35},(_,i)=>'optional-'+i+'.js');
+const storage={};const win={doLogin(){},hlgbLoginConfirmGate9407:{confirm(){}},__HLGB_BOOT_FAILED_FILES_9477:[...optional,critical],hlgbBootWarn9477(){this.warned=true}};
+vm.runInNewContext(block,{window:win,sessionStorage:{setItem(k,v){storage[k]=JSON.parse(v)}},document:{documentElement:{classList:{remove(){throw Error('gate must remain locked')}}}}});
+assert.match(win.__HLGB_BOOT_ERROR_9477,/essenciais/);assert.equal(win.warned,true);assert(storage.hlgb_boot_failure_v9478.failedFiles.includes(critical));
+assert.match(loader,/revisionLookupMs:p.revisionLookupMs/);assert.match(loader,/baseRequests:p.baseRequests/);
 console.log('PASS v95.18: boot loader compiles, retries safely, supports cached main file and includes diagnostics.');
