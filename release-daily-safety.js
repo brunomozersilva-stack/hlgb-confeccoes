@@ -175,16 +175,16 @@ async function runDailyAudit(){
   return {audit,sync,backupMeta:{date:backup.date,createdAt:backup.createdAt,appVersion:backup.appVersion},
     remoteBackupMeta:remoteBackup?{date:remoteBackup.date,createdAt:remoteBackup.createdAt,parts:remoteBackup.parts,bytes:remoteBackup.bytes,complete:remoteBackup.complete}:null,summary};
 }
-async function buildSupportPackage(){
+async function buildSupportPackage(options={}){
   // O pacote de suporte precisa medir o estado atual. Nunca reutiliza uma auditoria
   // antiga/futura só porque ela ficou no histórico local ou veio de outra sessão.
   let audit=null;
   if(window.hlgbInternalAuditor?.run){
-    try{audit=await window.hlgbInternalAuditor.run('full',true)}catch(e){console.warn('[HLGB daily] auditoria atual do pacote',e)}
+    try{audit=await window.hlgbInternalAuditor.run('full',options.readOnly===true?false:true)}catch(e){console.warn('[HLGB daily] auditoria atual do pacote',e)}
   }
-  if(!audit)audit=window.hlgbInternalAuditor?.latest?.()||null;
+  if(!audit&&options.readOnly!==true)audit=window.hlgbInternalAuditor?.latest?.()||null;
   const sync=window.hlgbInternalAuditor?.buildSyncDiagnostic?await window.hlgbInternalAuditor.buildSyncDiagnostic():null;
-  const backup=await getTodayBackup()||await createBackup();
+  const backup=await getTodayBackup()||(options.readOnly===true?null:await createBackup());
   const remote=await getRemoteBackupStatus().catch(()=>null);
   const last=readLast();
   const pkg={
@@ -199,11 +199,11 @@ async function buildSupportPackage(){
     syncPendingTotal:Number(sync?.summary?.normalizedPending||0)+Number(sync?.summary?.walLocalStorage||0)+Number(sync?.summary?.walIndexedDb||0),
     audit,
     sync,
-    backupMeta:{date:backup.date,createdAt:backup.createdAt,appVersion:backup.appVersion},
+    backupMeta:backup?{date:backup.date,createdAt:backup.createdAt,appVersion:backup.appVersion}:null,
     remoteBackupMeta:remote?{date:remote.date,createdAt:remote.createdAt,parts:remote.parts,bytes:remote.bytes,complete:remote.complete}:null,
     instructions:'Enviar este arquivo ao ChatGPT para análise do HLGB. Não contém senha/token e não inclui o conteúdo completo do backup.'
   };
-  downloadJson('HLGB-PACOTE-DIARIO-'+day()+'.json',pkg);
+  if(options.download!==false)downloadJson('HLGB-PACOTE-DIARIO-'+day()+'.json',pkg);
   return pkg;
 }
 function readLast(){try{return JSON.parse(localStorage.getItem(KEY_LAST)||'null')}catch(e){return null}}
@@ -217,7 +217,7 @@ function renderStatus(summary=readLast()){
   box.innerHTML='<h3 style="margin-top:0">🛡️ Segurança diária HLGB</h3>'+
     (ok?'<div class="cards"><div class="card"><small>Última varredura</small><strong>'+escSafe(summary.date)+'</strong></div><div class="card"><small>Resultado</small><strong>'+escSafe(summary.result||'-')+'</strong></div><div class="card"><small>Telas verificadas</small><strong>'+Number(summary.pagesChecked||0)+'</strong></div><div class="card"><small>Atenções / Falhas</small><strong>'+Number(summary.warn||0)+' / '+Number(summary.fail||0)+'</strong></div><div class="card"><small>Backup externo</small><strong>'+(summary.remoteBackupOk?'☁️ OK':'⚠️ Pendente')+'</strong></div></div>':'<div class="sub">A varredura diária ainda não foi concluída hoje.</div>')+
     '<div class="sub">Pendências (registros + WAL local + IndexedDB): <b>'+Number(summary?.pendingSync||0)+'</b>. O resultado diário é da última varredura; exportações posteriores têm auditoria atual separada.</div>'+ 
-    '<div class="toolbar" style="margin-top:10px"><button class="primary" onclick="hlgbDailySafetyRunNow()">🛡️ Rodar varredura agora</button><button class="secondary" onclick="hlgbDailySafetyPackage()">📦 Baixar pacote diário</button><button class="secondary" onclick="hlgbDailySafetyBackup()">💾 Baixar backup de hoje</button><button class="secondary" onclick="hlgbDailySafetyRemoteBackup()">☁️ Fazer backup externo agora</button></div>'+
+    '<div class="toolbar" style="margin-top:10px"><button class="primary" onclick="hlgbDailySafetyRunNow()">🛡️ Rodar varredura agora</button><button class="secondary" onclick="hlgbDailySafetyPackage()">📦 Baixar diagnóstico completo</button><button class="secondary" onclick="hlgbDailySafetyBackup()">💾 Baixar backup de hoje</button><button class="secondary" onclick="hlgbDailySafetyRemoteBackup()">☁️ Fazer backup externo agora</button></div>'+
     '<div class="sub">A auditoria automática diária roda em segundo plano e não troca de tela. A varredura visual completa fica disponível manualmente no Auditor / Testes. O backup automático fica guardado localmente neste navegador por até '+KEEP+' dias e também na nuvem do HLGB por até '+REMOTE_KEEP+' dias.</div>';
 }
 function showAlert(summary){
@@ -248,7 +248,7 @@ window.hlgbDailySafetyRunNow=async function(){
   if(userBusy()&&!confirm('Há um campo/modal em uso. A auditoria sistêmica não troca de tela, mas é melhor concluir a edição antes. Continuar?'))return;
   try{const b=await createBackup();await createRemoteBackup(b);await runDailyAudit();alert('Auditoria diária concluída sem trocar de tela.')}catch(e){alert('Não foi possível concluir a varredura diária.\n\n'+sid(e?.message||e))}
 };
-window.hlgbDailySafetyPackage=async function(){try{await buildSupportPackage()}catch(e){alert('Não foi possível preparar o pacote diário.\n\n'+sid(e?.message||e))}};
+window.hlgbDailySafetyPackage=async function(){try{if(window.hlgbUnifiedDiagnostics9982)return await window.hlgbUnifiedDiagnostics9982.click();await buildSupportPackage()}catch(e){alert('Não foi possível preparar o pacote diário.\n\n'+sid(e?.message||e))}};
 window.hlgbDailySafetyBackup=async function(){try{await exportBackup()}catch(e){alert('Não foi possível baixar o backup.\n\n'+sid(e?.message||e))}};
 window.hlgbDailySafetyRemoteBackup=async function(){try{const b=await getTodayBackup()||await createBackup();const r=await createRemoteBackup(b);alert('Backup externo confirmado na nuvem.\n\nData: '+r.date+'\nPartes: '+r.parts)}catch(e){alert('Não foi possível fazer o backup externo.\n\n'+sid(e?.message||e))}};
 window.hlgbDailySafety={VERSION:V,createBackup,getTodayBackup,listBackups,createRemoteBackup,getRemoteBackupStatus,runDailyAudit,buildSupportPackage,ensureToday};

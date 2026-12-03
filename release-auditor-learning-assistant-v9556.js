@@ -134,6 +134,7 @@ function pack(){
 }
 function download(){
  if(!auth())return false;
+ if(window.hlgbUnifiedDiagnostics9982)return window.hlgbUnifiedDiagnostics9982.click();
  try{const data=pack(),blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download='hlgb-assistente-diagnostico-'+new Date().toISOString().slice(0,10)+'.json';
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);return true;

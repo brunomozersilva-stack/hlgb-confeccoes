@@ -248,6 +248,7 @@ function hygieneRender9503(report){
   status.textContent=removed+' recurso(s) de CacheStorage removido(s). '+failed+' falha(s). Não limpa cache HTTP nem dados locais. Não atualize uma aba com WAL pendente.';
  });
  panel.querySelector('#hlgbHygieneDownload9503')?.addEventListener('click',()=>{
+  if(window.hlgbUnifiedDiagnostics9982)return window.hlgbUnifiedDiagnostics9982.click();
   const json=JSON.stringify(report,null,2),blob=new Blob([json],{type:'application/json;charset=utf-8'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download='HLGB-HIGIENE-CODIGO-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
@@ -255,7 +256,7 @@ function hygieneRender9503(report){
  });
  return true;
 }
-async function hygieneRun9503(){
+async function hygieneRun9503(options={}){
  const authority=scan(),sourceRows=await hygieneSources9503(),code=hygieneCodeFindings9503(sourceRows);
  const m=window.hlgbAuditorScriptMultiplicity9438?.snapshot?.();
  const duplicates=m?.executionDuplicates||authority.scriptInventory.counts.filter(x=>x.dom>1);
@@ -267,7 +268,7 @@ async function hygieneRun9503(){
   deepChains:deep,authorityConflicts:(authority.consolidationPlan||[]).filter(x=>x.conflict).map(x=>({id:x.id,present:x.present,runtimeExpected:x.runtimeValue,runtimeObserved:x.runtimeObserved,markerEvidence:x.markerEvidence})),
   boot:hygieneBootEvidence9505(),cache:await hygieneCachePreview9503()};
  report.reviewPriorities=hygieneEvidencePlan9505(report);
- hygieneLast9503=report;hygieneRender9503(report);return report;
+ hygieneLast9503=report;if(options.render!==false)hygieneRender9503(report);return report;
 }
 
 window.hlgbAuditorAuthorityScan9374=function(){const r=scan();panel(r);window.hlgbAuditorAuthority9374.last=r;return r};

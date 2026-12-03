@@ -613,13 +613,14 @@ function makeReport(){
 function renderReportTab(){
   const body=document.getElementById('hlgbDgBody');if(!body)return;
   const report=makeReport();
-  body.innerHTML='<div class="panel"><h3 style="margin-top:0">Relatório pronto para enviar ao ChatGPT</h3><div class="sub">O texto inclui erros abertos e sugestões pendentes. Credenciais reconhecíveis são removidas automaticamente.</div><div class="toolbar" style="margin-top:10px"><button class="primary" onclick="hlgbDiagnosticsCopyReport()">📋 Copiar relatório</button><button class="secondary" onclick="hlgbDiagnosticsDownloadReport()">⬇️ Baixar .txt</button></div><textarea id="hlgbDgReportText" class="hlgb-dg-report" readonly>'+esc(report)+'</textarea></div>';
+  body.innerHTML='<div class="panel"><h3 style="margin-top:0">Relatório pronto para enviar ao ChatGPT</h3><div class="sub">O texto inclui erros abertos e sugestões pendentes. Credenciais reconhecíveis são removidas automaticamente.</div><div class="toolbar" style="margin-top:10px"><button class="primary" onclick="hlgbDiagnosticsCopyReport()">📋 Copiar relatório</button><button class="secondary" onclick="hlgbDiagnosticsDownloadReport()">⬇️ Baixar diagnóstico completo</button></div><textarea id="hlgbDgReportText" class="hlgb-dg-report" readonly>'+esc(report)+'</textarea></div>';
 }
 window.hlgbDiagnosticsCopyReport=async function(){
   const t=document.getElementById('hlgbDgReportText')?.value||makeReport();
   try{await navigator.clipboard.writeText(t);alert('Relatório copiado. Agora é só colar na conversa de manutenção.')}catch(e){const el=document.getElementById('hlgbDgReportText');if(el){el.select();document.execCommand('copy');alert('Relatório copiado.')}}
 };
 window.hlgbDiagnosticsDownloadReport=function(){
+  if(window.hlgbUnifiedDiagnostics9982)return window.hlgbUnifiedDiagnostics9982.click();
   const t=document.getElementById('hlgbDgReportText')?.value||makeReport(),blob=new Blob([t],{type:'text/plain;charset=utf-8'}),a=document.createElement('a');
   a.href=URL.createObjectURL(blob);a.download='HLGB-RELATORIO-MANUTENCAO-'+new Date().toISOString().slice(0,10)+'.txt';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
 };

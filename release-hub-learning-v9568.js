@@ -128,6 +128,7 @@ function packageJson(){
 }
 function download(){
  if(!authorized())return false;
+ if(window.hlgbUnifiedDiagnostics9982)return window.hlgbUnifiedDiagnostics9982.click();
  try{
   learn();const json=JSON.stringify(packageJson(),null,2),blob=new Blob([json],{type:'application/json;charset=utf-8'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;

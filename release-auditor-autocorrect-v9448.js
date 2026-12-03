@@ -52,8 +52,41 @@ function walGuardEvidence9719(){
   return {observed:valid,state,probes:count(x.probes),entryCount:valid?count(x.entryCount):null,indexedDbOnly:valid?count(x.indexedDbOnly):null,pendingRouteIdentities:pendingRoutes,loadBlocked:count(x.loadBlocked),protectedIncoming:count(x.protectedIncoming),source:'cached-local-observation',remoteConfirmed:false};
  }catch(_){return {observed:false,state:'unavailable',remoteConfirmed:false}}
 }
-function upgradeReport(raw,out,diag,prep){const src=clone(raw||{})||{};const report={...src,kind:'hlgb_autocorrect_report',version:V,appVersion:sid(window.HLGB_RELEASE_VERSION||V),generatedAt:nowIso(),run:clone(out),productionResidual:clone(diag),cutMaterialsEvidence9711:cutMaterialsEvidence9711(),separationDockEvidence9715:separationDockEvidence9715(),walGuardEvidence9719:walGuardEvidence9719(),dependencyPreparation:clone(prep)};try{localStorage.setItem(REPORT_KEY,JSON.stringify(report))}catch(e){}state.lastReport=clone(report);return report}
-function downloadReport(report){try{const data=report||state.lastReport;if(!data)return false;const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='hlgb-auditor-autocorretor-'+sid(data?.run?.runId||Date.now()).replace(/[^a-z0-9_-]/gi,'_')+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1200);return true}catch(e){state.lastError=sid(e?.message||e);return false}}
+function upgradeReport(raw,out,diag,prep){const src=clone(raw||{})||{};const report={...src,kind:'hlgb_autocorrect_report',version:V,appVersion:sid(window.HLGB_RELEASE_VERSION||V),generatedAt:nowIso(),run:clone(out),productionResidual:clone(diag),cutMaterialsEvidence9711:cutMaterialsEvidence9711(),separationDockEvidence9715:separationDockEvidence9715(),walGuardEvidence9719:walGuardEvidence9719(),dependencyPreparation:clone(prep)};try{localStorage.setItem(REPORT_KEY,JSON.stringify(report))}catch(e){}state.lastReport=clone(report);reportOwner9982=contingencyActor9915();return report}
+
+let unifiedBusy9982=false,reportOwner9982='';
+async function unifiedReport9982(progress=()=>{}){
+ const owner=contingencyActor9915(),active=()=>authReady()&&!!owner&&owner===contingencyActor9915();
+ if(!active()||unifiedBusy9982)throw Error('Entre no HLGB ou aguarde a coleta atual.');
+ unifiedBusy9982=true;
+ try{
+  const sections={};const capture=async(name,fn)=>{if(!active())throw Error('Sessão alterada.');progress(name);try{const data=await fn();if(!active())throw Error('Sessão alterada.');sections[name]={state:data==null||data.unavailable===true?'unavailable':data.auditCompleted===false||data.executionFailed===true?'incomplete':'collected',collectedAt:nowIso(),data:data??null}}catch(e){if(!active())throw Error('Sessão alterada.');sections[name]={state:'unavailable',collectedAt:nowIso(),error:sid(e?.message||e).slice(0,240)}}};
+  await capture('auditorAutocorretor',()=>reportOwner9982===owner&&state.lastReport?clone(state.lastReport):null);
+  await capture('pacoteDiario',()=>window.hlgbDailySafety?.buildSupportPackage?.({download:false,readOnly:true}));
+  await capture('walConferencia',async()=>{const v=await reviewWalAll9593();return {kind:'hlgb_wal_read_only_remote_review',version:'95.93',...v,removed:0,explanation:'Comparação não é ACK. Nenhuma operação removida.'}});
+  await capture('higieneCodigo',()=>window.hlgbAuditorAuthority9374?.hygiene?.({render:false}));
+  await capture('aprendizadoAuditor',()=>window.hlgbAuditorLearningAssistant9556?.pack?.());
+  await capture('aprendizadoHub',()=>window.hlgbHubLearning9568?.status?.().authorized===true?window.hlgbHubLearning9568.packageJson():null);
+  await capture('saudeBot',async()=>{const api=window.hlgbHourlyHealthPanel9541;if(!api)return null;await api.refresh?.();return api.report?.()||null});
+  await capture('integridadeFinanceira',()=>financeIntegrity9981());
+  await capture('vinculosFinanceiroNotas',()=>financeReview9919());
+  await capture('centralErrosMelhorias',()=>window.hlgbDiagnosticsCenter?.makeReport?.()||null);
+  if(!active())throw Error('Sessão alterada.');
+  const states=Object.values(sections);return {kind:'hlgb_unified_diagnostic_report',version:'99.82',generatedAt:nowIso(),appVersion:sid(window.HLGB_RELEASE_VERSION||''),readOnlyCollection:true,sections,summary:{sources:states.length,collected:states.filter(x=>x.state==='collected').length,unavailable:states.filter(x=>x.state!=='collected').length},limitations:['Coleta não equivale a teste operacional nem executa correções.','Relatório anterior do autocorretor identificado pela sessão.','WAL pode conter dados comerciais; compartilhe somente em canal privado.','Ausência de evidência não significa sucesso.']};
+ }finally{unifiedBusy9982=false}
+}
+async function downloadUnified9982(progress){
+ const owner=contingencyActor9915(),data=await unifiedReport9982(progress);if(!authReady()||owner!==contingencyActor9915())throw Error('Sessão alterada.');
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='HLGB-DIAGNOSTICO-COMPLETO-'+nowIso().replace(/[:.]/g,'-')+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);return data;
+}
+function unifiedClick9982(){return downloadUnified9982().catch(e=>{if(authReady())alert('Diagnóstico não concluído: '+sid(e?.message||e));return false})}
+function mountUnified9982(host){if(!authReady()||!contingencyActor9915()||!host||typeof host.appendChild!=='function'||host.querySelector?.('#hlgbUnifiedReport9982'))return;
+ const box=document.createElement('section'),b=document.createElement('button'),status=document.createElement('p');box.className='panel';b.id='hlgbUnifiedReport9982';b.type='button';b.className='primary';b.textContent='Baixar diagnóstico completo (JSON)';status.setAttribute('role','status');status.textContent='Um único arquivo com Auditor, WAL, higiene, aprendizado, saúde, pacote diário e finanças. Não altera dados comerciais.';box.appendChild(b);box.appendChild(status);host.appendChild(box);
+ b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{const d=await downloadUnified9982(name=>{status.textContent='Coletando '+name+'…'});status.textContent='Arquivo gerado: '+d.summary.collected+' fontes coletadas de '+d.summary.sources+'. '+d.summary.unavailable+' incompletas ou indisponíveis.'}catch(e){status.textContent='Coleta não concluída: '+sid(e?.message||e)}finally{b.disabled=false}};
+}
+window.hlgbUnifiedDiagnostics9982={build:unifiedReport9982,download:downloadUnified9982,click:unifiedClick9982,mount:mountUnified9982};
+
+function downloadReport(report){if(authReady()&&contingencyActor9915()){unifiedClick9982();return true}try{const data=report||state.lastReport;if(!data)return false;const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='hlgb-auditor-autocorretor-'+sid(data?.run?.runId||Date.now()).replace(/[^a-z0-9_-]/gi,'_')+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1200);return true}catch(e){state.lastError=sid(e?.message||e);return false}}
 const esc=v=>sid(v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 /* v94.83: diagnósticos observados, nunca declarar testes operacionais executados só
    porque o usuário abriu o Hub; clique, RPC, ACK e releitura são etapas distintas. */
@@ -288,6 +321,7 @@ function render(summary){const host=document.getElementById('hlgbAuditorResult')
   const section=document.createElement('section'),button=document.createElement('button'),out=document.createElement('p');button.type='button';button.textContent='Conferir vínculos Financeiro → Projeção (somente leitura)';out.setAttribute('role','status');out.textContent='Consulta os identificadores e revisões sem restaurar notas nem alterar pagamentos.';section.append(button,out);c.appendChild(section);
   button.onclick=async()=>{button.disabled=true;out.textContent='Consultando vínculos atuais…';try{const r=await financeReview9919();out.textContent='Situação: '+sid(r.state)+' · '+sid(r.checked)+' conferidos · '+sid(r.unverified)+' sem prova suficiente. Nenhum pagamento alterado.';const labels={'projection-logically-deleted':'Nota excluída logicamente','projection-not-returned':'Nota não retornada (não prova exclusão)','projection-active':'Nota ativa na nuvem','finance-deleted':'Financeiro excluído logicamente','finance-not-returned':'Financeiro não retornado','link-unverified':'Vínculo sem identidade comprovada','projection-identity-unverified':'Identidade da nota não comprovada'};for(const x of r.items||[]){const row=document.createElement('p');row.textContent='Financeiro '+sid(x.financeId)+(x.projectionId?' → nota '+sid(x.projectionId):'')+' · '+(labels[x.state]||'Sem classificação')+(x.paid?' · pago':'')+(x.projectionRevision?' · revisão '+sid(x.projectionRevision):'');out.appendChild(row)}}catch(_){out.textContent='Conferência não concluída. Nenhum pagamento alterado.'}finally{button.disabled=false}};
  }
+ mountUnified9982(c);
  const b=c.querySelector?.('#hlgbWalEvidenceExport9494')||null;
  if(b)b.addEventListener('click',async()=>{
   const output=c.querySelector('#hlgbWalEvidenceExportStatus9494');b.disabled=true;
@@ -319,7 +353,7 @@ function render(summary){const host=document.getElementById('hlgbAuditorResult')
      '</ul></details><button type="button" id="hlgbWalReviewDownload9593" class="secondary">'+
      '📄 Baixar relatório da comparação (sem dados de negócio)</button>';
     detail.querySelector('#hlgbWalReviewDownload9593')?.addEventListener('click',()=>{
-     try{downloadWalReview9593(result)}
+     try{if(authReady()&&contingencyActor9915())unifiedClick9982();else downloadWalReview9593(result)}
      catch(e){if(label)label.textContent='❌ '+sid(e.message||e)}
     });
    }
@@ -361,12 +395,12 @@ async function run(opts={}){
   let p=prep?.basePreparation,depth=0;while(p&&depth++<8){if(p.recordLearningIsolation?.storageError){const iso=p.recordLearningIsolation;failure.storageError=iso.storageError;failure.archiveRecovery=clone(iso.archiveRecovery||null);failure.storageCapacity9922=clone(iso.storageCapacity9922||null);break}p=p.basePreparation}
   out.readOnlyContingency=await readOnlyContingency9915(prep);
  }if(!authReady()||contingencyActor9915()!==actor9915)return false;
- const report={kind:'hlgb_autocorrect_report',version:V,generatedAt:nowIso(),auditCompleted:false,executionFailed:true,run:clone(out),failure,readOnlyContingency:clone(out.readOnlyContingency||null)};state.lastReport=clone(report);if(failure.storageError!=='quota-exceeded'){try{localStorage.setItem(REPORT_KEY,JSON.stringify(report))}catch(_){}}state.lastSummary=clone(out);if(opts.render!==false)render(out);if(opts.download===true)downloadReport(report);return out}
+ const report={kind:'hlgb_autocorrect_report',version:V,generatedAt:nowIso(),auditCompleted:false,executionFailed:true,run:clone(out),failure,readOnlyContingency:clone(out.readOnlyContingency||null)};state.lastReport=clone(report);reportOwner9982=contingencyActor9915();if(failure.storageError!=='quota-exceeded'){try{localStorage.setItem(REPORT_KEY,JSON.stringify(report))}catch(_){}}state.lastSummary=clone(out);if(opts.render!==false)render(out);if(opts.download===true)downloadReport(report);return out}
  finally{state.running=false}
 }
 async function activate(reason='post-auth'){if(!authReady())return false;stamp();const p=await prepare(reason);return !!p.ok}
 window.addEventListener?.('hlgb:authenticated',()=>{state.lastWalReview9593=null;state.lastWalReviewOwner9918=null;setTimeout(()=>activate('authenticated-event'),0)});
-window.addEventListener?.('hlgb:logout',()=>{state.lastWalReview9593=null;state.lastWalReviewOwner9918=null});
+window.addEventListener?.('hlgb:logout',()=>{reportOwner9982='';state.lastWalReview9593=null;state.lastWalReviewOwner9918=null});
 window.hlgbAuditorAutoCorrect9448={version:V,state,run,prepare,ensureBase,ensureResidual,render,downloadReport,exportWalPayload:exportWalPayload9494,readWalIndexedDb:readWalIndexedDb9494,
  financeReview9919,financeIntegrity9981,integritySummary9981,reviewWalAll9593,downloadWalReview9593,summarizeRouteDuplicates9595,summarizeWalModules9708,cutMaterialsEvidence9711,separationDockEvidence9715,walGuardEvidence9719,reportStamp:()=>authReady()&&state.lastReport?.run?.runId?JSON.stringify([state.lastReport.run.runId,state.lastReport.generatedAt||'',state.lastReport.auditCompleted,state.lastReport.run.executionFailed]):null,exportReport:()=>clone(state.lastReport),status:()=>({...state,authReady:authReady(),baseReady:baseReady(),residualReady:residualReady()})};
 stamp();if(authReady())setTimeout(()=>activate('loaded-after-auth'),0);console.info('[HLGB] v'+V+' Auditor pronto · prova residual de Produção antes da classificação');
