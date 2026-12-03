@@ -4,6 +4,8 @@ on:
     paths:
       - 'release-note-receipts-v9576.js'
       - 'release-acerto-returns-v9565.js'
+      - 'release-wal-confirmed-replay-v9333.js'
+      - 'tests/note-pending-payment-recovery-v10000.cjs'
       - 'tests/note-receipt-confirmation-v9996.cjs'
       - '.github/workflows/note-receipt-confirmation-v9996.yml'
   workflow_dispatch:
@@ -19,4 +21,4 @@ jobs:
           node-version: '22'
       - run: node --check release-note-receipts-v9576.js
       - run: node --check release-acerto-returns-v9565.js
-      - run: node --test tests/note-receipt-confirmation-v9996.cjs
+      - run: node --test tests/note-receipt-confirmation-v9996.cjs tests/note-pending-payment-recovery-v10000.cjs
