@@ -26,6 +26,7 @@
    for(const id of ids)add(id,[c.id,c.cutNumber,c.status,c.cutterName,c.cutter2Name,...(grades.get(id)||[])]);
   }
   if(opts.modules?.includes('production'))for(const r of uniqueRecords(db.production))add(sid(r.productId||r.product_id),[r.id,r.productionLocationName,r.factionName,r.stage,r.color,r.size]);
+  if(opts.modules?.includes('defectReturns'))for(const r of uniqueRecords(db.defectReturns))add(sid(r.productId||r.product_id),[r.id,r.locationName,r.reason,r.color,r.size,r.action,r.status]);
   if(opts.materialsAllowed===true){const mats=new Map(uniqueRecords(db.materials).map(m=>[sid(m.id),m]));for(const p of uniqueRecords(db.products))for(const m of list(p.materials))add(sid(p.id),[m.name,m.materialName,mats.get(sid(m.materialId||m.id))?.name]);}
   }
   const rows=[];
@@ -46,8 +47,8 @@
   if(opts.allowed!==true)return {state:'forbidden',rows:[],total:0,issues:[]};
   const pid=sid(productId),products=list(db?.products).filter(x=>live(x)&&sid(x.id)===pid);
   if(!pid||products.length!==1)return {state:'product-review',rows:[],total:0,issues:['product-id-missing-or-duplicate']};
-  const rows=[],issues=[],sources=['orders','cuts','production','factions','materialChecklists','factionPayments'],counts=new Map();
-  const selected=new Set(['orders','cuts','production','factions','materialChecklists','factionPayments'].filter(k=>opts.modules?.includes(k)&&(k!=='factionPayments'||opts.financialAllowed!==false)));
+  const rows=[],issues=[],sources=['orders','cuts','production','factions','materialChecklists','factionPayments','defectReturns'],counts=new Map();
+  const selected=new Set(['orders','cuts','production','factions','materialChecklists','factionPayments','defectReturns'].filter(k=>opts.modules?.includes(k)&&(k!=='factionPayments'||opts.financialAllowed!==false)));
   const orders=new Map();if(selected.has('orders'))for(const o of list(db.orders).filter(live)){const id=sid(o.id);orders.set(id,orders.has(id)?null:o)}
   for(const source of sources){if(!selected.has(source))continue;if(!Array.isArray(db[source])){issues.push('source-unavailable:'+source);continue}for(const r of db[source].filter(live)){const id=sid(r.id),key=source+':'+id;counts.set(key,(counts.get(key)||0)+1)}}
   const q=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:typeof v==='string'&&/^\d+(?:\.\d+)?$/.test(v)&&Number.isFinite(Number(v))?Number(v):null;
@@ -72,6 +73,13 @@
     const qty=mixed?null:source==='orders'?(amount.every(v=>v!==null)?amount.reduce((s,v)=>s+v,0):null):q(source==='cuts'?r.pieces??r.done:source==='production'?r.done:source==='factions'?r.sent??r.quantity:r.qty??r.quantity??r.pieces);
     const day=date(source==='cuts'?r.finishedAt||r.date||r.createdAt:source==='factionPayments'?r.paymentDate||r.date||r.createdAt:r.date||r.assignedAt||r.sentAt||r.receivedAt||r.createdAt);
     const row={eventId:key,source,sourceId:id,orderId:oid||null,date:day||null,status:sid(r.status),quantity:qty,grade:source==='orders'?relevant.map(g=>({color:sid(g.color),size:sid(g.size),qty:q(g.qty??g.quantity??g.pieces)})):grade.map(g=>({color:sid(g.color),size:sid(g.size),qty:q(g.qty??g.quantity)})),destination:source==='factions'?sid(r.name||r.factionName):source==='production'?sid(r.productionLocationName):source==='orders'?sid(r.client):source==='materialChecklists'?sid(r.destinationName):'',actor:source==='cuts'?unique([r.cutterName,r.cutter2Name,r.infestadorName].map(sid)).join(' · '):source==='materialChecklists'?sid(r.receivedBy):'',paidAmount:source==='factionPayments'?q(r.paidAmount):null,estimatedAmount:source==='factionPayments'?q(r.value):null,document:source==='factionPayments'&&!!r.receiptPdfV9566,quality:'local-record'};
+    if(source==='defectReturns'){
+     row.destination=sid(r.locationName);row.reason=sid(r.reason);row.action=sid(r.action);
+     row.corrected=q(r.correctedQty);
+     row.pending=norm(r.action)==='enviar para refazer'&&norm(r.status)!=='finalizado'?(qty!==null&&row.corrected!==null&&row.corrected<=qty?qty-row.corrected:null):norm(r.status)==='finalizado'||['abater','2ª escolha','descartar'].includes(norm(r.action))?0:null;
+     if(qty!==null&&row.corrected!==null&&row.corrected>qty)issues.push('invalid-defect-correction:'+id);
+     row.grade=r.color||r.size?[{color:sid(r.color),size:sid(r.size),qty}]:[];
+    }
     if(!day)issues.push('date-unavailable:'+source);
     rows.push(row);
    }
@@ -89,7 +97,7 @@
   if(t.state!=='local-observation')return {...t,unlinked:0};
   const q=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:typeof v==='string'&&/^\d+(?:\.\d+)?$/.test(v)&&Number.isFinite(Number(v))?Number(v):null;
   const maps=new Map();
-  for(const k of ['cuts','production','factions','materialChecklists','factionPayments','cutters','orders']){
+  for(const k of ['cuts','production','factions','materialChecklists','factionPayments','defectReturns','cutters','orders']){
    const m=new Map();for(const x of list(db?.[k]).filter(live)){const id=sid(x.id);if(id)m.set(id,m.has(id)?null:x)}maps.set(k,m);
   }
   const lookup=(k,id)=>maps.get(k)?.get(sid(id));
@@ -119,7 +127,7 @@
    if(matching(g,e)){g.events.push({...e,done:q(f.done),returned:q(f.returned)});factionLinks.set(e.sourceId,g)}else unlinked++;
   }
   // Never attach a checklist or a payment by date/name or order alone.
-  for(const e of t.rows.filter(e=>['materialChecklists','factionPayments'].includes(e.source))){
+  for(const e of t.rows.filter(e=>['materialChecklists','factionPayments','defectReturns'].includes(e.source))){
    const r=lookup(e.source,e.sourceId),refs=[];
    for(const [id,map] of [[sid(r?.cutId),groups],[sid(r?.productionId),productionLinks],[sid(r?.factionId),factionLinks]]){if(id)refs.push(map.get(id)||null)}
    const g=refs[0];if(refs.length&&g&&refs.every(v=>v===g)&&matching(g,e))g.events.push(e);else unlinked++;
