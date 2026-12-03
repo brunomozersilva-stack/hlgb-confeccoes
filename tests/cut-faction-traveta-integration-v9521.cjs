@@ -39,13 +39,14 @@ function mock(){
 }
 test('finished model is hidden but material preview uses actual grade; faction tools remain accessible',()=>{
  const t=mock();
- t.ctx.hlgbCutModelSplit.renderSplitPanel();
+ // The model builder is pure; physical tbody rendering is exercised by the browser suite.
+ const modelMarkup=()=>t.ctx.hlgbCutModelSplit.buildSplitPanel9987();
  t.ctx.hlgbFactionOperations9520.install();
  // The current faction UI intentionally loads results only after a typed search.
  t.elements.hlgbFactionOpsSearch9520.value='Cueca';
  t.ctx.hlgbFactionOperations9520.render();
- assert.match(t.elements.hlgbCutSplitPanel.innerHTML,/Conjunto/);
- assert.doesNotMatch(t.elements.hlgbCutSplitPanel.innerHTML,/<b>Cueca<\/b>/);
+ assert.match(modelMarkup(),/Conjunto/);
+ assert.doesNotMatch(modelMarkup(),/<b>Cueca<\/b>/);
  assert.match(t.elements.hlgbFactionOpsRows9520.innerHTML,/Graziano/);
  assert.match(t.elements.hlgbFactionOpsRows9520.innerHTML,/Cueca/);
  assert.match(t.elements.hlgbFactionOpsRows9520.innerHTML,/Trocar facção/);
@@ -60,7 +61,7 @@ test('finished model is hidden but material preview uses actual grade; faction t
  assert.match(t.modal.body,/Elástico/);
  assert.doesNotMatch(t.modal.body,/Chocolate/);
  t.ctx.hlgbToggleCutCompleted9519();
- assert.match(t.elements.hlgbCutSplitPanel.innerHTML,/<b>Cueca<\/b>/);
+ assert.match(modelMarkup(),/<b>Cueca<\/b>/);
  assert.equal(t.saves,0,'no database writes when merely rendering/previewing');
  assert.equal(t.db.cuts.length,2);
  assert.equal(t.db.factions[0].name,'Graziano');
