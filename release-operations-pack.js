@@ -377,7 +377,7 @@ function clearRouteReturns9985(stop,removeLines){
 }
 async function routeReturns9985(stop,loc,autoInclude){
  const host=stop?.querySelector('.ops-route-returns9985');if(!host||loc?.type!=='Facção')return;
- const owner=returnSession9985(),gen=(stop.__returnGeneration9985||0)+1;stop.__returnGeneration9985=gen;
+ const owner=returnSession9985(),gen=(stop.__returnGeneration9985||0)+1;stop.__returnGeneration9985=gen;if(!owner){host.textContent='Devoluções: sessão não confirmada.';return}
  const valid=()=>host.isConnected&&owner&&owner===returnSession9985()&&gen===stop.__returnGeneration9985&&stop.dataset.routeLocationKey9534===sid(loc.type)+'|'+sid(loc.id)&&routeLocationKey9778(routeResolveLocation9778(stop.querySelector('.ops-route-loc')))===routeLocationKey9778(loc);
  const previous=new Map([...host.querySelectorAll('[data-route-item9249]')].map(n=>[n.dataset.key,n.dataset.line]));
  // Retain known return lines even when a refresh is interrupted or the person changes.
@@ -1196,10 +1196,21 @@ function installAssistantGrade(){
 }
 
 /* ---------- DIAGNÓSTICO AUTOMÁTICO ---------- */
+let autoAuditTimer9985=null,autoAuditBusy9985=false;
 function scheduleAudit(){
- const KEY='hlgb_ops_last_auto_audit_9249',last=Number(localStorage.getItem(KEY)||0),due=12*60*60*1000;if(Date.now()-last<due)return;
- setTimeout(async()=>{try{if(window.hlgbInternalAuditor&&typeof window.hlgbInternalAuditor.run==='function'){const run=await window.hlgbInternalAuditor.run('full');if(run&&typeof window.hlgbInternalAuditor.saveRun==='function')await window.hlgbInternalAuditor.saveRun(run);localStorage.setItem(KEY,String(Date.now()))}else if(typeof window.hlgbAuditorRunFull==='function'){await window.hlgbAuditorRunFull();localStorage.setItem(KEY,String(Date.now()))}}catch(e){console.warn('[HLGB '+V+'] auditoria automática',e)}},4000);
+ const KEY='hlgb_ops_last_auto_audit_9249',last=Number(localStorage.getItem(KEY)||0),due=12*60*60*1000;
+ if(Date.now()-last<due||autoAuditTimer9985!==null||autoAuditBusy9985||window.__HLGB_AUTH_READY!==true)return;
+ const owner=routeActor9919();
+ autoAuditTimer9985=setTimeout(async()=>{
+  autoAuditTimer9985=null;if(window.__HLGB_AUTH_READY!==true||routeActor9919()!==owner)return;
+  if(document.hidden||document.querySelector('#modal.show')||document.activeElement?.matches?.('input,textarea,select')){scheduleAudit();return}
+  autoAuditBusy9985=true;
+  try{if(window.hlgbInternalAuditor&&typeof window.hlgbInternalAuditor.run==='function'){const run=await window.hlgbInternalAuditor.run('full',false);if(window.__HLGB_AUTH_READY===true&&routeActor9919()===owner&&run){if(typeof window.hlgbInternalAuditor.saveRun==='function')await window.hlgbInternalAuditor.saveRun(run);localStorage.setItem(KEY,String(Date.now()))}}}
+  catch(e){console.warn('[HLGB '+V+'] auditoria automática',e)}finally{autoAuditBusy9985=false}
+ },15000);
 }
+window.addEventListener?.('hlgb:authenticated',scheduleAudit);
+window.addEventListener?.('hlgb:logout',()=>{if(autoAuditTimer9985!==null)clearTimeout(autoAuditTimer9985);autoAuditTimer9985=null});
 
 /* ---------- BOOT ---------- */
 function refreshIncoming(module){

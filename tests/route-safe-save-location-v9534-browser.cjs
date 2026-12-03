@@ -63,6 +63,35 @@ const kind=process.env.HLGB_BROWSER||'chromium';
    await page.evaluate(()=>window.newRoute9249());
    return page;
   }
+  const returns=await fixture();
+  try{
+   await returns.evaluate(()=>{
+    window.__HLGB_AUTH_READY=true;window.cloudUser={id:'fixture-owner'};window.canOpenPage=()=>true;
+    const original=window.cloudRequest;const note=(id,faction,direction,model,num)=>({id,note_number:num,faction_id:faction,faction_name:faction==='ro'?'Roseli':'Luana',direction,status:'pending',reason:'Conserto',items:[{model,color:'Preto',size:'M',quantity:4}]});
+    window.cloudRequest=async(path,opts)=>{
+     if(path.startsWith('hlgb_faction_return_notes?'))return path.includes('faction_id=eq.ro')?[note('11111111-1111-1111-1111-111111111111','ro','carry','Devolução teste Roseli',1),note('22222222-2222-2222-2222-222222222222','ro','pickup','Buscar teste Roseli',2)]:[note('33333333-3333-3333-3333-333333333333','lu','pickup','Buscar teste Luana',3)];
+     if(path.includes('module=eq.production'))return db.production.filter(p=>path.includes('=eq.'+p.factionId)).map(p=>({entity_id:p.id,data:structuredClone(p),deleted_at:null}));
+     return original(path,opts);
+    };window.addRouteStop9249();
+   });
+   const stop=returns.locator('.ops-route-stop').first();
+   await stop.locator('.ops-route-loc').selectOption('0');
+   await stop.getByText('Devoluções pendentes · 2').waitFor();
+   assert.match(await stop.locator('.ops-route-carry').inputValue(),/Devolução teste Roseli/);
+   assert.match(await stop.locator('.ops-route-pickup').inputValue(),/Buscar teste Roseli/);
+   const note=stop.locator('[data-source="faction-return"]').filter({hasText:'Buscar teste Roseli'});
+   await note.getByRole('button',{name:'Retirar da rota'}).click();
+   await stop.getByRole('button',{name:'Atualizar devoluções'}).click();
+   await stop.getByText('Devoluções pendentes · 2').waitFor();
+   assert.doesNotMatch(await stop.locator('.ops-route-pickup').inputValue(),/Buscar teste Roseli/);
+   const old=await stop.locator('.ops-route-carry').inputValue();await stop.locator('.ops-route-carry').fill(old+'\nAnotação manual');
+   await stop.locator('.ops-route-loc').selectOption('1');await stop.getByText('Devoluções pendentes · 1').waitFor();
+   assert.doesNotMatch(await stop.locator('.ops-route-carry').inputValue(),/Roseli/);
+   assert.match(await stop.locator('.ops-route-carry').inputValue(),/Anotação manual/);
+   assert.match(await stop.locator('.ops-route-pickup').inputValue(),/Buscar teste Luana/);
+   assert.equal(await returns.evaluate(()=>window.__sentRouteRows.length),0);
+   console.log('PASS '+kind+' — devoluções por facção, direção, retirada e mudança de parada');
+  }finally{await returns.close()}
   const first=await fixture();
   try{
    await first.evaluate(()=>window.addRouteStop9249());
