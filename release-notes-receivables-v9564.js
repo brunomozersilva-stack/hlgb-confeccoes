@@ -626,7 +626,7 @@ function hubLegacyReview9814(input,allowed){
   if(h.flow!=='Entrada')continue;
   const id=sid(h.id),status=h.status,amount=cents(h.value),day=status==='Realizado'?date(h.realizedAt):date(h.date);
   if(status==='Previsto')summary.planned++;else if(status==='Realizado')summary.realized++;else{summary.omitted++;continue}
-  const marker=!!sid(h.projectionInvoiceId).trim()||!!sid(h.sourceId).trim()||!!sid(h.sourceType).trim();
+  const marker=!!sid(h.projectionInvoiceId).trim()||!!sid(h.sourceId).trim()||!!sid(h.sourceType).trim()||!!h.clientForecastGroupV9975;
   const person=norm(h.person);
   if(marker)summary.marked++;else{summary.unlinked++;if(!person)summary.missingPerson++;if(unique&&person===name)summary.clientNameCandidates++}
   const issue=!id||counts.get(id)!==1||pending.has('hubFinanceEntries::'+id)||pending.has('hubFinanceEntries|'+id)||h.pendingSync===true||h.walPending===true||h.unverified===true||amount===null||!day;
@@ -659,7 +659,7 @@ function forecastLinkReview9815(input,allowed){
  if(p.state!=='preflight-only'||norm(n.data.status)!==norm(t.data.status))return fail('note-title-'+(p.reason||'status'));
  const row=h.data,hd=date(row.date),due=date(t.data.dueDate||n.data.dueDate);
  if(row.flow!=='Entrada'||row.status!=='Previsto'||sid(row.realizedAt).trim()||!hd||!due||hd!==due||exact(row.value)!==amount||row.pendingSync===true||row.walPending===true||row.unverified===true)return fail('forecast-shape');
- if(['projectionInvoiceId','sourceId','sourceType','clientId','clientForecastLinkV9815'].some(k=>row[k]!=null&&sid(row[k]).trim()))return fail('already-marked');
+ if(['projectionInvoiceId','sourceId','sourceType','clientId','clientForecastLinkV9815','clientForecastGroupV9975'].some(k=>row[k]!=null&&sid(row[k]).trim()))return fail('already-marked');
  const live=input.hubRows.filter(x=>x&&!x.deleted_at&&!x.deletedAt&&x.deleted!==true&&x._deleted!==true);
  if(live.filter(x=>sid(x.id)===hubId).length!==1||live.some(x=>sid(x.id)!==hubId&&(sid(x.projectionInvoiceId)===noteId||sid(x.sourceId)===sid(t.entity_id)||sid(x.clientForecastLinkV9815?.titleId)===sid(t.entity_id))))return fail('competing-link');
  const candidate={clientId,noteId,noteRevision:n.revision,titleId:sid(t.entity_id),titleRevision:t.revision,hubId,hubRevision:h.revision,amountCents:amount,dueDate:due,reason,evidence};
@@ -699,8 +699,8 @@ function forecastCoverage9974(allocations,titles,hubs,pendingIds){
  for(const a of allocations){
   const matches=titles.filter(t=>id(t.entity_id)===id(a.titleId)),t=matches[0];
   if(matches.length!==1||t.revision!==a.titleRevision||id(t.data.projectionInvoiceId)!==id(a.noteId)||!Number.isSafeInteger(a.beforeCents)||a.beforeCents<=0||cents(t.data.remaining)!==a.beforeCents||dirty('finance',id(a.titleId))||dirty('projectionInvoices',id(a.noteId)))return blocked();
-  const linked=hubs.filter(h=>id(h.data.projectionInvoiceId)===id(a.noteId)||id(h.data.sourceId)===id(a.titleId)||id(h.data.clientForecastLinkV9815?.titleId)===id(a.titleId));
-  const due=t.data.dueDate, candidates=day(due)?hubs.filter(h=>h.data.flow==='Entrada'&&h.data.status==='Previsto'&&!id(h.data.realizedAt).trim()&&!['sourceType','sourceId','projectionInvoiceId','clientId','clientForecastLinkV9815'].some(k=>h.data[k]!=null&&id(h.data[k]).trim())&&h.data.date===due&&cents(h.data.value)===a.beforeCents&&!dirty('hubFinanceEntries',id(h.entity_id))):[];
+  const linked=hubs.filter(h=>id(h.data.projectionInvoiceId)===id(a.noteId)||id(h.data.sourceId)===id(a.titleId)||id(h.data.clientForecastLinkV9815?.titleId)===id(a.titleId)||h.data.clientForecastGroupV9975?.noteIds?.includes(id(a.noteId))||h.data.clientForecastGroupV9975?.titleIds?.includes(id(a.titleId)));
+  const due=t.data.dueDate, candidates=day(due)?hubs.filter(h=>h.data.flow==='Entrada'&&h.data.status==='Previsto'&&!id(h.data.realizedAt).trim()&&!['sourceType','sourceId','projectionInvoiceId','clientId','clientForecastLinkV9815','clientForecastGroupV9975'].some(k=>h.data[k]!=null&&id(h.data[k]).trim())&&h.data.date===due&&cents(h.data.value)===a.beforeCents&&!dirty('hubFinanceEntries',id(h.entity_id))):[];
   rows.push({noteId:id(a.noteId),titleId:id(a.titleId),dueDate:day(due)?due:null,beforeCents:a.beforeCents,linkedIds:linked.map(h=>id(h.entity_id)),candidateIds:candidates.map(h=>id(h.entity_id)),state:linked.length?'existing-link-review':!day(due)?'missing-due-date':candidates.length===0?'no-exact-candidate':candidates.length===1?'one-candidate-review':'multiple-candidates-review'});
  }
  return {state:'review-only',rows,canWrite:false};
@@ -720,6 +720,63 @@ async function browserForecastCoverage9974(allocations,active){
   const last=await pending();if(!last||!complete||!permitted())return fail;
   return forecastCoverage9974(allocations,titles,hubs,[...first,...last]);
  }catch(_){return fail}
+}
+function groupedForecastRequest9975(client,hub,report,pending,reference,evidence,reason,confirmed){
+ const fail=reason=>({ok:false,reason}),id=x=>String(x??''),money=x=>{if(typeof x!=='number'&&!(typeof x==='string'&&/^\d+(\.\d{1,2})?$/.test(x)))return null;const n=Number(x),c=Math.round(n*100);return Number.isSafeInteger(c)&&c>0&&Math.abs(n*100-c)<.00001?c:null};
+ if(!client||!hub||hub.module!=='hubFinanceEntries'||hub.deleted_at!=null||!id(hub.entity_id)||id(hub.entity_id)!==id(hub.data?.id)||!Number.isSafeInteger(hub.revision)||hub.revision<1||!Array.isArray(pending)||confirmed!==true||!/^[-0-9a-f]{36}$/i.test(reference)||typeof evidence!=='string'||evidence.trim().length<3||evidence.trim().length>200||typeof reason!=='string'||reason.trim().length<5||reason.trim().length>500)return fail('input');
+ const h=hub.data,dirty=(m,k)=>pending.some(x=>id(x)===m+'::'+k||id(x)===m+'|'+k);
+ if(h.flow!=='Entrada'||h.status!=='Previsto'||id(h.realizedAt).trim()||h.pendingSync===true||h.walPending===true||h.unverified===true||['sourceType','sourceId','projectionInvoiceId','clientId','clientForecastLinkV9815','clientForecastGroupV9975'].some(k=>h[k]!=null&&id(h[k]).trim())||dirty('hubFinanceEntries',id(h.id)))return fail('hub-review');
+ if(report?.state!=='preflight-only'||report.clientId!==client||!Array.isArray(report.allocations)||!report.allocations.length||report.allocations.length>50)return fail('note-review');
+ const selected=[];let total=0;
+ for(const a of report.allocations){if(!id(a.noteId)||!id(a.titleId)||!Number.isSafeInteger(a.noteRevision)||a.noteRevision<1||!Number.isSafeInteger(a.titleRevision)||a.titleRevision<1||!Number.isSafeInteger(a.beforeCents)||a.beforeCents<=0||a.amountCents!==a.beforeCents||a.afterCents!==0||dirty('projectionInvoices',id(a.noteId))||dirty('finance',id(a.titleId)))return fail('note-review');total+=a.beforeCents;selected.push({noteId:id(a.noteId),titleId:id(a.titleId),noteRevision:a.noteRevision,titleRevision:a.titleRevision,amountCents:a.beforeCents});}
+ if(new Set(selected.map(x=>x.noteId)).size!==selected.length||new Set(selected.map(x=>x.titleId)).size!==selected.length||!Number.isSafeInteger(total)||report.amountCents!==total||total!==money(h.value))return fail('forecast-total');
+ return {ok:true,amountCents:total,params:{p_client:client,p_hub:id(h.id),p_hub_revision:hub.revision,p_reference:reference,p_selected:selected,p_evidence:evidence.trim(),p_reason:reason.trim(),p_confirmed:true}};
+}
+const groupedForecastPending9975=new Map();
+function mountGroupedForecast9975(host,clientId,actor,rows,active){
+ const key=actor+'|'+clientId,allowed=()=>active()&&cloudCheckAllowed9812()&&typeof hlgbRecordCanWrite==='function'&&hlgbRecordCanWrite('hubFinanceEntries')===true;
+ const request=(path,options)=>window.cloudRequest(path,options);
+ const getPending=async()=>{const g=window.hlgbWalIdbGuard9536;if(!allowed()||typeof g?.probe!=='function'||await g.probe()!==true)return null;const p=pendingProtection9710();return p?[...p]:null};
+ const el=(tag,txt,parent)=>{const n=document.createElement(tag);n.textContent=txt;parent.appendChild(n);return n};
+ const panel=el('details','',host);panel.id='ca9975-group';el('summary','Vincular previsão agrupada às notas (sem receber)',panel);
+ el('p','Selecione as notas cobertas pela mesma previsão. Confira o documento de origem e a soma exata dos saldos. Não cria entrada nem baixa nota.',panel);
+ const field=(label,max)=>{const l=el('label',label,panel),x=el('input','',l);x.maxLength=max;return x};
+ const hub=field('ID da previsão no Hub (consulte entradas antigas acima)',128),evidence=field('Documento de origem',200),reason=field('Motivo do vínculo',500);
+ const picks=[];
+ for(const row of rows.filter(x=>x.type==='projection'&&x.balance>0)){const l=el('label','',panel);l.style.display='block';const cb=el('input','',l);cb.type='checkbox';l.appendChild(document.createTextNode(' '+row.number+' · '+brl(row.balance)));picks.push({cb,row})}
+ const total=el('p','Total selecionado: '+brl(0),panel),update=()=>{total.textContent='Total selecionado: '+brl(picks.filter(x=>x.cb.checked).reduce((s,x)=>s+x.row.balance,0))};for(const x of picks)x.cb.onchange=update;
+ const label=el('label','',panel),confirmBox=el('input','',label);confirmBox.type='checkbox';label.appendChild(document.createTextNode(' Conferi documentalmente que esta previsão cobre exatamente as notas escolhidas.'));
+ const button=el('button','Conferir e registrar vínculo',panel);button.type='button';const status=el('p','',panel);status.setAttribute('role','status');
+ let busy=false;
+ const controls=()=>{const p=groupedForecastPending9975.get(key);for(const x of [hub,evidence,reason,confirmBox,...picks.map(x=>x.cb)])x.disabled=busy||!!p;button.disabled=busy||!allowed();button.textContent=p?'Conferir / repetir vínculo original':'Conferir e registrar vínculo'};
+ const say=t=>{if(active())status.textContent=t};
+ const readHub=async id=>{const x=await request('hlgb_records?select=module,entity_id,data,revision,deleted_at&module=eq.hubFinanceEntries&entity_id=eq.'+encodeURIComponent(id)+'&deleted_at=is.null&limit=2',{method:'GET'});return Array.isArray(x)&&x.length===1?x[0]:null};
+ function proof(row,p){const m=row?.data?.clientForecastGroupV9975,q=p.params,r=m?.request;return row?.entity_id===q.p_hub&&m?.reference===q.p_reference&&m?.actor===actor&&m?.revision===q.p_hub_revision+1&&m?.amountCents===p.amountCents&&r?.clientId===q.p_client&&r?.hubId===q.p_hub&&r?.expectedRevision===q.p_hub_revision&&r?.evidence===q.p_evidence&&r?.reason===q.p_reason&&Array.isArray(r?.selection)&&r.selection.length===q.p_selected.length&&q.p_selected.every((a,i)=>Object.keys(a).every(k=>a[k]===r.selection[i]?.[k]));}
+ async function finish(p){
+  const ids=await getPending();if(!ids||!allowed())return say('Sincronização indisponível. Preserve a referência original.');
+  const q=p.params,dirty=(m,k)=>ids.includes(m+'::'+k)||ids.includes(m+'|'+k);
+  if(dirty('hubFinanceEntries',q.p_hub)||q.p_selected.some(a=>dirty('projectionInvoices',a.noteId)||dirty('finance',a.titleId)))return say('Existe alteração pendente. Confira a sincronização.');
+  let h=await readHub(q.p_hub);if(!allowed())return;
+  if(!proof(h,p)){if(!h||h.revision!==q.p_hub_revision)return say('A previsão mudou. Consulte o vínculo original antes de qualquer nova tentativa.');try{await request('rpc/hlgb_confirm_client_forecast_group',{method:'POST',body:JSON.stringify(q)})}catch(_){}if(!allowed())return;h=await readHub(q.p_hub);}
+  if(!allowed())return;if(!proof(h,p))return say('Vínculo não confirmado. Repita com a mesma referência: '+q.p_reference);
+  groupedForecastPending9975.delete(key);say('Vínculo confirmado na nuvem · '+brl(p.amountCents)+' · '+q.p_selected.length+' nota(s). Nenhum pagamento registrado. Atualize a consulta do Hub.');
+  hub.value='';evidence.value='';reason.value='';confirmBox.checked=false;for(const x of picks)x.cb.checked=false;update();
+ }
+ button.onclick=async()=>{if(busy||!allowed())return;busy=true;controls();try{
+  let p=groupedForecastPending9975.get(key);
+  if(!p){const selected=picks.filter(x=>x.cb.checked).map(x=>x.row),sum=selected.reduce((s,x)=>s+x.balance,0),day=today(),ref=window.crypto.randomUUID();
+   if(!hub.value.trim()||!selected.length||!Number.isSafeInteger(sum)||sum<=0||!confirmBox.checked)return say('Informe previsão, notas e confirmação documental.');
+   const preview=clientAccountPreview9759(rows.map(n=>({...n,clientKey:'id:'+clientId})),{clientKey:'id:'+clientId,openingCents:0,paymentCents:sum,date:day,noteKeys:selected.map(n=>n.key)},true);
+   if(preview.state!=='preview-only'||preview.allocatedCents!==sum)return say('Revise os saldos e a seleção das notas.');
+   say('Conferindo documentos e previsão na nuvem…');const report=await browserCloudCheck9812({preview,clientId,date:day,reference:ref,method:'Conferência documental'});
+   if(!allowed())return;const h=await readHub(hub.value.trim()),ids=await getPending();if(!allowed())return;
+   p=groupedForecastRequest9975(clientId,h,report,ids,ref,evidence.value,reason.value,confirmBox.checked);
+   if(!p.ok)return say('Vínculo bloqueado: '+p.reason+'. Nenhum dado alterado.');
+   groupedForecastPending9975.set(key,p);
+  }
+  await finish(p);
+ }catch(_){say('Não confirmado. Consulte a conexão e preserve a tentativa original.')}finally{busy=false;if(active())controls()}};
+ if(groupedForecastPending9975.has(key))say('Há vínculo não confirmado nesta sessão. Confira a operação original.');controls();
 }
 function signedMoney9759(v){
  const s=sid(v).trim();if(!/^-?\d{1,10}(?:[,.]\d{1,2})?$/.test(s))return null;
@@ -742,6 +799,7 @@ function openAccountPreview9759(id){
  window.openModal('Conta corrente — '+esc(client.name)+' (prévia)',html+hubReviewHtml+statementHtml,()=>window.closeModal?.());
  const host=document.getElementById('modalContent')||document.getElementById('modal'),btn=host?.querySelector('#ca9759-preview');if(!btn)return false;
  window.hlgbClientBalance9972?.mount(host,{clientId:sid(id),actor:statementActor,active:()=>btn.isConnected&&statementActor9912()===statementActor&&cloudCheckAllowed9812()});
+ mountGroupedForecast9975(host,sid(id),statementActor,result.rows,()=>btn.isConnected&&statementActor9912()===statementActor&&cloudCheckAllowed9812());
  const hubBtn=host.querySelector('#ca9814-review'),hubOut=host.querySelector('#ca9814-output');
  if(hubBtn)hubBtn.onclick=()=>{
   if(!cloudCheckAllowed9812()||!hubOut)return;
@@ -911,7 +969,7 @@ function install(){
   wrapper.__hlgbReceivables9564=true;wrapper.__original=old;window.renderOrderNotes=wrapper;
  }
 }
-window.hlgbNotesReceivables9564={version:V,forecastCoverage9974,organizeDelivery9848,deliveryCoverage9848:()=>({...deliveryCoverage9848}),globalPaymentPreflight9775,globalCloudCheck9812,residualCloudConference9891,hubLegacyReview9814,forecastLinkReview9815,forecastLinkCloud9815,clientAccountStatement9773,exactPaidProof9771,clientAccountPreview9759,openAccountPreview9759,allNotes,projectionView,orderView,category,matchTab,calculate,filterAll,exportRows,paint,install,state,settledForArchive9710,archiveAllowed9710,pendingProtection9710,clientNotes9710,openClientNotes9710,organizeLegacyNotes9710,observeProjectionArchive9710,archiveStatus9710:()=>({...archiveEvidence9710}),readOnly:true};
+window.hlgbNotesReceivables9564={version:V,groupedForecastRequest9975,forecastCoverage9974,organizeDelivery9848,deliveryCoverage9848:()=>({...deliveryCoverage9848}),globalPaymentPreflight9775,globalCloudCheck9812,residualCloudConference9891,hubLegacyReview9814,forecastLinkReview9815,forecastLinkCloud9815,clientAccountStatement9773,exactPaidProof9771,clientAccountPreview9759,openAccountPreview9759,allNotes,projectionView,orderView,category,matchTab,calculate,filterAll,exportRows,paint,install,state,settledForArchive9710,archiveAllowed9710,pendingProtection9710,clientNotes9710,openClientNotes9710,organizeLegacyNotes9710,observeProjectionArchive9710,archiveStatus9710:()=>({...archiveEvidence9710}),readOnly:true};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
 [350,1300,3200].forEach(ms=>setTimeout(install,ms));
 document.addEventListener('click',e=>{if(e.target?.closest?.('[onclick*="notas"]'))setTimeout(paint,40)},true);
