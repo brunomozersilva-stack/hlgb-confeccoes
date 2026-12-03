@@ -179,5 +179,44 @@
   if(products.length!==1||orders.length!==1||!sid(products[0].name))return {state:'review',reason:'product-or-order-identity'};
   return {state:'ready',locationId:sid(loc.id),reason:'Retrabalho — '+(sid(r.reason)||'defeito registrado')+' (registro '+key+')',item:{source:'defectReturns',sourceId:key,productId:pid,orderId:oid,model:sid(products[0].name),order:sid(orders[0].orderNumber||orders[0].number||oid),color:sid(r.color),size:sid(r.size),quantity:qty-corrected,planned:qty,delivered:corrected,missing:qty-corrected}};
  }
- return {search,timeline:(db,pid,opts)=>timelineInternal(db,pid,opts),remittances,scopeLegacy,destinationLots,defectReturnDraft};
+function qualityActivity(db,opts={}){
+ if(opts.allowed!==true)return {state:'forbidden',rows:[]};
+ if(!Array.isArray(db?.production)||!Array.isArray(db?.defectReturns))return {state:'unavailable',rows:[]};
+ const loc=sid(opts.location),pid=sid(opts.productId),from=sid(opts.from),to=sid(opts.to),bounded=!!(from||to);
+ if((from&&!date(from))||(to&&!date(to))||(from&&to&&from>to))return {state:'invalid-period',rows:[]};
+ const m=new Map(),issues=new Set(),defectRows=[];
+ const q=v=>(typeof v==='number'||typeof v==='string'&&/^\d+$/.test(v))&&Number.isSafeInteger(Number(v))&&Number(v)>=0?Number(v):null;
+ const dayIn=d=>!bounded||!!d&&(!from||d>=from)&&(!to||d<=to);
+ const group=k=>{if(!m.has(k))m.set(k,{key:k,produced:0,defects:0,corrected:0,pending:0,incomplete:false});return m.get(k)};
+ const scope=k=>k&&(!loc||k===loc);
+ const cuts=new Map((opts.cutsAllowed===true?uniqueRecords(db.cuts):[]).map(c=>[sid(c.id),c]));
+ for(const p of uniqueRecords(db.production)){
+  if(['cancelado','cancelada','consolidado'].includes(norm(p.stage||p.status)))continue;
+  const k=sid(p.factionId)?'F:'+sid(p.factionId):sid(p.productionLocationId||p.locationId)?'L:'+sid(p.productionLocationId||p.locationId):'';
+  if(!scope(k))continue;
+  const c=cuts.get(sid(p.cutId||p.sourceCutId)),ids=c&&sid(c.orderId)===sid(p.orderId)&&sid(p.orderId)?gradeIds(c):[],direct=sid(p.productId||p.product_id);
+  const exact=direct&&(!ids.length||ids.includes(direct))?direct:!direct&&ids.length===1?ids[0]:'';
+  if(pid&&!exact){issues.add('production-model-unverified');group(k).incomplete=true;continue}
+  if(pid&&exact!==pid)continue;
+  const day=date(p.productionCompletedAt||p.finishedAt);
+  if(bounded&&!day){if(q(p.done)!==0){group(k).incomplete=true;issues.add('production-date-unverified')}continue}
+  if(!dayIn(day))continue;
+  const g=group(k),n=q(p.done);if(n===null){g.incomplete=true;issues.add('production-quantity-unverified')}else g.produced+=n;
+ }
+ for(const r of uniqueRecords(db.defectReturns)){
+  if(['cancelado','cancelada'].includes(norm(r.status)))continue;
+  const k=sid(r.locationKey);if(!scope(k)||pid&&sid(r.productId)!==pid)continue;
+  const day=date(r.date);if(bounded&&!day){group(k).incomplete=true;issues.add('defect-date-unverified');continue}if(!dayIn(day))continue;
+  const g=group(k),n=q(r.qty),c=q(r.correctedQty),rework=norm(r.action)==='enviar para refazer'&&norm(r.status)!=='finalizado';
+  defectRows.push(r);
+  if(n===null){g.incomplete=true;issues.add('defect-quantity-unverified');continue}
+  g.defects+=n;if(c===null||c>n){g.incomplete=true;issues.add('defect-correction-unverified')}else{g.corrected+=c;if(rework)g.pending+=n-c;}
+ }
+ if(uniqueRecords(db.production).length!==list(db.production).filter(live).length||uniqueRecords(db.defectReturns).length!==list(db.defectReturns).filter(live).length)issues.add('duplicate-or-missing-identity');
+ const rows=[...m.values()].map(g=>({...g,rate:!g.incomplete&&!issues.has('duplicate-or-missing-identity')&&g.produced>0?100*g.defects/g.produced:null}));
+ const totals=rows.reduce((t,g)=>({produced:t.produced+g.produced,defects:t.defects+g.defects,corrected:t.corrected+g.corrected,pending:t.pending+g.pending,incomplete:t.incomplete||g.incomplete}),{produced:0,defects:0,corrected:0,pending:0,incomplete:issues.size>0});
+ totals.rate=!totals.incomplete&&totals.produced>0?100*totals.defects/totals.produced:null;
+ return {state:'local-observation',rows,totals,defectRows,issues:[...issues],completeCloud:false};
+}
+ return {search,timeline:(db,pid,opts)=>timelineInternal(db,pid,opts),remittances,scopeLegacy,destinationLots,defectReturnDraft,qualityActivity};
 })());
