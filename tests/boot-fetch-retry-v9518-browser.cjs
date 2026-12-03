@@ -99,12 +99,16 @@ async function setup(browser){
    await page.waitForFunction(()=>window.__HLGB_BOOT_READY_9477===true);
    assert.equal(tries,3);
    assert.equal(notesRequests,1,'no notes retry before authorized page entry');
+   await page.evaluate(()=>{window.__HLGB_BOOT_FAILED_FILES_9477=[]}); // Safari may omit the script error.
    await page.evaluate(()=>{window.canOpenPage=()=>true;window.__HLGB_AUTH_READY=true;document.getElementById('notas').classList.add('active');window.dispatchEvent(new Event('hlgb:authenticated'))});
    await page.locator('#hlgbNotesReceivables9564').waitFor({state:'attached'});
    assert.equal(notesRequests,2);
    await page.evaluate(()=>{window.dispatchEvent(new Event('focus'));window.dispatchEvent(new Event('hlgb:authenticated'))});
    assert.equal(await page.locator('#hlgbNotesReceivables9564').count(),1);
    assert.equal(notesRequests,2,'recovered module never reloads');
+   await page.evaluate(()=>document.getElementById('hlgbNotesReceivables9564').remove());
+   await page.locator('#hlgbNotesReceivables9564').waitFor({state:'attached'});
+   assert.equal(notesRequests,2,'remount does not reexecute the module');
    await context.close();
   }
   console.log('PASS v95.18 '+engine.name()+': Chrome failed fetch recovery and protected local WAL on persistent failure');
