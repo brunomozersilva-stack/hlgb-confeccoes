@@ -35,10 +35,11 @@ function harness(options={}){
  vm.createContext(ctx);vm.runInContext(src,ctx,{filename:'release-health-monitor-panel-v9541.js'});
  return {window,calls};
 }
-test('the panel loads from app, in existing Auditor modal, only once',()=>{
+test('the panel loads from app once, but only mounts in its own modal',()=>{
  assert.equal((app.match(/release-health-monitor-panel-v9541\.js/g)||[]).length,1);
- assert.match(aud,/hlgbHourlyHealthPanel9541\?\.onOpen\?\.\(\)/);
- assert.equal((aud.match(/hlgbHourlyHealthPanel9541\?\.onOpen/g)||[]).length,1);
+ assert.doesNotMatch(aud,/hlgbHourlyHealthPanel9541\?\.onOpen/);
+ assert.match(src,/function botModal9984\(\)/);
+ assert.match(src,/const root=botModal9984\(\);if\(!root\)return;/);
  assert.ok(app.indexOf('release-health-monitor-panel-v9541.js')>
   app.indexOf('release-internal-auditor.js'));
  assert.doesNotThrow(()=>new vm.Script(src));

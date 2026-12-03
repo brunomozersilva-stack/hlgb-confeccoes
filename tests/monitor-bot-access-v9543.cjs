@@ -6,11 +6,12 @@ const vm=require('node:vm');
 const panel=fs.readFileSync('release-health-monitor-panel-v9541.js','utf8');
 const auditor=fs.readFileSync('release-internal-auditor.js','utf8');
 const loader=fs.readFileSync('app-stable3.html','utf8');
-test('bot report has a dedicated sidebar entry, diagnostics tab, auditor button',()=>{
+test('bot report has dedicated navigation without an embedded Auditor button',()=>{
  for(const label of ['hlgbBotReportNav9543','hlgbBotReportTab9543','📥 Relatório do Bot','hlgbAuditorOpenBot9543']){
   assert.ok(auditor.includes(label),'Missing visible access: '+label);
  }
  assert.ok(auditor.includes('hlgbHourlyHealthPanel9541'));
+ assert.doesNotMatch(auditor,/onclick="hlgbAuditorOpenBot9543\(\)"/);
  assert.ok(panel.includes('openStandalone,refresh'));
  assert.ok(loader.includes('release-health-monitor-panel-v9541.js'));
 });

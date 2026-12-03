@@ -4,7 +4,7 @@ const {chromium,webkit}=require('playwright');
 const browserName=process.env.HLGB_BROWSER||'chromium';
 const browserType=browserName==='webkit'?webkit:chromium;
 const SHA='a'.repeat(40),OLD='b'.repeat(40);
-test('Auditor UI '+browserName+': hourly status, failure links, download and refresh',async()=>{
+test('Bot UI '+browserName+': isolated modal, hourly status, failure links, download and refresh',async()=>{
  const browser=await browserType.launch({headless:true});
  try{
   const page=await browser.newPage();
@@ -13,6 +13,7 @@ test('Auditor UI '+browserName+': hourly status, failure links, download and ref
    '<div id="modal"><div id="modalContent"><div class="hlgb-auditor-actions"></div>'+
    '<div id="hlgbAuditorResult"></div></div></div></body></html>');
   await page.evaluate(({SHA,OLD})=>{
+   window.openModal=(title,body)=>{document.getElementById('modalContent').innerHTML='<h2>'+title+'</h2>'+body};
    window.healthTestCalls=[];
    window.fetch=async(url,init)=>{
     window.healthTestCalls.push({url,method:init.method,credentials:init.credentials});
@@ -31,7 +32,12 @@ test('Auditor UI '+browserName+': hourly status, failure links, download and ref
    };
   },{SHA,OLD});
   await page.addScriptTag({path:'release-health-monitor-panel-v9541.js'});
-  await page.evaluate(()=>window.hlgbHourlyHealthPanel9541.onOpen());
+  // Legacy hook and headless collection must not mount the Bot inside the Auditor.
+  assert.equal(await page.evaluate(()=>window.hlgbHourlyHealthPanel9541.onOpen()),false);
+  await page.evaluate(()=>window.hlgbHourlyHealthPanel9541.refresh());
+  assert.equal(await page.locator('#hlgbHourlyHealthPanel9541,#hlgbHealthPinnedDownloads9545').count(),0);
+  assert.equal(await page.locator('#hlgbAuditorResult').count(),1);
+  await page.evaluate(()=>window.hlgbHourlyHealthPanel9541.openStandalone());
   await page.waitForFunction(()=>window.hlgbHourlyHealthPanel9541.status().latest!=null);
   assert.equal(await page.locator('#hlgbHourlyHealthPanel9541').count(),1);
   assert.match(await page.locator('#hlgbHealthSummary9541').innerText(),/HLGB Audit Regression/);
@@ -50,5 +56,14 @@ test('Auditor UI '+browserName+': hourly status, failure links, download and ref
   assert.equal(await page.locator('#hlgbHealthRawLink9541').count(),0,'monitor must not redirect user to GitHub');
   assert.equal(await page.locator('#hlgbHealthDownloadTxt9544').count(),1);
   assert.equal(await page.locator('#hlgbHealthDownload9541').isDisabled(),false);
+  // Resolve an in-flight refresh after the user changes to the Auditor.
+  await page.evaluate(()=>{const original=window.fetch;window.fetch=(...args)=>new Promise(resolve=>setTimeout(()=>resolve(original(...args)),100));window.__lateBot=window.hlgbHourlyHealthPanel9541.refresh();window.openModal('Auditor','<div class="hlgb-auditor-actions"></div><div id="hlgbAuditorResult">Auditoria</div>')});
+  await page.evaluate(()=>window.__lateBot);
+  assert.equal(await page.locator('#hlgbHourlyHealthPanel9541,#hlgbHealthPinnedDownloads9545').count(),0);
+  assert.equal(await page.locator('#hlgbAuditorResult').innerText(),'Auditoria');
+  assert.equal(await page.evaluate(()=>window.hlgbHourlyHealthPanel9541.report().ci.failed),1);
+  await page.evaluate(()=>window.hlgbHourlyHealthPanel9541.openStandalone());
+  assert.equal(await page.locator('#hlgbHourlyHealthPanel9541').count(),1);
+  assert.equal(await page.locator('#hlgbHealthPinnedJson9545').count(),1);
  }finally{await browser.close()}
 });

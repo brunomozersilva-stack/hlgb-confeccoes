@@ -207,10 +207,12 @@ function badge(label,cls){
  const el=E('span','badge '+cls,label);
  return el;
 }
+// The Bot owns its own modal; collection remains available to the Auditor without mounting UI.
+function botModal9984(){const modal=document.getElementById('modalContent');return modal?.querySelector('#hlgbMonitorStandaloneActions9543')?modal:null}
 function createPanel(){
- const modal=document.getElementById('modalContent');
+ const modal=botModal9984();
  if(!modal)return null;
- const actions=modal.querySelector('#hlgbMonitorStandaloneActions9543')||modal.querySelector('.hlgb-auditor-actions');
+ const actions=modal.querySelector('#hlgbMonitorStandaloneActions9543');
  if(!actions)return null;
  let panel=modal.querySelector('#hlgbHourlyHealthPanel9541');
  if(panel)return panel;
@@ -250,7 +252,7 @@ function createPanel(){
  * Safari e ao Chrome; fica FORA do grupo flex de ações do Auditor.
  */
 function ensureVisibleDownloads9545(){
- const root=document.getElementById('modalContent');
+ const root=botModal9984();
  if(!root)return null;
  let box=root.querySelector('#hlgbHealthPinnedDownloads9545');
  if(box)return box;
@@ -344,8 +346,9 @@ function prepareVisibleDownloads9545(){
 }
 
 function paint(){
+ const root=botModal9984();if(!root)return;
  prepareVisibleDownloads9545();
- const panel=document.getElementById('hlgbHourlyHealthPanel9541');
+ const panel=root.querySelector('#hlgbHourlyHealthPanel9541');
  if(!panel)return;
  const result=panel.querySelector('#hlgbHealthSummary9541');
  const d=panel.querySelector('#hlgbHealthDownload9541'),c=panel.querySelector('#hlgbHealthCopy9541');
@@ -500,7 +503,7 @@ function openStandalone(){
  // O relatório fica acessível com UM clique no menu, sem precisar entrar
  // primeiro no Auditor Reparador e percorrer janelas longas.
  if(typeof window.openModal!=='function'){
-  const msg='A janela do Monitor de Saúde não está disponível. Abra Auditor / Testes ou confira os relatórios no GitHub Actions.';
+  const msg='A janela do Monitor de Saúde não está disponível. Use a aba Relatório do Bot ou confira os relatórios no GitHub Actions.';
   if(typeof window.alert==='function')window.alert(msg);
   return false;
  }
