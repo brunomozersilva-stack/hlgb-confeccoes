@@ -19,6 +19,10 @@ const OVERLAP_MS=600000;
 let busy=false,lastFull=0,lastIncremental=0,lastReason='',lastResult=null;
 let fullTimer=null,incrementalTimer=null,retryTimer=null,maintenanceTimer=null;
 let skippedRealtime=0,flushOnlyRuns=0,lastCloudVerify=0,lastOrdersVerify=0;
+let verifiedAutoToken='',verifiedAutoAt=0,autoCatchupSkipped=0;
+function recentAutomaticVerification(now,at,currentToken,verifiedToken,ready,online,visible){return !!(currentToken&&currentToken===verifiedToken&&ready&&online&&visible&&at>0&&now>=at&&now-at<MIN_INCREMENTAL_MS)}
+function rememberAutomaticVerification(out,requestToken){if(Array.isArray(out?.rows)&&requestToken&&token()===requestToken){verifiedAutoToken=requestToken;verifiedAutoAt=Date.now()}}
+function skipRecentAutomatic(){if(!recentAutomaticVerification(Date.now(),verifiedAutoAt,token(),verifiedAutoToken,ready()&&loggedIn(),navigator.onLine,document.visibilityState==='visible'))return false;autoCatchupSkipped++;snapshotState();return true}
 
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const sid=v=>String(v??'');
@@ -55,7 +59,7 @@ function pendingCounts(){
 function totalPending(){const p=pendingCounts();return p.records+p.wal}
 function pendingConfirmed(p){return p.indexedDbVerified===true&&p.records+p.wal===0}
 function pendingStatus(p){if(!p.indexedDbVerified)setStatus('⚠️ Confirmação incompleta · fila local ainda não verificada','warn');else if(p.records+p.wal)setStatus('⚠️ '+(p.records+p.wal)+' alteração(ões) aguardando confirmação','warn');else setStatus('✅ Online · tudo confirmado na nuvem','ok')}
-function snapshotState(extra={}){const s={version:V,at:new Date().toISOString(),busy,lastFull,lastIncremental,lastReason,lastResult,realtime:realtimeState(),recordReady:ready(),online:navigator.onLine,pending:pendingCounts(),ioPolicy:{fullEveryMs:FULL_EVERY_MS,incrementalEveryMs:INCREMENTAL_EVERY_MS,maintenanceEveryMs:MAINTENANCE_EVERY_MS,minIncrementalMs:MIN_INCREMENTAL_MS,realtimeVerifyEveryMs:REALTIME_VERIFY_EVERY_MS,ordersFullVerifyMinMs:ORDERS_FULL_VERIFY_MIN_MS,overlapMs:OVERLAP_MS,skippedRealtime,flushOnlyRuns,lastCloudVerify,lastOrdersVerify},...extra};try{localStorage.setItem(STATE_KEY,JSON.stringify(s))}catch(e){}return s}
+function snapshotState(extra={}){const s={version:V,at:new Date().toISOString(),busy,lastFull,lastIncremental,lastReason,lastResult,realtime:realtimeState(),recordReady:ready(),online:navigator.onLine,pending:pendingCounts(),ioPolicy:{fullEveryMs:FULL_EVERY_MS,incrementalEveryMs:INCREMENTAL_EVERY_MS,maintenanceEveryMs:MAINTENANCE_EVERY_MS,minIncrementalMs:MIN_INCREMENTAL_MS,realtimeVerifyEveryMs:REALTIME_VERIFY_EVERY_MS,ordersFullVerifyMinMs:ORDERS_FULL_VERIFY_MIN_MS,overlapMs:OVERLAP_MS,skippedRealtime,flushOnlyRuns,lastCloudVerify,lastOrdersVerify,autoCatchupSkipped},...extra};try{localStorage.setItem(STATE_KEY,JSON.stringify(s))}catch(e){}return s}
 function quarantineHistory(){const x=read(QUAR_KEY,[]);return Array.isArray(x)?x:[]}
 
 /* Filas não confirmadas nunca são removidas por idade. */
@@ -77,6 +81,7 @@ function saveLocal(){try{const f=localSaveFn();if(typeof f==='function')f()}catc
 function setStatus(text,type=''){try{const f=statusFn();if(typeof f==='function')f(text,type)}catch(e){}}
 function activePage(){return document.querySelector('#appShell .page.active')?.id||''}
 function redrawCurrent(){
+ if(document.visibilityState==='hidden'||!loggedIn())return false;
  const p=activePage();
  const map={dashboard:'renderDash',pedidos:'renderOrders',producao:'renderProduction',corte:'renderCuts',projecao:'renderProjection',capacidadeProducao:'renderCapacityPlanning',produtos:'renderProducts',hubFinanceiro:'renderHubFinance',folhaPagamento:'renderPayroll',funcionarios:'renderEmployees',clientes:'renderClients',fornecedores:'renderSuppliers',materiais:'renderMaterials',faccoes:'renderFactions',relatorios:'renderReports'};
  try{if(typeof window.hlgbManualRefreshCurrentPage==='function'){window.hlgbManualRefreshCurrentPage();return true}}catch(e){}
@@ -140,6 +145,7 @@ async function fullSync(reason='manual',force=false){
  try{
    setStatus('☁️ Conferindo alterações pendentes…');
    if(!await ensureSession())throw new Error('Sessão da nuvem indisponível');
+   const requestToken=token();
    const needPrime=!ready()||!currentCursor();
    let out=null;
    if(needPrime)out=await primeRecordLayer();
@@ -151,7 +157,7 @@ async function fullSync(reason='manual',force=false){
      const load=loadBundleFn();if(typeof load!=='function')throw new Error('Leitura por registro indisponível');
      out=await load({preserveLocal:remaining>0||!pendingCounts().indexedDbVerified,since:null});markReady();saveLocal();
    }
-   lastCloudVerify=Date.now();
+   lastCloudVerify=Date.now();rememberAutomaticVerification(out,requestToken);
    const cursor=resetCursorFromSnapshots();
    restartRealtimeIfNeeded(realtimeState()!=='SUBSCRIBED');
    redrawCurrent();
@@ -218,9 +224,9 @@ async function incrementalSync(force=false){
    const t=Date.parse(cursor);const since=Number.isFinite(t)?new Date(Math.max(0,t-OVERLAP_MS)).toISOString():null;
    if(!since){busy=false;snapshotState();return fullSync('incremental-bad-cursor',true)}
    const load=loadBundleFn();if(typeof load!=='function')throw new Error('Leitura por registro indisponível');
-   const before=snapshotRevisionIndex(since);
+   const before=snapshotRevisionIndex(since),requestToken=token();
    const out=await load({preserveLocal:true,since});markReady();saveLocal();
-   lastCloudVerify=Date.now();
+   lastCloudVerify=Date.now();rememberAutomaticVerification(out,requestToken);
    const rows=Array.isArray(out?.rows)?out.rows:[],changes=changedRecordRows(rows,before);
    if(changes.length){
     if(userEditing()){
@@ -236,13 +242,14 @@ async function incrementalSync(force=false){
  finally{busy=false;snapshotState()}
 }
 function ordersPageCatchup(reason='open'){
+ if(['open','visible','focus','pageshow'].includes(reason)&&skipRecentAutomatic())return Promise.resolve(lastResult?.ok===true&&pendingConfirmed(pendingCounts()));
  const now=Date.now();
  if(now-lastOrdersVerify<ORDERS_FULL_VERIFY_MIN_MS)return incrementalSync(true);
  lastOrdersVerify=now;
  return fullSync('orders-'+reason,true);
 }
 function scheduleFull(reason,delay=80,force=true){clearTimeout(retryTimer);retryTimer=setTimeout(()=>fullSync(reason,force).catch(()=>{}),delay)}
-function scheduleCatchup(reason,delay=180){clearTimeout(retryTimer);retryTimer=setTimeout(()=>{lastReason=reason;const p=activePage();if(p==='pedidos')ordersPageCatchup(reason).catch(()=>{});else incrementalSync(true).catch(()=>{})},delay)}
+function scheduleCatchup(reason,delay=180){clearTimeout(retryTimer);retryTimer=setTimeout(()=>{lastReason=reason;const p=activePage();if(p==='pedidos')ordersPageCatchup(reason).catch(()=>{});else if(!skipRecentAutomatic())incrementalSync(true).catch(()=>{})},delay)}
 function installOrdersOpenCatchup(){
  if(document.documentElement.dataset.hlgbOrdersCatchup9348==='1')return;
  document.documentElement.dataset.hlgbOrdersCatchup9348='1';
@@ -268,6 +275,7 @@ function boot(){
  window.addEventListener('focus',()=>scheduleCatchup('focus',250),true);
  window.addEventListener('online',()=>scheduleFull('online',250,true),true);
  window.addEventListener('pageshow',()=>scheduleCatchup('pageshow',300),true);
+ window.addEventListener('hlgb:logout',()=>{verifiedAutoToken='';verifiedAutoAt=0;lastOrdersVerify=0;clearTimeout(retryTimer)});
  incrementalTimer=setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine)incrementalSync(false).catch(()=>{})},INCREMENTAL_EVERY_MS);
  fullTimer=setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine)fullSync('periodic-watchdog',false).catch(()=>{})},FULL_EVERY_MS);
  maintenanceTimer=setInterval(()=>{installOverrides();installOrdersOpenCatchup();stamp();if(totalPending()>0&&loggedIn()&&navigator.onLine&&!userEditing())incrementalSync(false).catch(()=>{})},MAINTENANCE_EVERY_MS);
