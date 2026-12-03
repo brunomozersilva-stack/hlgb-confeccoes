@@ -111,6 +111,28 @@ async function setup(browser){
    assert.equal(notesRequests,2,'remount does not reexecute the module');
    await context.close();
   }
+  {
+   // Exercise the real notes source inside the published HTML, with all external notes JS blocked.
+   const fs=require('node:fs'),loader=fs.readFileSync('app-stable3.html','utf8');
+   const source=fs.readFileSync('release-notes-receivables-v9564.js','utf8');
+   const template=fs.readFileSync('app-atual.html','utf8');
+   assert.match(template,/include_relative release-notes-receivables-v9564\.js/);
+   assert.ok(!/<\/script/i.test(source));
+   const combined=loader.replace('<!-- HLGB_EMBEDDED_NOTES_9999 -->',()=>'<script type="text/plain" data-hlgb-embedded-notes="release-notes-receivables-v9564.js">'+source+'</script>');
+   const {context,page}=await setup(browser);let requests=0;
+   await page.route('**/app-stable3.html',route=>route.fulfill({status:200,contentType:'text/html',body:combined}));
+   await page.route('**/hlgb-deployment-revision.txt*',route=>route.fulfill({status:200,body:'d'.repeat(40)}));
+   await page.route('**/app9240.html*',route=>route.fulfill({status:200,contentType:'text/html',body:fixture.replace('</body>','<section class="page" id="notas"><h1>Notas</h1></section></body>')}));
+   await page.route('**/release-notes-receivables-v9564.js*',route=>{requests++;return route.abort('failed')});
+   await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
+   await page.waitForFunction(()=>window.__HLGB_BOOT_READY_9477===true);
+   await page.evaluate(()=>{window.db={orders:[],projectionInvoices:[],clients:[]};window.canOpenPage=()=>true;window.__HLGB_AUTH_READY=true;document.getElementById('notas').classList.add('active');window.dispatchEvent(new Event('hlgb:authenticated'))});
+   await page.locator('#hlgbNotesReceivables9564 #nr-tabs button').first().waitFor({state:'visible'});
+   assert.equal(await page.locator('#hlgbNotesReceivables9564').count(),1);
+   assert.equal(await page.locator('[data-hlgb-embedded-module="release-notes-receivables-v9564.js"]').count(),1);
+   assert.equal(requests,0,'embedded notes module requires no external request');
+   await context.close();
+  }
   console.log('PASS v95.18 '+engine.name()+': Chrome failed fetch recovery and protected local WAL on persistent failure');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
