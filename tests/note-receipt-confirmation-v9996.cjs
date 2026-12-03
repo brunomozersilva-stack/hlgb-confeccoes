@@ -41,3 +41,36 @@ test('after PDF confirmation, the same note accepts payment and updates its fina
  await assert.rejects(win.hlgbAcertoReturns9565.saveAction('projection',note.id,'payment',{value:2916,date:'2026-12-03',method:'PIX'}),/saldo/);
  assert.equal(writes.length,3);
 });
+
+test('JPEG and JPG share the same note attachment flow and retain original content and MIME',async()=>{
+ const f=fixture(),api=f.create(),bytes=new Uint8Array([255,216,255,224,0,4,0,0,255,217]);
+ const file={name:'comprovante.jpeg',size:bytes.length,arrayBuffer:async()=>bytes.buffer};
+ const jpeg=await api.save('a',file,'');
+ assert.equal(jpeg.file.mime,'image/jpeg');assert.equal(jpeg.file.name,'comprovante.jpeg');
+ assert.equal(jpeg.file.base64,Buffer.from(bytes).toString('base64'));
+ await f.create().save('a',{...file,name:'comprovante.jpg'},'');
+ assert.equal(f.writes.length,1,'renaming identical image does not duplicate receipt');
+ const pdf=await api.save('a',f.file,'');assert.equal(pdf.file.mime,'application/pdf');
+ assert.equal((await api.list('a')).length,2);
+});
+test('invalid, truncated, oversized and inconsistent JPEG payloads do not write',async()=>{
+ const f=fixture(),api=f.create();
+ for(const bytes of [new Uint8Array([60,104,116,109,108]),new Uint8Array([255,216,255,0,0,0])]){
+  await assert.rejects(api.save('a',{name:'fake.jpg',size:bytes.length,arrayBuffer:async()=>bytes.buffer},''),/válido/);
+ }
+ await assert.rejects(api.save('a',{name:'large.jpg',size:751*1024,arrayBuffer:async()=>{throw Error('must not read')}},''),/750 KB/);
+ const bytes=new Uint8Array([255,216,255,0,255,217]);
+ await assert.rejects(api.save('a',{name:'fake.jpg',size:bytes.length+1,arrayBuffer:async()=>bytes.buffer},''),/válido/);
+ assert.equal(f.writes.length,0);
+});
+test('JPEG preview and download use original image MIME, not PDF',async()=>{
+ const bytes=new Uint8Array([255,216,255,224,0,4,0,0,255,217]),urls=[],opened=[],downloads=[];
+ const win={__HLGB_AUTH_READY:true,open:url=>{opened.push(url);return {}},addEventListener(){}};
+ const ctx={window:win,console:{info(){}},atob:x=>Buffer.from(x,'base64').toString('binary'),Blob,URL:{createObjectURL(blob){urls.push(blob);return 'blob:fixture'},revokeObjectURL(){}},document:{createElement(){return {click(){downloads.push(this.download)},remove(){}}},body:{appendChild(){}}},setTimeout(){}};
+ vm.runInNewContext(code,ctx);
+ const api=win.hlgbNoteReceipts9576,rec={file:{name:'recibo.jpg',mime:'image/jpeg',base64:Buffer.from(bytes).toString('base64')}};
+ api.preview(rec);api.download(rec);
+ assert.equal(urls.length,2);assert.equal(urls[0].type,'image/jpeg');assert.equal(urls[1].type,'image/jpeg');assert.equal(downloads[0],'recibo.jpg');
+ assert.equal(opened.length,1);
+ assert.throws(()=>api.preview({file:{...rec.file,mime:'application/pdf'}}),/inválido/);
+});
