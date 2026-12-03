@@ -8,15 +8,36 @@ const bootFetchFailures=[];
 // A build revision comes from the actual Pages build, not a mutable local version label.
 // If the marker is unavailable, keep the original per-start cache bust for safety.
 const assetRevision9987=(async()=>{let timer;try{const controller=typeof AbortController==='function'?new AbortController():null;const result=await Promise.race([fetch('./hlgb-deployment-revision.txt?check='+ts,{cache:'no-store',...(controller?{signal:controller.signal}:{})}).then(async r=>r.ok?(await r.text()).trim():''),new Promise(resolve=>{timer=setTimeout(()=>{controller?.abort();resolve('')},1200)})]);return /^[0-9a-f]{40}$/i.test(result)?result.toLowerCase():String(ts)}catch(_){return String(ts)}finally{clearTimeout(timer)}})();
+// WebKit can stall Fetch while other same-origin assets remain available.
+// The final attempt uses an independent, bounded XHR transport, still on this origin.
+const isWebKitBoot9990=/AppleWebKit/i.test(navigator.userAgent||'')&&!/(Chrome|Chromium|CriOS|Edg|OPR|FxiOS)/i.test(navigator.userAgent||'');
+function xhrBase9990(url,timeout){
+ return new Promise((resolve,reject)=>{
+  const xhr=new XMLHttpRequest();xhr.open('GET',url,true);xhr.timeout=timeout;
+  xhr.onload=()=>{if(xhr.status<200||xhr.status>=300)reject(new Error('HTTP '+xhr.status+' ao consultar arquivo principal'));else resolve(xhr.responseText)};
+  xhr.onerror=()=>reject(new Error('Falha de rede XHR no arquivo principal'));
+  xhr.ontimeout=()=>reject(new Error('Tempo limite XHR no arquivo principal'));
+  xhr.onabort=()=>reject(new Error('Consulta XHR interrompida'));
+  xhr.send();
+ });
+}
 async function fetchBase9518(attempt){
   const cachedFallback=attempt===3,controller=typeof AbortController==='function'?new AbortController():null;
   const timeoutMs=attempt===1?14000:attempt===2?16000:18000;
-  const url=cachedFallback?'./app9240.html':'./app9240.html?fresh='+Date.now()+'&attempt='+attempt;
+  const revision=await assetRevision9987,versioned=/^[0-9a-f]{40}$/.test(revision);
+  const url=cachedFallback?'./app9240.html':attempt===1&&versioned?'./app9240.html?fresh='+revision:'./app9240.html?fresh='+Date.now()+'&attempt='+attempt;
   const timeout=controller?setTimeout(()=>controller.abort(),timeoutMs):null;
   try{
-    const r=await fetch(url,{cache:cachedFallback?'default':attempt===1?'no-store':'reload',...(controller?{signal:controller.signal}:{})});
-    if(!r.ok)throw new Error('HTTP '+r.status+' ao consultar arquivo principal');
-    const body=await r.text();
+    let body;
+    if(cachedFallback&&isWebKitBoot9990&&typeof XMLHttpRequest==='function'){
+      // Use a revision-specific URL to avoid the unversioned stale document.
+      const revision=await assetRevision9987;
+      body=await xhrBase9990('./app9240.html?fresh='+revision+'&transport=xhr',timeoutMs);
+    }else{
+      const r=await fetch(url,{cache:cachedFallback||attempt===1&&versioned?'default':attempt===1?'no-store':'reload',...(controller?{signal:controller.signal}:{})});
+      if(!r.ok)throw new Error('HTTP '+r.status+' ao consultar arquivo principal');
+      body=await r.text();
+    }
     const validHtml=body.includes('</html>')&&body.includes('id="loginScreen"')&&body.includes('id="appShell"');
     if(!validHtml){
       throw new Error('Arquivo principal recebido incompleto');
