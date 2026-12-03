@@ -1,0 +1,29 @@
+name: HLGB Corte - fila única estável
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'release-cut-model-split.js'
+      - 'release-cut-organization.js'
+      - 'app9240.html'
+      - 'tests/cut-single-queue-v9987-browser.cjs'
+      - '.github/workflows/cut-single-queue-v9987.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: npm install --no-save playwright@1.55.0
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node tests/cut-single-queue-v9987-browser.cjs
+        env:
+          HLGB_BROWSER: ${{ matrix.browser }}

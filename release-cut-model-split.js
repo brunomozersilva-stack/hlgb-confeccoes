@@ -149,7 +149,7 @@ function gradeMini(c,o,ambiguous){
 let showCompletedModels9519=false;
 function toggleCompletedModels9519(){
  showCompletedModels9519=!showCompletedModels9519;
- renderSplitPanel();
+ if(document.getElementById('cutTable')?.querySelector)renderSplitPanel();
 }
 function postCutMaterialsPreview9519(cutId){
  const c=arr('cuts').find(x=>sid(x?.id)===sid(cutId)&&x?.modelSplitChildV1);
@@ -178,17 +178,7 @@ function postCutMaterialsPreview9519(cutId){
  openModal('📦 Conferir material após o corte',body,()=>closeModal());
  return {orderId:o.id,cutId:c.id,grade:actual,pieces:actual.reduce((sum,g)=>sum+q(g.qty),0),materialLines:rows.length,readOnly:true};
 }
-function renderSplitPanel(){
- const root=document.getElementById('cutTable');if(!root)return;
- // One physical queue: retain the native legacy rows and insert model rows in the SAME tbody.
- // No second panel and no asynchronous replacement of the visible list.
- const previous=document.getElementById('hlgbCutSplitPanel');
- if(previous&&!root.contains(previous))previous.remove();
- let table=root.querySelector(':scope > table');
- if(!table){table=document.createElement('table');root.replaceChildren(table)}
- let panel=table.tBodies[0]||table.createTBody();
- for(const other of Array.from(table.tBodies).slice(1)){while(other.firstChild)panel.appendChild(other.firstChild);other.remove()}
- panel.id='hlgbCutSplitPanel';
+function buildSplitPanel9987(){
  const orders=arr('orders').filter(o=>hasCompleteSplit(o));
  const allChildren=orders.flatMap(o=>splitChildren(o.id)),completed=allChildren.filter(isFinal),pending=allChildren.filter(c=>!isFinal(c));
  const pendingModelCount=new Set(pending.map(c=>sid(c.orderId)+'|'+sid(c.productId))).size;
@@ -213,6 +203,20 @@ function renderSplitPanel(){
   }
   html+='</div>';
  }
+ return html;
+}
+function renderSplitPanel(){
+ const root=document.getElementById('cutTable');if(!root)return;
+ // One physical queue: retain the native legacy rows and insert model rows in the SAME tbody.
+ // No second panel and no asynchronous replacement of the visible list.
+ const previous=document.getElementById('hlgbCutSplitPanel');
+ if(previous&&!root.contains(previous))previous.remove();
+ let table=root.querySelector(':scope > table');
+ if(!table){table=document.createElement('table');root.replaceChildren(table)}
+ let panel=table.tBodies[0]||table.createTBody();
+ for(const other of Array.from(table.tBodies).slice(1)){while(other.firstChild)panel.appendChild(other.firstChild);other.remove()}
+ panel.id='hlgbCutSplitPanel';
+ const html=buildSplitPanel9987();
  // Generate native model controls in a detached fragment, then commit only changed rows.
  if(panel.__hlgbModelHtml9987!==html){
   const active=document.activeElement;
@@ -376,7 +380,7 @@ window.hlgbSaveSplitCutSchedule=async id=>{try{await saveSchedule(id)}catch(e){a
 window.hlgbFinishSplitCut=finishChild;
 window.hlgbRepairInheritedProductionDestinations9412=repairInheritedDestinations;
 window.hlgbOpenCutGroupAssignment9412=openGroupAssignment;
-window.hlgbCutModelSplit={version:V,splitOrder,splitChildren,hasCompleteSplit,modelGrade,modelPieces,competingModelCuts,hideAggregateRows,renderSplitPanel,postCutMaterialsPreview9519,toggleCompletedModels9519,autoSplitPendingOrders,repairInheritedDestinations,decorateTrackingSelection};
+window.hlgbCutModelSplit={version:V,splitOrder,splitChildren,hasCompleteSplit,modelGrade,modelPieces,competingModelCuts,hideAggregateRows,renderSplitPanel,buildSplitPanel9987,postCutMaterialsPreview9519,toggleCompletedModels9519,autoSplitPendingOrders,repairInheritedDestinations,decorateTrackingSelection};
 const oldRender=window.renderCuts;
 if(typeof oldRender==='function'&&!oldRender.__hlgbSplitV2){
  const w=function(){const r=oldRender.apply(this,arguments);renderSplitPanel();decorateTrackingSelection();setTimeout(autoSplitPendingOrders,0);return r};w.__hlgbSplitV1=true;w.__hlgbSplitV2=true;w.__original=oldRender;window.renderCuts=w;

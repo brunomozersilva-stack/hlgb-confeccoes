@@ -4189,7 +4189,7 @@ if(id==="faccoes")renderFactions();
 if(id==="pagamentosFaccoes")renderFactionPayments();
 if(id==="cortadores"){renderCutters();if(typeof drawCutterChart==="function")drawCutterChart();renderCutterProductCosts();}
 if(id==="produtos")renderProducts();
-if(id==="pedidos"){renderOrders();fillSeparationOrders();renderOrderNotes();}
+if(id==="pedidos"){renderOrders();fillSeparationOrders();}
 if(id==="clientes"){ensureClientPotentialFilter();renderClients();renderClientPotentialReport();}
 if(id==="producao"){renderProduction();}
 if(id==="faltas")renderMissingPieces();
@@ -4597,7 +4597,7 @@ function hlgbLowMemoryRenderNowV9240(){
 
  switch(id){
   case 'dashboard': R('renderDash'); break;
-  case 'pedidos': R('renderOrders');R('fillSeparationOrders');R('renderOrderNotes');break;
+  case 'pedidos': R('renderOrders');R('fillSeparationOrders');break;
   case 'corte': R('renderCuts');R('renderCutAssignmentQueue');break;
   case 'producao': R('renderProduction');R('renderProductionHub');break;
   case 'projecao': R('renderProjection');break;
@@ -12380,7 +12380,13 @@ function renderCuts(){
       let carry=c.rolloverCount>0?`<div class="sub">Reprogramado ${c.rolloverCount}x</div>`:'';
       return [`<strong>${idx+1}º</strong>`,esc(displayOrderNumber(o)||o.id),esc(o.client||'-'),esc(orderProductSummary(o)),hlgbCutQuantity9245(c,o).toLocaleString('pt-BR'),priorityBadge(o.priority||'Padrão'),`<div class="cut-schedule-inline"><input id="cutDate_${c.id}" type="date" value="${c.plannedCutDate||''}"><select id="cutCutter_${c.id}"><option value="">Cortador</option>${cutterOpts.map(x=>`<option value="${x.id}" ${+x.id===+c.cutterId?'selected':''}>${esc(x.name)}</option>`).join('')}</select><select id="cutType_${c.id}"><option value="">Tipo</option><option value="Interno" ${c.cutType==='Interno'?'selected':''}>Interno</option><option value="Externo" ${c.cutType==='Externo'?'selected':''}>Externo</option></select><button class="secondary" onclick="saveCutSchedule(${c.id})">Salvar</button></div>${auto}${carry}`,`<button class="secondary" onclick="printCuttingSheet(${o.id},${c.id})">🖨️ Imprimir grade</button> <button class="secondary" onclick="viewOrderDetails(${o.id})">Pedido original</button> <button class="secondary" onclick="editCut(${c.id})">Detalhes do corte</button> <button class="primary" onclick="finishCut(${c.id})">✅ Finalizar</button>`];
     });
-    el.innerHTML=rows.length?table(["Ordem","Pedido","Cliente","Produto","Peças","Prioridade","Programação do corte","Ações"],rows):'<div class="empty">Nenhum pedido aguardando corte.</div>';
+    const cutMarkup9987=rows.length?table(["Ordem","Pedido","Cliente","Produto","Peças","Prioridade","Programação do corte","Ações"],rows):'<div class="empty">Nenhum pedido aguardando corte.</div>';
+    if(el.__hlgbLegacyMarkup9987!==cutMarkup9987||!el.firstElementChild){
+      const active=document.activeElement;
+      if(el.contains(active)&&active.matches('input,select,textarea')){
+        if(!el.__hlgbLegacyFocusWait9987){el.__hlgbLegacyFocusWait9987=true;el.addEventListener('focusout',()=>{el.__hlgbLegacyFocusWait9987=false;setTimeout(()=>renderCuts(),0)},{once:true})}
+      }else{el.innerHTML=cutMarkup9987;el.__hlgbLegacyMarkup9987=cutMarkup9987}
+    }
   }
   let pp=orders.reduce((a,o)=>a+hlgbCutQuantity9245(obterCorteDoPedido(o),o),0),pv=orders.reduce((a,o)=>{const q=qtyOfOrder(o);return a+(q?hlgbCutQuantity9245(obterCorteDoPedido(o),o)*(+o.total||0)/q:0)},0);
   let rp=ready.reduce((a,c)=>a+(+c.pieces||0),0),rv=ready.reduce((a,c)=>a+(typeof cutValue==="function"?cutValue(c):0),0);
@@ -18042,7 +18048,7 @@ window.hlgbAdjustCutGrade9191=function(id){
 };
 
 function enhanceGradeButtons9191(){
-  document.querySelectorAll('#corte tr').forEach(tr=>{if(tr.querySelector('.hlgb9191-grade-btn'))return;let candidates=[...tr.querySelectorAll('button[onclick]')],id=null;for(const b of candidates){let m=String(b.getAttribute('onclick')||'').match(/(?:finishCut|editCut|hlgbEditCut9189|viewCutGradeComparison)\s*\(\s*['\"]?([0-9.]+)/);if(m){id=m[1];break}}if(!id)return;let td=tr.lastElementChild;if(!td)return;let b=document.createElement('button');b.type='button';b.className='secondary hlgb9191-grade-btn';b.textContent='Ajustar grade';b.onclick=()=>hlgbAdjustCutGrade9191(id);td.appendChild(b)});
+  document.querySelectorAll('#corte tr').forEach(tr=>{if(tr.dataset.hlgbCutModelId||tr.querySelector('.hlgb9191-grade-btn,.hlgbAdjustSplitGradeBtn'))return;let candidates=[...tr.querySelectorAll('button[onclick]')],id=null;for(const b of candidates){let m=String(b.getAttribute('onclick')||'').match(/(?:finishCut|editCut|hlgbEditCut9189|viewCutGradeComparison)\s*\(\s*['\"]?([0-9.]+)/);if(m){id=m[1];break}}if(!id)return;let td=tr.lastElementChild;if(!td)return;let b=document.createElement('button');b.type='button';b.className='secondary hlgb9191-grade-btn';b.textContent='Ajustar grade';b.onclick=()=>hlgbAdjustCutGrade9191(id);td.appendChild(b)});
 }
 
 try{const base=window.renderCapacityPlanning;window.renderCapacityPlanning=function(){let r=base?.apply(this,arguments);setTimeout(enhanceCapacity9191,0);return r}}catch(e){}

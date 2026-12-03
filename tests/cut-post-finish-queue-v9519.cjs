@@ -31,24 +31,24 @@ function setup(bothDone=false){
  return {c,db,get panel(){return panel},get preview(){return preview},get materialInput(){return materialInput},get compositionInput(){return compositionInput},get saveCalls(){return saveCalls}};
 }
 test('oculta modelo finalizado sem apagar registro e exibe apenas pendente',()=>{
- const t=setup();t.c.hlgbCutModelSplit.renderSplitPanel();
- assert.match(t.panel.innerHTML,/Modelo B/);
- assert.doesNotMatch(t.panel.innerHTML,/<b>Modelo A<\/b>/);
- assert.match(t.panel.innerHTML,/Mostrar 1 finalizado/);
+ const t=setup();
+ assert.match(t.c.hlgbCutModelSplit.buildSplitPanel9987(),/Modelo B/);
+ assert.doesNotMatch(t.c.hlgbCutModelSplit.buildSplitPanel9987(),/<b>Modelo A<\/b>/);
+ assert.match(t.c.hlgbCutModelSplit.buildSplitPanel9987(),/Mostrar 1 finalizado/);
  assert.equal(t.db.cuts.length,2);
  t.c.hlgbToggleCutCompleted9519();
- assert.match(t.panel.innerHTML,/<b>Modelo A<\/b>/);
- assert.match(t.panel.innerHTML,/Conferir materiais da grade cortada/);
- assert.match(t.panel.innerHTML,/Ver grade realmente cortada/);
+ assert.match(t.c.hlgbCutModelSplit.buildSplitPanel9987(),/<b>Modelo A<\/b>/);
+ assert.match(t.c.hlgbCutModelSplit.buildSplitPanel9987(),/Conferir materiais da grade cortada/);
+ assert.match(t.c.hlgbCutModelSplit.buildSplitPanel9987(),/Ver grade realmente cortada/);
  assert.equal(t.saveCalls,0,'rendering must not mutate records');
 });
 test('pedido totalmente cortado desaparece da fila e permanece recuperável',()=>{
- const t=setup(true);t.c.hlgbCutModelSplit.renderSplitPanel();
- assert.match(t.panel.innerHTML,/Nenhum modelo aguardando corte/);
- assert.doesNotMatch(t.panel.innerHTML,/<b>Modelo A<\/b>/);
+ const t=setup(true);
+ assert.match(t.c.hlgbCutModelSplit.buildSplitPanel9987(),/Nenhum modelo aguardando corte/);
+ assert.doesNotMatch(t.c.hlgbCutModelSplit.buildSplitPanel9987(),/<b>Modelo A<\/b>/);
  t.c.hlgbToggleCutCompleted9519();
- assert.match(t.panel.innerHTML,/<b>Modelo A<\/b>/);
- assert.match(t.panel.innerHTML,/<b>Modelo B<\/b>/);
+ assert.match(t.c.hlgbCutModelSplit.buildSplitPanel9987(),/<b>Modelo A<\/b>/);
+ assert.match(t.c.hlgbCutModelSplit.buildSplitPanel9987(),/<b>Modelo B<\/b>/);
  assert.equal(t.db.orders[0].grade[0].color,'Chocolate');
  assert.equal(t.db.cuts.length,2);
 });

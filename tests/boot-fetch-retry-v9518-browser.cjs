@@ -15,6 +15,7 @@ async function setup(browser){
  try{
   {
    const {context,page}=await setup(browser);let tries=0,errors=[];
+   const revision='a'.repeat(40);await page.route('**/hlgb-deployment-revision.txt*',route=>route.fulfill({status:200,contentType:'text/plain',body:revision}));
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/app9240.html*',route=>{
     tries++;
@@ -26,7 +27,7 @@ async function setup(browser){
    await page.waitForFunction(()=>window.__HLGB_BOOT_READY_9477===true,{timeout:15000});
    assert.equal(tries,2,'a failed fetch must recover on the second attempt');
    const phase=await page.evaluate(()=>({metric:window.hlgbBootPhases9844,links:[...document.querySelectorAll('link[rel=preload][as=script]')].map(n=>n.href),scripts:[...document.scripts].filter(n=>n.src).map(n=>n.src)}));
-   assert.equal(phase.metric.baseAttempts,2);assert.equal(phase.metric.bootReady,true);
+   assert.equal(phase.metric.assetRevision,revision);assert.equal(phase.metric.reusableAssets,true);assert.ok(phase.scripts.every(s=>!s.includes('?fresh=')||s.includes('?fresh='+revision)));assert.equal(phase.metric.baseAttempts,2);assert.equal(phase.metric.bootReady,true);
    assert.equal(phase.metric.preloadCount,6);assert.equal(phase.links.length,6);
    for(const link of phase.links)assert.equal(phase.scripts.filter(s=>s===link).length,1,'preload must reuse exact script URL, not create a second script');
    for(const key of ['baseFetchMs','patchMs','scriptsAndDocumentMs','totalMs'])assert.ok(Number.isFinite(phase.metric[key])&&phase.metric[key]>=0);
