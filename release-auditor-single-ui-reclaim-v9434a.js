@@ -110,7 +110,7 @@ function ensureButton(){
 }
 function heal(reason='manual'){
  stamp();ensureStyle();hideLegacy();const ok=ensureButton();hideLegacy();ensureActionObserver();enforceActions();showButton(document.getElementById(BUTTON_ID));
- if(ok&&window.hlgbAuditorAutoCorrect9448?.state?.lastSummary&&!document.getElementById('hlgbAuditorResult')?.querySelector('#hlgbAuditorAutoCorrect9448'))window.hlgbAuditorAutoCorrect9448.render?.(window.hlgbAuditorAutoCorrect9448.state.lastSummary);
+ if(ok&&window.hlgbAuditorAutoCorrect9448?.state?.lastSummary&&!document.getElementById('hlgbAuditorResult')?.querySelector('#hlgbAuditorAutoCorrect9448Card'))window.hlgbAuditorAutoCorrect9448.render?.(window.hlgbAuditorAutoCorrect9448.state.lastSummary);
  state.heals++;state.lastAt=new Date().toISOString();state.lastReason=reason;return ok;
 }
 function burst(reason){[0,40,120,300,700,1400,3000,7000,15000].forEach(ms=>setTimeout(()=>heal(reason+'-'+ms),ms));if(window.__HLGB_AUTH_READY===true)setTimeout(()=>ensureRepair().catch(()=>{}),20)}
