@@ -12,7 +12,7 @@ function fixture(result){
   addEventListener(name,fn){this.listeners[name]=fn},
   click(){downloads.push(this.download)}};created.push(x);return x}
  const context={
-  sid:v=>String(v??''),authReady:()=>true,
+  sid:v=>String(v??''),authReady:()=>true,window:{cloudUser:{id:'fixture-a'},addEventListener(){}},
   document:{createElement:el,body:{appendChild(){}}},
   walRemoteReadOnlyProof9482:async(max,cb)=>{calls.push(max);cb({done:2,total:2,different:1,missing:1,unverified:0});return result},
   Blob:class {constructor(content){this.content=content}},
@@ -75,3 +75,5 @@ test('session change during WAL remote proof discards result and stops reading',
 
 test('unavailable WAL is never exported or displayed as empty',async()=>{const f=fixture({status:'timeout',total:null,checked:0,matched:0,different:0,missing:0,unverified:0,items:[]});assert.equal(f.context.api.safeWalReview9615({total:null}).total,null);assert.equal(f.context.api.safeWalReview9615({total:0}).total,0);const card={children:[],appendChild(x){this.children.push(x)}};f.context.api.renderWalReview9615(card);await card.children[0].children[0].listeners.click();assert.match(card.children[0].children[2].textContent,/Não foi possível determinar/);assert.doesNotMatch(card.children[0].children[2].textContent,/0\/0/);});
 test('failed local read keeps total unknown and never queries remotely',async()=>{const begin=file.indexOf('async function walRemoteReadOnlyProof9482('),end=file.indexOf('\nfunction metrics()',begin);const ctx={window:{cloudRequest(){throw Error('must not read')}},walRowsReadOnly9482:async()=>({status:'timeout',rows:[]}),sid:v=>String(v??''),authReady:()=>true,navigator:{onLine:true},Date,Promise};vm.createContext(ctx);vm.runInContext(file.slice(begin,end)+';globalThis.proof=walRemoteReadOnlyProof9482;',ctx);const out=await ctx.proof(60);assert.equal(out.total,null);assert.equal(out.status,'timeout');assert.equal(out.attempted,false);assert.equal(out.removed,0);});
+
+test('WAL export belongs to the session that requested the review',async()=>{const f=fixture(example),card={children:[],appendChild(x){this.children.push(x)}};f.context.api.renderWalReview9615(card);await card.children[0].children[0].listeners.click();f.context.window.cloudUser={id:'fixture-b'};assert.equal(f.context.api.downloadWalReview9615(),false);assert.equal(f.downloads.length,0);const clean=f.context.api.safeWalReview9615({items:[{status:'duplicate-local-opid'},{status:'invalid-local-payload'}]});assert.equal(clean.items[0].status,'duplicate-local-opid');assert.equal(clean.items[1].status,'invalid-local-payload');});

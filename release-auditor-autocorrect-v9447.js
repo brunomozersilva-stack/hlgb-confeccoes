@@ -503,10 +503,12 @@ const esc=v=>sid(v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"
 /* HLGB v96.15 — consulta integral e EXPLICITAMENTE solicitada da WAL do Safari.
  * Somente IndexedDB readonly e GET autenticado. Não gera ACK, replay, exclusões ou baixas.
  * O relatório exporta identificação/status/campos diferentes, jamais dados comerciais. */
-let walReviewBusy9615=false,walReviewLast9615=null;
+let walReviewBusy9615=false,walReviewLast9615=null,walReviewOwner9615=null;
+function reviewActor9615(){try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id??(typeof currentUser==='function'?currentUser()?.id:''))}catch(_){return ''}}
+function reviewOwnerValid9615(owner){return authReady()&&!!owner&&reviewActor9615()===owner}
 function safeWalReview9615(result){
  const sidSafe=(v,max=100)=>sid(v).replace(/[^a-zA-Z0-9_.|\[\]-]/g,'').slice(0,max);
- const allowed=new Set(['content-match','delete-confirmed','delete-absent','missing','different','error','unverified','invalid-local-operation','snapshot-changed']);
+ const allowed=new Set(['content-match','delete-confirmed','delete-absent','missing','different','error','unverified','invalid-local-operation','invalid-local-payload','duplicate-local-opid','snapshot-changed']);
  return {kind:'hlgb_wal_review_readonly',version:'96.15',generatedAt:new Date().toISOString(),
   readOnly:true,noCleanupPerformed:true,status:sidSafe(result?.status,48),total:Number.isSafeInteger(result?.total)&&result.total>=0?result.total:null,
   checked:Number(result?.checked)||0,matched:Number(result?.matched)||0,different:Number(result?.different)||0,
@@ -522,7 +524,7 @@ function safeWalReview9615(result){
   remoteReadErrorCount:Array.isArray(result?.errors)?result.errors.length:0};
 }
 function downloadWalReview9615(){
- if(!walReviewLast9615)return false;
+ if(!walReviewLast9615||!reviewOwnerValid9615(walReviewOwner9615))return false;
  try{
   const blob=new Blob([JSON.stringify(walReviewLast9615,null,2)],{type:'application/json;charset=utf-8'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -536,29 +538,33 @@ function renderWalReview9615(card){
  wrapper.className='sub';wrapper.style.marginTop='12px';
  button.type='button';button.textContent='Conferir todas as pendências WAL (somente leitura)';
  exportBtn.type='button';exportBtn.textContent='Baixar relatório WAL';exportBtn.style.marginLeft='8px';
- exportBtn.disabled=!walReviewLast9615;
+ exportBtn.disabled=!walReviewLast9615||!reviewOwnerValid9615(walReviewOwner9615);
  status.textContent='A auditoria rápida examina até 8 operações. Esta consulta verifica até 60, sem enviar, apagar ou alterar lançamentos.';
- button.disabled=walReviewBusy9615||!authReady();
+ button.disabled=walReviewBusy9615||!reviewOwnerValid9615(reviewActor9615());
  exportBtn.addEventListener('click',()=>downloadWalReview9615());
  button.addEventListener('click',async()=>{
   if(walReviewBusy9615||!authReady())return;
+  const owner=reviewActor9615();if(!reviewOwnerValid9615(owner)){status.textContent='Identidade da sessão não confirmada. Entre novamente para conferir.';return}
+  walReviewLast9615=null;walReviewOwner9615=null;
   walReviewBusy9615=true;button.disabled=true;exportBtn.disabled=true;
   status.textContent='Lendo pendências sem alterar os registros...';
   try{
    const result=await walRemoteReadOnlyProof9482(60,p=>{
     status.textContent='Verificados '+p.done+' de '+p.total+' registros · diferentes '+p.different+' · ausentes '+p.missing+' · sem prova '+p.unverified;
    });
-   walReviewLast9615=safeWalReview9615(result);
+   if(!reviewOwnerValid9615(owner)||result.status==='session-changed'){status.textContent='Sessão alterada. Conferência descartada; nenhuma operação removida.';return}
+   walReviewLast9615=safeWalReview9615(result);walReviewOwner9615=owner;
    const v=walReviewLast9615;
-   status.textContent=v.total===null?'Não foi possível determinar a quantidade de operações. Nenhuma operação foi removida. Status: '+v.status+'.':'Conclusão: '+v.checked+'/'+v.total+' conferidos · iguais '+v.matched+' · diferentes '+v.different+' · ausentes '+v.missing+' · não verificados '+v.unverified+'. Nenhuma operação foi removida.';
+   status.textContent=v.total===null?'Não foi possível determinar a quantidade de operações. Nenhuma operação foi removida. Status: '+v.status+'.':'Conclusão: '+v.checked+'/'+v.total+' conferidos · conteúdo igual (não comprova ACK) '+v.matched+' · diferentes '+v.different+' · ausentes '+v.missing+' · não verificados '+v.unverified+'. Nenhuma operação foi removida.';
    if(v.snapshotStable===false)status.textContent+=' A fila mudou ou não pôde ser relida durante a consulta. Os resultados anteriores não confirmam a fila atual. Refaça a conferência.';
    exportBtn.disabled=false;
   }catch(e){
    status.textContent='Não foi possível concluir a conferência. Nenhuma operação foi apagada ou reenviada.';
-  }finally{walReviewBusy9615=false;button.disabled=!authReady()}
+  }finally{walReviewBusy9615=false;button.disabled=!reviewOwnerValid9615(reviewActor9615())}
  });
  wrapper.append(button,exportBtn,status);card.appendChild(wrapper);
 }
+window.addEventListener?.('hlgb:logout',()=>{walReviewLast9615=null;walReviewOwner9615=null});
 function render(summary){
  const host=document.getElementById('hlgbAuditorResult');if(!host||!summary)return false;let c=document.getElementById(CARD_ID);if(!c){c=document.createElement('div');c.id=CARD_ID;c.className='panel';host.prepend(c)}
  c.innerHTML='<b>⚡ Auditor v94.47 · convergência rápida</b><div>'+esc(summary.passes||0)+' rodada(s) de reparo · '+esc(summary.stopReason||'')+'</div><div class="sub">Fila técnica viva: '+esc(summary.triage?.signal?.operationalQueue?.unique||0)+' · Precisa de código: '+esc(summary.needsCode?.length||0)+' · Decisão humana: '+esc(summary.businessBlocked?.length||0)+' · Histórico resumido: '+esc(summary.historicalBacklog?.count||0)+'</div>';renderWalReview9615(c);return true;
