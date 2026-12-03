@@ -296,7 +296,7 @@ function returnNoteValid9985(row,factionId=null){
  return !!row&&/^[0-9a-f-]{36}$/i.test(sid(row.id))&&Number.isSafeInteger(Number(row.note_number))&&Number(row.note_number)>0&&!!sid(row.faction_id)&&(!factionId||sid(row.faction_id)===sid(factionId))&&['carry','pickup'].includes(row.direction)&&['pending','completed','cancelled'].includes(row.status)&&typeof row.reason==='string'&&Array.isArray(row.items)&&row.items.length>0&&row.items.length<=100&&row.items.every(i=>i&&typeof i.model==='string'&&i.model.trim()&&Number.isSafeInteger(i.quantity)&&i.quantity>0);
 }
 function returnNoteRouteItems9985(rows,loc){
- if(loc?.type!=='Facção'||!sid(loc.id)||!Array.isArray(rows)||rows.some(x=>!returnNoteValid9985(x,loc.id))||new Set(rows.map(x=>sid(x.id))).size!==rows.length)return [];
+ if(!['Facção','Confecção'].includes(loc?.type)||!sid(loc.id)||!Array.isArray(rows)||rows.some(x=>!returnNoteValid9985(x,loc.id))||new Set(rows.map(x=>sid(x.id))).size!==rows.length)return [];
  return rows.filter(x=>x.status==='pending').map(x=>({key:'faction-return:'+x.id,source:'faction-return',direction:x.direction,line:returnNoteLine9985(x),note:x}));
 }
 const returnSession9985=()=>window.__HLGB_AUTH_READY===true?routeActor9919():'';
@@ -316,7 +316,7 @@ function returnButton9985(text,fn,parent,primary=false){const b=returnElement998
 function printReturnNote9985(row){
  if(!returnSession9985()||!returnNoteValid9985(row))return;
  const lines=row.items.map(i=>'<tr><td>'+escSafe(i.model)+'</td><td>'+escSafe(i.color||'—')+'</td><td>'+escSafe(i.size||'—')+'</td><td>'+escSafe(i.order||'—')+'</td><td>'+escSafe(i.quantity)+'</td></tr>').join('');
- printHtml('Devolução '+row.note_number,'<div class="box"><h2>HLGB CONFECÇÕES — NOTA DE DEVOLUÇÃO Nº '+escSafe(row.note_number)+'</h2><p><b>Facção:</b> '+escSafe(row.faction_name)+' &nbsp; <b>Movimento:</b> '+returnNoteType9985(row.direction)+'</p><p><b>Emissão:</b> '+escSafe(sid(row.created_at).slice(0,10))+' &nbsp; <b>Data prevista:</b> '+escSafe(row.planned_date||'A combinar')+'</p><table><thead><tr><th>Modelo</th><th>Cor</th><th>Tam.</th><th>Pedido</th><th>Qtd.</th></tr></thead><tbody>'+lines+'</tbody></table><p><b>Quantidade total:</b> '+row.items.reduce((n,i)=>n+i.quantity,0)+' peças</p><p><b>Motivo:</b> '+escSafe(row.reason)+'</p><p>Estado: '+({pending:'Pendente',completed:'Concluída',cancelled:'Cancelada'})[row.status]+'</p><p>Entrega/recebimento: ____/____/________</p><p>Responsável HLGB: __________________________</p><p>Responsável facção: _________________________</p><p>Documento de movimentação física, sem baixa financeira automática.</p></div>');
+ printHtml('Devolução '+row.note_number,'<div class="box"><h2>HLGB CONFECÇÕES — NOTA DE DEVOLUÇÃO Nº '+escSafe(row.note_number)+'</h2><p><b>Destino:</b> '+escSafe(row.faction_name)+' &nbsp; <b>Movimento:</b> '+returnNoteType9985(row.direction)+'</p><p><b>Emissão:</b> '+escSafe(sid(row.created_at).slice(0,10))+' &nbsp; <b>Data prevista:</b> '+escSafe(row.planned_date||'A combinar')+'</p><table><thead><tr><th>Modelo</th><th>Cor</th><th>Tam.</th><th>Pedido</th><th>Qtd.</th></tr></thead><tbody>'+lines+'</tbody></table><p><b>Quantidade total:</b> '+row.items.reduce((n,i)=>n+i.quantity,0)+' peças</p><p><b>Motivo:</b> '+escSafe(row.reason)+'</p><p>Estado: '+({pending:'Pendente',completed:'Concluída',cancelled:'Cancelada'})[row.status]+'</p><p>Entrega/recebimento: ____/____/________</p><p>Responsável HLGB: __________________________</p><p>Responsável facção: _________________________</p><p>Documento de movimentação física, sem baixa financeira automática.</p></div>');
 }
 window.openFactionReturns9985=async function(status='pending'){
  if(!returnSession9985())return alert('Entre no HLGB para consultar devoluções.');
@@ -350,21 +350,38 @@ function openReturnDraft9985(){
  openModal('Nova nota de devolução','<div id="hlgbReturnEditor9985"></div><button type="button" class="secondary modalSave">Fechar</button>',()=>closeModal());
  const host=document.getElementById('hlgbReturnEditor9985');if(!host)return;
  const field=(label,tag='input',p=host)=>{const wrap=returnElement9985('label',label+' ',p);wrap.style.cssText='display:block;margin:8px 0';const el=returnElement9985(tag,null,wrap);el.style.maxWidth='100%';return el};
- const faction=field('Facção','select');const placeholder=returnElement9985('option','Selecione',faction);placeholder.value='';
- for(const loc of routeLocations().filter(x=>x.type==='Facção')){const o=returnElement9985('option',loc.name,faction);o.value=sid(loc.id)}
- const direction=field('Movimento','select');for(const [v,l] of [['','Selecione'],['carry','LEVAR para a facção'],['pickup','BUSCAR na facção']]){const o=returnElement9985('option',l,direction);o.value=v}
+ const faction=field('Facção ou confecção','select');const placeholder=returnElement9985('option','Selecione',faction);placeholder.value='';
+ const locations=routeLocations();for(const loc of locations.filter(l=>locations.filter(x=>sid(x.id)===sid(l.id)).length===1)){const o=returnElement9985('option',loc.type+' — '+loc.name,faction);o.value=sid(loc.id)}
+ const direction=field('Movimento','select');for(const [v,l] of [['','Selecione'],['carry','LEVAR para o destino'],['pickup','BUSCAR no destino']]){const o=returnElement9985('option',l,direction);o.value=v}
  const planned=field('Data prevista (opcional)');planned.type='date';const reason=field('Motivo / observações','textarea');reason.maxLength=1000;
- const lines=returnElement9985('div',null,host);let lineCount=0;
- function addLine(i={}){if(lineCount>=100)return;const row=returnElement9985('div',null,lines);row.className='panel';row.dataset.returnLine9985='1';const model=field('Modelo','input',row);model.className='return-model';model.maxLength=240;model.value=i.model||'';const color=field('Cor','input',row);color.className='return-color';color.maxLength=100;color.value=i.color||'';const size=field('Tamanho','input',row);size.className='return-size';size.maxLength=100;size.value=i.size||'';const order=field('Nº pedido (opcional)','input',row);order.className='return-order';order.maxLength=100;order.value=i.order||'';const qty=field('Quantidade','input',row);qty.className='return-qty';qty.type='number';qty.min='1';qty.max='9999999';qty.step='1';qty.value=i.quantity||'';lineCount++;returnButton9985('Retirar item',()=>{if(lineCount>1){row.remove();lineCount--}},row)}
- const add=returnButton9985('+ Outro item',()=>addLine(),host);const msg=returnElement9985('p','A devolução será confirmada na nuvem antes de imprimir ou aparecer na rota.',host);msg.setAttribute('role','status');
- const frozen=draft.payload;if(frozen){faction.value=frozen.p_faction_id;direction.value=frozen.p_direction;planned.value=frozen.p_planned_date||'';reason.value=frozen.p_reason;frozen.p_items.forEach(addLine)}else addLine();
+ const history=returnElement9985('div',null,host);history.className='panel';const lines=returnElement9985('div',null,host);let lineCount=0;
+ function addLine(i={}){if(lineCount>=100)return;const row=returnElement9985('div',null,lines);row.className='panel';row.dataset.returnLine9985='1';if(i.sourceId)row.__historyRef9997={source:i.source,sourceId:i.sourceId,productionId:i.productionId,productId:i.productId,orderId:i.orderId};const model=field('Modelo','input',row);model.className='return-model';model.maxLength=240;model.value=i.model||'';const color=field('Cor','input',row);color.className='return-color';color.maxLength=100;color.value=i.color||'';const size=field('Tamanho','input',row);size.className='return-size';size.maxLength=100;size.value=i.size||'';const order=field('Nº pedido (opcional)','input',row);order.className='return-order';order.maxLength=100;order.value=i.order||'';if(i.sourceId){model.readOnly=true;order.readOnly=true;returnElement9985('p','Enviadas/previstas: '+(i.planned??'não informado')+' · Entregues/produzidas: '+(i.delivered??'não informado')+' · Faltantes: '+(i.missing??'não informado'),row).className='sub'}const qty=field('Quantidade','input',row);qty.className='return-qty';qty.type='number';qty.min='1';qty.max='9999999';qty.step='1';qty.value=i.quantity||'';lineCount++;returnButton9985('Retirar item',()=>{if(lineCount>1){row.remove();lineCount--}},row)}
+ const add=returnButton9985('+ Item manual (sem histórico)',()=>addLine(),host);
+ function drawHistory(){history.replaceChildren();const loc=locations.find(x=>sid(x.id)===faction.value);if(!loc){returnElement9985('p','Selecione uma facção ou confecção para consultar os modelos.',history);return}
+  const api=window.HLGBProductHistory9652;
+  const allowed=returnWriteAllowed9985()&&typeof canOpenPage==='function'&&canOpenPage('producao')===true;
+  if(!api?.destinationLots||!allowed){returnElement9985('p','Histórico indisponível nesta sessão. Confira as permissões ou reabra o programa.',history);return}
+  const result=api.destinationLots(db,loc,{allowed:true});if(result.state!=='local-observation'){returnElement9985('p','Histórico ainda não carregado. Não é possível confirmar quantidades.',history);return}
+  returnElement9985('strong','Histórico de modelos — '+loc.name,history);
+  returnElement9985('p','Dados da sessão; entregues na facção e produzidas na confecção. Faltantes = quantidade enviada/prevista menos quantidade registrada. Escolha o lote para preencher o pedido automaticamente.',history).className='sub';
+  const filter=field('Buscar modelo ou pedido','input',history);filter.placeholder='Nome do modelo, pedido…';
+  const results=returnElement9985('div',null,history);let limit=30;
+  function paint(){results.replaceChildren();const term=sid(filter.value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const matches=result.rows.filter(i=>[i.model,i.order,i.date].join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().includes(term));returnElement9985('p',matches.length+' lote(s) encontrado(s)',results);
+   for(const i of matches.slice(0,limit)){const card=returnElement9985('div',null,results);card.className='panel';returnElement9985('strong',i.model,card);returnElement9985('p','Pedido '+(i.order||'não identificado')+' · '+(i.date||'sem data')+' · '+i.status,card).className='sub';returnElement9985('p','Enviadas/previstas: '+(i.planned??'—')+' · Entregues/produzidas: '+(i.delivered??'—')+' · Faltantes: '+(i.missing??'—'),card);
+    returnButton9985('Selecionar modelo deste lote',()=>{const empty=[...lines.children].find(r=>!r.querySelector('.return-model')?.value&&!r.querySelector('.return-qty')?.value);if(empty){empty.remove();lineCount--}addLine(i)},card,true)}
+   if(matches.length>limit)returnButton9985('Mostrar mais',()=>{limit+=30;paint()},results);
+  }filter.oninput=()=>{limit=30;paint()};paint();
+ }
+ let previousLocation='';faction.onchange=()=>{if([...lines.children].some(r=>r.querySelector('.return-model')?.value)&&!confirm('Trocar destino e limpar os itens selecionados?')){faction.value=previousLocation;return}previousLocation=faction.value;lines.replaceChildren();lineCount=0;drawHistory();};
+const msg=returnElement9985('p','A devolução será confirmada na nuvem antes de imprimir ou aparecer na rota.',host);msg.setAttribute('role','status');
+ const frozen=draft.payload;if(frozen){faction.value=frozen.p_faction_id;direction.value=frozen.p_direction;planned.value=frozen.p_planned_date||'';reason.value=frozen.p_reason;frozen.p_items.forEach(addLine)}else{drawHistory()}previousLocation=faction.value;
  function lock(){host.querySelectorAll('input,select,textarea,button').forEach(x=>{if(x!==save)x.disabled=true})}
  const save=returnButton9985(frozen?'Conferir / reenviar mesma nota':'Salvar devolução',async()=>{
   if(draft.busy||returnDraft9985!==draft||owner!==returnSession9985()||!returnWriteAllowed9985())return;
   try{
    if(!draft.payload){
-    const items=[...lines.querySelectorAll('[data-return-line9985]')].map(row=>({model:row.querySelector('.return-model').value.trim(),color:row.querySelector('.return-color').value.trim(),size:row.querySelector('.return-size').value.trim(),order:row.querySelector('.return-order').value.trim(),quantity:Number(row.querySelector('.return-qty').value)}));
-    if(!faction.value||!['carry','pickup'].includes(direction.value)||!reason.value.trim()||!items.length||items.some(i=>!i.model||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>9999999))throw Error('Informe facção, movimento, motivo, modelo e quantidade inteira positiva.');
+    const items=[...lines.querySelectorAll('[data-return-line9985]')].map(row=>({model:row.querySelector('.return-model').value.trim(),color:row.querySelector('.return-color').value.trim(),size:row.querySelector('.return-size').value.trim(),order:row.querySelector('.return-order').value.trim(),quantity:Number(row.querySelector('.return-qty').value),...(row.__historyRef9997||{})}));
+    if(!faction.value||!['carry','pickup'].includes(direction.value)||!reason.value.trim()||!items.length||items.some(i=>!i.model||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>9999999))throw Error('Informe facção ou confecção, movimento, motivo, modelo e quantidade inteira positiva.');
     draft.payload={p_id:draft.id,p_faction_id:faction.value,p_direction:direction.value,p_items:items,p_reason:reason.value.trim(),p_planned_date:planned.value||null};lock();
    }
    draft.busy=true;save.disabled=true;msg.textContent='Confirmando nota na nuvem…';
@@ -384,13 +401,13 @@ function clearRouteReturns9985(stop,removeLines){
  host.replaceChildren();
 }
 async function routeReturns9985(stop,loc,autoInclude){
- const host=stop?.querySelector('.ops-route-returns9985');if(!host||loc?.type!=='Facção')return;
+ const host=stop?.querySelector('.ops-route-returns9985');if(!host||!['Facção','Confecção'].includes(loc?.type))return;
  const owner=returnSession9985(),gen=(stop.__returnGeneration9985||0)+1;stop.__returnGeneration9985=gen;stop.__returnVerified9986=false;if(!owner){host.textContent='Devoluções: sessão não confirmada.';return}
  const valid=()=>host.isConnected&&owner&&owner===returnSession9985()&&gen===stop.__returnGeneration9985&&stop.dataset.routeLocationKey9534===sid(loc.type)+'|'+sid(loc.id)&&routeLocationKey9778(routeResolveLocation9778(stop.querySelector('.ops-route-loc')))===routeLocationKey9778(loc);
  const previous=new Map([...host.querySelectorAll('[data-route-item9249]')].map(n=>[n.dataset.key,n.dataset.line]));
  // Retain known return lines even when a refresh is interrupted or the person changes.
  const known=stop.__returnKnown9985 instanceof Map?stop.__returnKnown9985:new Map();for(const [key,line] of previous)known.set(key,line);stop.__returnKnown9985=known;
- host.replaceChildren();const msg=returnElement9985('p','Consultando devoluções desta facção…',host);msg.className='sub';
+ host.replaceChildren();const msg=returnElement9985('p','Consultando devoluções deste destino…',host);msg.className='sub';
  try{
   const rows=await readReturnNotes9985(loc.id);if(!valid())return;
   const items=returnNoteRouteItems9985(rows,loc);stop.__returnPending9986=new Set(items.map(x=>x.key));stop.__returnVerified9986=true;msg.textContent='Devoluções pendentes · '+items.length;
@@ -589,7 +606,7 @@ window.routeLocationChanged9249=function(select){
  box.innerHTML=items.length?'<div class="panel" style="padding:10px;background:#fff"><b>📦 O que fazer neste local</b><div class="sub">O sistema sugere <b>LEVAR</b> quando o produto foi atribuído mas ainda não foi enviado e <b>BUSCAR</b> quando já existe envio registrado. Você pode trocar pelo botão.</div>'+items.map(routeItemHtml9249).join('')+'</div>':'<div class="sub">Nenhum produto atribuído a este local agora. Use os campos abaixo para itens manuais.</div>';
  if(!sameSaved||previous&&previous!==locationKey)routeSyncDirections9249(stop);
  else for(const item of box.querySelectorAll('[data-route-item9249]'))if(!carryExisting.has(sid(item.dataset.line))&&!pickupExisting.has(sid(item.dataset.line))){item.querySelectorAll('button[data-dir]').forEach(b=>b.className='secondary');if(!savedItems.some(x=>sid(x.key)===sid(item.dataset.key)||sid(x.line)===sid(item.dataset.line)))item.dataset.routeNewCandidate9683='1'}
- if(loc.type==='Facção')void routeReturns9985(stop,loc,!sameSaved&&previous!==locationKey);
+ if(['Facção','Confecção'].includes(loc.type))void routeReturns9985(stop,loc,!sameSaved&&previous!==locationKey);
  const refresh=stop.querySelector('button[data-route-refresh9684]');if(refresh){refresh.disabled=false;if(loc.type==='Facção'&&!sameSaved)void window.routeRefreshAssigned9683(refresh);else{const notice=stop.querySelector('.ops-route-refresh-status');if(notice)notice.textContent=''}}
 };
 
