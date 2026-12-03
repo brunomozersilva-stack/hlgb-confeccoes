@@ -147,10 +147,10 @@
   const q=v=>v!==null&&v!==undefined&&v!==''&&Number.isSafeInteger(Number(v))&&Number(v)>=0?Number(v):null;
   const add=(source,r,p)=>{const pid=sid(r.productId||p?.productId),oid=sid(r.orderId||p?.orderId),model=sid(products.get(pid)?.name||r.description||r.product||p?.product),planned=q(source==='factions'?r.sent:r.planned),delivered=q(source==='factions'?(r.returned??r.done):r.done);if(!model){issues.push('model-unavailable');return}const o=orders.get(oid);rows.push({key:source+':'+sid(r.id),source,sourceId:sid(r.id),productionId:sid(p?.id|| (source==='production'?r.id:'')),productId:pid,orderId:oid,order:sid(o?.orderNumber||o?.number||oid),model,date:date(r.sentAt||r.assignedAt||r.date||p?.date||r.createdAt),planned,delivered,missing:planned===null||delivered===null?null:Math.max(0,planned-delivered),status:sid(r.status||r.stage),color:sid(r.color||p?.color),size:sid(r.size||p?.size)});};
   if(loc.type==='Facção'){
-   const selected=fac.filter(f=>{const p=prodMap.get(sid(f.productionId)),explicit=sid(f.factionMasterId||p?.factionId);return explicit?explicit===sid(loc.id):masterNames.length===1&&norm(f.name||f.factionName)===norm(loc.name)});
+   const selected=fac.filter(f=>{const p=prodMap.get(sid(f.productionId)),explicit=sid(f.factionMasterId);if(explicit)return explicit===sid(loc.id);const name=norm(f.name||f.factionName);if(name)return masterNames.length===1&&name===norm(loc.name);return sid(p?.factionId)===sid(loc.id)});
    const linked=new Set(selected.map(f=>sid(f.productionId)).filter(Boolean));
    for(const f of selected)add('factions',f,prodMap.get(sid(f.productionId)));
-   for(const p of prods)if(sid(p.factionId)===sid(loc.id)&&!linked.has(sid(p.id)))add('production',p,p);
+   for(const p of prods)if(sid(p.factionId)===sid(loc.id)&&!linked.has(sid(p.id))&&!fac.some(f=>sid(f.productionId)===sid(p.id)))add('production',p,p);
   }else{
    for(const p of prods)if(!sid(p.factionId)&&sid(p.productionLocationId||p.locationId)===sid(loc.id))add('production',p,p);
   }
