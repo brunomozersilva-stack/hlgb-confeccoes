@@ -22,21 +22,29 @@ function productStock(product){
 function ensure(){
  const page=document.getElementById('folhaPagamento');if(!page||document.getElementById('employeePurchases9250'))return;
  const p=document.createElement('div');p.id='employeePurchases9250';p.className='panel';
- p.innerHTML='<h2>🛍️ Compras dos funcionários / desconto em folha</h2><div class="sub">Registre as peças retiradas. O estoque é baixado e o valor fica pendente para desconto na folha escolhida.</div><div class="toolbar" style="margin-top:10px"><button class="primary" onclick="newEmployeePurchase9250()">+ Registrar compra</button></div><div id="employeePurchaseCards9250" class="cards"></div><div id="employeePurchaseTable9250"></div>';
+ p.innerHTML='<h2>🛍️ Compras dos funcionários / desconto em folha</h2><div class="sub">Registre as peças retiradas. O estoque é baixado e a compra é lançada automaticamente como desconto na folha escolhida.</div><div class="toolbar" style="margin-top:10px"><button class="primary" onclick="newEmployeePurchase9250()">+ Registrar compra</button></div><div id="employeePurchaseCards9250" class="cards"></div><div id="employeePurchaseTable9250"></div>';
  const advance=document.getElementById('advanceSummaryCards')?.closest('.panel');if(advance)advance.insertAdjacentElement('afterend',p);else page.insertBefore(p,page.children[2]||null);render();
 }
 window.newEmployeePurchase9250=function(){
+ let saving=false,attempted=false;
+ const purchaseId='empbuy-'+Date.now()+'-'+Math.random().toString(36).slice(2,10);
  const emps=arr('employees').filter(x=>x.active!==false),products=arr('products').slice().sort((a,b)=>sid(a.name).localeCompare(sid(b.name),'pt-BR'));
- openModal('Compra de funcionário','<div class="grid"><div class="field"><label>Funcionário</label><select id="empBuyEmp9250"><option value="">Selecione</option>'+emps.map(x=>'<option value="'+escSafe(x.id)+'">'+escSafe(x.name)+'</option>').join('')+'</select></div><div class="field"><label>Produto</label><select id="empBuyProd9250" onchange="updateEmployeePurchasePreview9250()"><option value="">Selecione</option>'+products.map(x=>'<option value="'+escSafe(x.id)+'">'+escSafe(x.name)+'</option>').join('')+'</select></div><div class="field"><label>Tamanho</label><input id="empBuySize9250" placeholder="P, M, G..."></div><div class="field"><label>Cor</label><input id="empBuyColor9250"></div><div class="field"><label>Quantidade</label><input id="empBuyQty9250" type="number" min="1" step="1" value="1" oninput="updateEmployeePurchasePreview9250()"></div><div class="field"><label>Preço normal por peça</label><input id="empBuyPrice9250" type="number" min="0" step=".01" oninput="updateEmployeePurchasePreview9250()"></div><div class="field"><label>Desconto concedido no total</label><input id="empBuyDiscount9250" type="number" min="0" step=".01" value="0" oninput="updateEmployeePurchasePreview9250()"></div><div class="field"><label>Valor final manual (opcional)</label><input id="empBuyFinal9250" type="number" min="0" step=".01" oninput="updateEmployeePurchasePreview9250()"></div><div class="field"><label>Folha para desconto</label><input id="empBuyMonth9250" type="month" value="'+today().slice(0,7)+'"></div></div><div id="empBuyPreview9250" class="panel"></div><div class="field"><label>Observação</label><input id="empBuyNote9250"></div><button class="primary modalSave">Confirmar compra e baixar estoque</button>',async()=>{
+ openModal('Compra de funcionário','<div class="grid"><div class="field"><label>Funcionário</label><select id="empBuyEmp9250"><option value="">Selecione</option>'+emps.map(x=>'<option value="'+escSafe(x.id)+'">'+escSafe(x.name)+'</option>').join('')+'</select></div><div class="field"><label>Produto</label><select id="empBuyProd9250" onchange="updateEmployeePurchasePreview9250()"><option value="">Selecione</option>'+products.map(x=>'<option value="'+escSafe(x.id)+'">'+escSafe(x.name)+'</option>').join('')+'</select></div><div class="field"><label>Tamanho</label><input id="empBuySize9250" placeholder="P, M, G..."></div><div class="field"><label>Cor</label><input id="empBuyColor9250"></div><div class="field"><label>Quantidade</label><input id="empBuyQty9250" type="number" min="1" step="1" value="1" oninput="updateEmployeePurchasePreview9250()"></div><div class="field"><label>Preço normal por peça</label><input id="empBuyPrice9250" type="number" min="0" step=".01" oninput="updateEmployeePurchasePreview9250()"></div><div class="field"><label>Desconto concedido no total</label><input id="empBuyDiscount9250" type="number" min="0" step=".01" value="0" oninput="updateEmployeePurchasePreview9250()"></div><div class="field"><label>Valor final manual (opcional)</label><input id="empBuyFinal9250" type="number" min="0" step=".01" oninput="updateEmployeePurchasePreview9250()"></div><div class="field"><label>Folha para desconto</label><input id="empBuyMonth9250" type="month" value="'+today().slice(0,7)+'"></div></div><div id="empBuyPreview9250" class="panel"></div><div class="field"><label>Observação</label><input id="empBuyNote9250"></div><button class="primary modalSave">Confirmar compra e lançar na folha</button>',async()=>{
+   if(saving||attempted)return;
    const emp=emps.find(x=>sid(x.id)===sid(document.getElementById('empBuyEmp9250')?.value)),prod=products.find(x=>sid(x.id)===sid(document.getElementById('empBuyProd9250')?.value)),qtyv=Math.floor(q(document.getElementById('empBuyQty9250')?.value));if(!emp||!prod||qtyv<=0)return alert('Escolha funcionário, produto e quantidade.');
    const stock=productStock(prod);if(stock.qty<qtyv&&!confirm('O estoque cadastrado deste produto é '+stock.qty+' peça(s), menor que a retirada de '+qtyv+'. Continuar?'))return;
    const unit=q(document.getElementById('empBuyPrice9250')?.value),discount=q(document.getElementById('empBuyDiscount9250')?.value),manual=document.getElementById('empBuyFinal9250')?.value,final=manual!==''?q(manual):Math.max(0,unit*qtyv-discount);
-   const row={id:'empbuy-'+Date.now(),employeeId:emp.id,employeeName:emp.name,productId:prod.id,productName:prod.name,size:document.getElementById('empBuySize9250')?.value?.trim()||'',color:document.getElementById('empBuyColor9250')?.value?.trim()||'',qty:qtyv,unitPrice:unit,discount,finalValue:final,remaining:final,payrollMonth:document.getElementById('empBuyMonth9250')?.value||today().slice(0,7),date:today(),status:'Pendente',note:document.getElementById('empBuyNote9250')?.value?.trim()||'',createdAt:new Date().toISOString()};
+   const row={id:purchaseId,employeeId:emp.id,employeeName:emp.name,productId:prod.id,productName:prod.name,size:document.getElementById('empBuySize9250')?.value?.trim()||'',color:document.getElementById('empBuyColor9250')?.value?.trim()||'',qty:qtyv,unitPrice:unit,discount,finalValue:final,remaining:final,payrollMonth:document.getElementById('empBuyMonth9250')?.value||today().slice(0,7),date:today(),status:'Pendente',note:document.getElementById('empBuyNote9250')?.value?.trim()||'',createdAt:new Date().toISOString()};
+   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(row.payrollMonth))return alert('Selecione uma competência válida.');
+   if(final>0){try{checkPurchasePayroll9993(emp,row.payrollMonth)}catch(e){return alert(e.message)}}
+   saving=true;attempted=true;let stage='compra';
    try{
-     await saveRow('employeePurchases',row);let left=qtyv;
+     await saveRow('employeePurchases',row);stage='estoque';let left=qtyv;
      for(const st of stock.rows){if(left<=0)break;const take=Math.min(left,q(st.qty));await saveRow('stock',{...clone(st),qty:q(st.qty)-take,updatedAt:new Date().toISOString()});left-=take}
+     stage='folha';if(final>0)await postPurchase9993(row.id);else await saveRow('employeePurchases',{...row,status:'Quitado',remaining:0});
      closeModal();render();try{renderStock?.()}catch(e){};try{renderPayroll?.()}catch(e){}
-   }catch(e){alert('Não foi possível concluir a compra: '+(e?.message||e))}
+     alert(final>0?'Compra registrada e desconto lançado na folha '+row.payrollMonth+'.':'Compra sem valor a descontar registrada.');
+   }catch(e){closeModal();render();try{renderStock?.()}catch(_){};try{renderPayroll?.()}catch(_){};alert('Não repita a compra. '+(stage==='folha'?'A compra e a baixa de estoque já foram registradas. Confira o lançamento na folha pela compra existente.':stage==='estoque'?'A compra foi registrada; confira a baixa do estoque antes de qualquer novo lançamento.':'Não foi possível confirmar o registro da compra. Confira a lista antes de tentar novamente.')+' '+(e?.message||e))}finally{saving=false}
  });
  setTimeout(()=>window.updateEmployeePurchasePreview9250(),30);
 };
@@ -47,29 +55,50 @@ window.updateEmployeePurchasePreview9250=function(){
  if(box)box.innerHTML='<b>Estoque disponível:</b> '+stock.qty.toLocaleString('pt-BR')+' peça(s) · <b>Valor normal:</b> '+moneySafe(unit*qtyv)+' · <b>Valor a descontar:</b> '+moneySafe(final);
 };
 
-window.postEmployeePurchaseToPayroll9250=async function(id){
- const r=arr('employeePurchases').find(x=>sid(x.id)===sid(id));if(!r||['Quitado','Cancelado'].includes(r.status))return;
- const emp=arr('employees').find(x=>sid(x.id)===sid(r.employeeId));if(!emp)return alert('Funcionário não encontrado.');
- const month=r.payrollMonth||today().slice(0,7),value=q(r.remaining??r.finalValue);if(value<=0)return;
+const purchasePosting9993=new Set();
+function checkPurchasePayroll9993(emp,month){
+ if(emp?.terminationDate&&String(month)>=String(emp.terminationDate).slice(0,7))throw Error('Funcionário desligado nesta competência.');
+ const rows=arr('payroll').filter(x=>sid(x.employeeId)===sid(emp.id)&&x.month===month);
+ if(rows.length>1)throw Error('Mais de uma folha para o funcionário. Confira antes de lançar a compra.');
+ if(rows[0]?.paid)throw Error('Esta folha já foi paga. Escolha uma competência em aberto.');
+ return rows[0]||null;
+}
+async function postPurchase9993(id){
+ const r=arr('employeePurchases').find(x=>sid(x.id)===sid(id));if(!r)throw Error('Compra não encontrada.');
+ if(r.status==='Cancelado')throw Error('Compra cancelada.');
+ if(r.postedToPayroll===true||r.status==='Quitado')return false;
+ const emp=arr('employees').find(x=>sid(x.id)===sid(r.employeeId));if(!emp)throw Error('Funcionário não encontrado.');
+ const month=r.payrollMonth||today().slice(0,7),value=Math.round(q(r.remaining??r.finalValue)*100)/100,key=sid(emp.id)+'|'+month;
+ if(value<=0)return false;
+ if(purchasePosting9993.has(key))throw Error('Já existe um lançamento em andamento para esta folha.');
+ purchasePosting9993.add(key);
  try{
-   if(typeof ensureEmployeePayrollForMonth!=='function')throw new Error('Função da folha não disponível.');
-   let payroll=ensureEmployeePayrollForMonth(emp,month);if(!payroll)throw new Error('Não foi possível criar/localizar a folha da competência '+month+'.');
-   payroll={...clone(payroll)};payroll.purchaseIds=Array.isArray(payroll.purchaseIds)?payroll.purchaseIds.map(String):[];
-   if(payroll.purchaseIds.includes(sid(r.id)))return alert('Esta compra já foi lançada nesta folha.');
-   payroll.purchase=q(payroll.purchase)+value;payroll.purchaseIds.push(sid(r.id));payroll.updatedAt=new Date().toISOString();
+   if(typeof ensureEmployeePayrollForMonth!=='function')throw Error('Função da folha não disponível.');
+   let payroll=checkPurchasePayroll9993(emp,month)||ensureEmployeePayrollForMonth(emp,month);
+   if(!payroll)throw Error('Não foi possível criar/localizar a folha '+month+'.');
+   if(payroll.paid)throw Error('Esta folha já foi paga.');
+   payroll=clone(payroll);payroll.purchaseIds=Array.isArray(payroll.purchaseIds)?payroll.purchaseIds.map(String):[];
+   if(payroll.purchaseIds.includes(sid(r.id)))throw Error('Compra já vinculada à folha. Confira o saldo; não lance novamente.');
+   payroll.purchase=Math.round((q(payroll.purchase)+value)*100)/100;payroll.purchaseIds.push(sid(r.id));payroll.updatedAt=new Date().toISOString();
    const confirmed=await saveRow('payroll',payroll);
-   await saveRow('employeePurchases',{...clone(r),remaining:0,discountedValue:q(r.discountedValue)+value,status:'Quitado',postedToPayroll:true,payrollRowId:confirmed.id,payrollMonth:month,postedAt:new Date().toISOString()});
-   render();try{renderPayroll?.()}catch(e){};alert('Compra lançada na folha '+month+' como desconto de Compra.');
- }catch(e){alert('Não foi possível lançar na folha: '+(e?.message||e))}
+   if(!Array.isArray(confirmed.purchaseIds)||!confirmed.purchaseIds.map(String).includes(sid(r.id)))throw Error('Vínculo da compra não confirmado pela folha.');
+   await saveRow('employeePurchases',{...clone(r),remaining:0,discountedValue:Math.round((q(r.discountedValue)+value)*100)/100,status:'Quitado',postedToPayroll:true,payrollRowId:confirmed.id,payrollMonth:month,postedAt:new Date().toISOString()});
+   return true;
+ }finally{purchasePosting9993.delete(key)}
+}
+window.postEmployeePurchaseToPayroll9250=async function(id){
+ try{const changed=await postPurchase9993(id);render();try{renderPayroll?.()}catch(e){};alert(changed?'Compra lançada na folha como desconto.':'Compra já lançada ou sem saldo a descontar.')}catch(e){alert('Não foi possível lançar na folha: '+(e?.message||e))}
 };
 
 window.settleEmployeePurchase9250=async function(id){
- const r=arr('employeePurchases').find(x=>sid(x.id)===sid(id));if(!r)return;const v=prompt('Valor descontado agora:',String(r.remaining??r.finalValue));if(v===null)return;const paid=q(String(v).replace(',','.'));if(paid<=0)return;
+ const r=arr('employeePurchases').find(x=>sid(x.id)===sid(id));if(!r)return;if(r.postedToPayroll===true||r.status==='Quitado'||r.status==='Cancelado')return alert('Esta compra não tem saldo disponível para abatimento.');const v=prompt('Valor descontado agora:',String(r.remaining??r.finalValue));if(v===null)return;const paid=q(String(v).replace(',','.'));if(paid<=0)return;
  const next={...clone(r),remaining:Math.max(0,q(r.remaining??r.finalValue)-paid),discountedValue:q(r.discountedValue)+paid,updatedAt:new Date().toISOString()};next.status=next.remaining<=0?'Quitado':'Parcial';
  try{await saveRow('employeePurchases',next);render();try{renderPayroll?.()}catch(e){}}catch(e){alert('Falha ao registrar desconto: '+(e?.message||e))}
 };
 window.cancelEmployeePurchase9250=async function(id){
- const r=arr('employeePurchases').find(x=>sid(x.id)===sid(id));if(!r||!confirm('Cancelar esta compra e devolver as peças ao estoque?'))return;
+ const r=arr('employeePurchases').find(x=>sid(x.id)===sid(id));if(!r||r.status==='Cancelado')return;
+ if(r.postedToPayroll===true||arr('payroll').some(p=>Array.isArray(p.purchaseIds)&&p.purchaseIds.map(String).includes(sid(r.id))))return alert('Compra vinculada à folha. Confira e estorne o desconto na folha antes de cancelar; nenhum estoque foi alterado.');
+ if(!confirm('Cancelar esta compra e devolver as peças ao estoque?'))return;
  const prod=arr('products').find(x=>sid(x.id)===sid(r.productId)),stock=prod?productStock(prod):{rows:[]};
  try{
    await saveRow('employeePurchases',{...clone(r),status:'Cancelado',remaining:0,cancelledAt:new Date().toISOString()});
@@ -82,7 +111,7 @@ function render(){
  const c=document.getElementById('employeePurchaseCards9250'),t=document.getElementById('employeePurchaseTable9250');if(!c||!t)return;
  const a=arr('employeePurchases').filter(x=>x.status!=='Cancelado'),pending=a.reduce((s,x)=>s+q(x.remaining??x.finalValue),0),month=today().slice(0,7),monthValue=a.filter(x=>sid(x.payrollMonth)===month).reduce((s,x)=>s+q(x.remaining??x.finalValue),0);
  c.innerHTML='<div class="card"><small>Pendente total</small><strong>'+moneySafe(pending)+'</strong></div><div class="card"><small>Para a folha atual</small><strong>'+moneySafe(monthValue)+'</strong></div><div class="card"><small>Lançamentos</small><strong>'+a.length+'</strong></div>';
- const rs=a.slice().sort((x,y)=>sid(y.date).localeCompare(sid(x.date))).map(x=>[escSafe(x.employeeName),escSafe(x.productName)+(x.size?' · '+escSafe(x.size):'')+(x.color?' · '+escSafe(x.color):''),q(x.qty).toLocaleString('pt-BR'),moneySafe(x.unitPrice),moneySafe(x.discount),moneySafe(x.finalValue),moneySafe(x.remaining??x.finalValue),escSafe(x.payrollMonth||'-'),escSafe(x.status),'<button class="primary" onclick="postEmployeePurchaseToPayroll9250(\''+escSafe(x.id)+'\')">Lançar na folha</button> <button class="secondary" onclick="settleEmployeePurchase9250(\''+escSafe(x.id)+'\')">Abater parcial</button> <button class="danger" onclick="cancelEmployeePurchase9250(\''+escSafe(x.id)+'\')">Cancelar/estornar</button>']);
+ const rs=a.slice().sort((x,y)=>sid(y.date).localeCompare(sid(x.date))).map(x=>[escSafe(x.employeeName),escSafe(x.productName)+(x.size?' · '+escSafe(x.size):'')+(x.color?' · '+escSafe(x.color):''),q(x.qty).toLocaleString('pt-BR'),moneySafe(x.unitPrice),moneySafe(x.discount),moneySafe(x.finalValue),moneySafe(x.remaining??x.finalValue),escSafe(x.payrollMonth||'-'),escSafe(x.postedToPayroll===true?'Lançada na folha':x.status==='Pendente'?'Retirada — aguardando lançamento na folha':x.status),'<button class="primary" onclick="postEmployeePurchaseToPayroll9250(\''+escSafe(x.id)+'\')">Lançar na folha</button> <button class="secondary" onclick="settleEmployeePurchase9250(\''+escSafe(x.id)+'\')">Abater parcial</button> <button class="danger" onclick="cancelEmployeePurchase9250(\''+escSafe(x.id)+'\')">Cancelar/estornar</button>']);
  t.innerHTML=rs.length?table(['Funcionário','Produto','Qtd.','Preço','Desconto','Valor final','Saldo','Folha','Status','Ações'],rs):'<div class="empty">Nenhuma compra de funcionário cadastrada.</div>';
 }
 
@@ -163,6 +192,6 @@ function ensureAccounting9991(){
 function install(){ensure();ensureAccounting9991();const r=window.renderPayroll;if(typeof r==='function'&&!r.__empbuy9250){window.renderPayroll=function(){const x=r.apply(this,arguments);setTimeout(render,0);return x};window.renderPayroll.__empbuy9250=true}}
 setTimeout(install,1800);setInterval(()=>{ensure();ensureAccounting9991()},4000);
 window.renderEmployeePurchases9250=render;
-window.hlgbEmployeePurchases9250={productStock,render,accountingReport9991,accountingCsv9991,accountingSummary9992,accountingSummaryCsv9992,openAccounting9991};
+window.hlgbEmployeePurchases9250={productStock,render,accountingReport9991,accountingCsv9991,accountingSummary9992,accountingSummaryCsv9992,openAccounting9991,postPurchase9993,checkPurchasePayroll9993};
 console.info('[HLGB] '+V+' ativo');
 })();
