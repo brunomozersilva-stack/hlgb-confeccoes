@@ -212,6 +212,127 @@ function routeLocations(){
  arr('productionLocations').filter(live).forEach(x=>out.push({type:'Confecção',id:x.id,name:x.name||'Confecção',address:x.address||'',phone:x.phone||''}));
  return out;
 }
+
+/* v99.85: notas de devolução física, independentes de pagamento, com leitura direta
+ * e confirmação explícita. Nenhuma rota, impressão ou seleção dá baixa na nota. */
+const returnNoteType9985=d=>d==='carry'?'LEVAR':'BUSCAR';
+function returnNoteLine9985(row){
+ const clean=s=>sid(s).replace(/\s+/g,' ').trim();
+ return 'Devolução #'+row.note_number+' — '+row.items.map(i=>[clean(i.model),clean(i.color),clean(i.size),i.order?'Pedido #'+clean(i.order):'',i.quantity+' pç'].filter(Boolean).join(' / ')).join('; ')+' — '+clean(row.reason);
+}
+function returnNoteValid9985(row,factionId=null){
+ return !!row&&/^[0-9a-f-]{36}$/i.test(sid(row.id))&&Number.isSafeInteger(Number(row.note_number))&&Number(row.note_number)>0&&!!sid(row.faction_id)&&(!factionId||sid(row.faction_id)===sid(factionId))&&['carry','pickup'].includes(row.direction)&&['pending','completed','cancelled'].includes(row.status)&&typeof row.reason==='string'&&Array.isArray(row.items)&&row.items.length>0&&row.items.length<=100&&row.items.every(i=>i&&typeof i.model==='string'&&i.model.trim()&&Number.isSafeInteger(i.quantity)&&i.quantity>0);
+}
+function returnNoteRouteItems9985(rows,loc){
+ if(loc?.type!=='Facção'||!sid(loc.id)||!Array.isArray(rows)||rows.some(x=>!returnNoteValid9985(x,loc.id))||new Set(rows.map(x=>sid(x.id))).size!==rows.length)return [];
+ return rows.filter(x=>x.status==='pending').map(x=>({key:'faction-return:'+x.id,source:'faction-return',direction:x.direction,line:returnNoteLine9985(x),note:x}));
+}
+const returnSession9985=()=>window.__HLGB_AUTH_READY===true?routeActor9919():'';
+function returnWriteAllowed9985(){try{return !!returnSession9985()&&typeof canOpenPage==='function'&&canOpenPage('faccoes')===true}catch(_){return false}}
+function returnRequest9985(path,opts={method:'GET'}){if(!returnSession9985()||typeof cloudRequest!=='function')throw Error('Sessão autenticada indisponível.');return cloudRequest(path,opts)}
+async function readReturnNotes9985(factionId=null,status='pending'){
+ const owner=returnSession9985();if(!owner)throw Error('Entre novamente no sistema.');
+ const path='hlgb_faction_return_notes?select=*&order=note_number.'+(status==='pending'?'asc':'desc')+(status==='all'?'':'&status=eq.'+encodeURIComponent(status))+(factionId?'&faction_id=eq.'+encodeURIComponent(sid(factionId)):'')+'&limit=501';
+ const rows=await returnRequest9985(path);
+ if(owner!==returnSession9985())throw Error('Sessão alterada.');
+ if(!Array.isArray(rows)||rows.length>=501||rows.some(x=>!returnNoteValid9985(x,factionId))||new Set(rows.map(x=>sid(x.id))).size!==rows.length)throw Error('Lista incompleta ou inválida; confira os registros no banco.');
+ return rows;
+}
+let returnListGeneration9985=0,returnDraft9985=null;
+function returnElement9985(tag,text,parent){const x=document.createElement(tag);if(text!=null)x.textContent=text;if(parent)parent.appendChild(x);return x}
+function returnButton9985(text,fn,parent,primary=false){const b=returnElement9985('button',text,parent);b.type='button';b.className=primary?'primary':'secondary';b.onclick=fn;return b}
+function printReturnNote9985(row){
+ if(!returnSession9985()||!returnNoteValid9985(row))return;
+ const lines=row.items.map(i=>'<tr><td>'+escSafe(i.model)+'</td><td>'+escSafe(i.color||'—')+'</td><td>'+escSafe(i.size||'—')+'</td><td>'+escSafe(i.order||'—')+'</td><td>'+escSafe(i.quantity)+'</td></tr>').join('');
+ printHtml('Devolução '+row.note_number,'<div class="box"><h2>HLGB CONFECÇÕES — NOTA DE DEVOLUÇÃO Nº '+escSafe(row.note_number)+'</h2><p><b>Facção:</b> '+escSafe(row.faction_name)+' &nbsp; <b>Movimento:</b> '+returnNoteType9985(row.direction)+'</p><p><b>Emissão:</b> '+escSafe(sid(row.created_at).slice(0,10))+' &nbsp; <b>Data prevista:</b> '+escSafe(row.planned_date||'A combinar')+'</p><table><thead><tr><th>Modelo</th><th>Cor</th><th>Tam.</th><th>Pedido</th><th>Qtd.</th></tr></thead><tbody>'+lines+'</tbody></table><p><b>Quantidade total:</b> '+row.items.reduce((n,i)=>n+i.quantity,0)+' peças</p><p><b>Motivo:</b> '+escSafe(row.reason)+'</p><p>Estado: '+({pending:'Pendente',completed:'Concluída',cancelled:'Cancelada'})[row.status]+'</p><p>Entrega/recebimento: ____/____/________</p><p>Responsável HLGB: __________________________</p><p>Responsável facção: _________________________</p><p>Documento de movimentação física, sem baixa financeira automática.</p></div>');
+}
+window.openFactionReturns9985=async function(status='pending'){
+ if(!returnSession9985())return alert('Entre no HLGB para consultar devoluções.');
+ const owner=returnSession9985(),gen=++returnListGeneration9985;
+ openModal('Devoluções de facção','<div id="hlgbReturnList9985"></div><button type="button" class="secondary modalSave">Fechar</button>',()=>closeModal());
+ const host=document.getElementById('hlgbReturnList9985');if(!host)return;
+ const bar=returnElement9985('div',null,host);bar.className='toolbar';
+ if(returnWriteAllowed9985())returnButton9985(returnDraft9985?'Retomar devolução pendente':'+ Nova devolução',()=>openReturnDraft9985(),bar,true);
+ const filter=returnElement9985('select',null,bar);for(const [v,l] of [['pending','Pendentes'],['completed','Concluídas'],['cancelled','Canceladas'],['all','Todas']]){const o=returnElement9985('option',l,filter);o.value=v}filter.value=status;filter.onchange=()=>window.openFactionReturns9985(filter.value);
+ const msg=returnElement9985('p','Consultando devoluções na nuvem…',host);msg.setAttribute('role','status');
+ try{
+  const rows=await readReturnNotes9985(null,status);if(!host.isConnected||owner!==returnSession9985()||gen!==returnListGeneration9985)return;
+  msg.textContent=rows.length+' nota(s) · salvar rota não conclui devoluções.';
+  for(const row of rows){
+   const card=returnElement9985('div',null,host);card.className='panel';
+   returnElement9985('strong','Nº '+row.note_number+' · '+row.faction_name+' · '+returnNoteType9985(row.direction),card);
+   returnElement9985('p',returnNoteLine9985(row),card);returnElement9985('div','Data prevista: '+(row.planned_date||'A combinar')+' · '+({pending:'Pendente',completed:'Concluída',cancelled:'Cancelada'})[row.status],card).className='sub';
+   const controls=returnElement9985('div',null,card);controls.className='toolbar';
+   returnButton9985('Imprimir notinha',()=>printReturnNote9985(row),controls);
+   if(row.status==='pending'&&returnWriteAllowed9985())for(const [v,l] of [['completed',row.direction==='carry'?'Confirmar entregue':'Confirmar buscada'],['cancelled','Cancelar devolução']]){
+    const btn=returnButton9985(l,async()=>{if(!returnWriteAllowed9985()||owner!==returnSession9985()||!host.isConnected||!confirm(l+' — nota '+row.note_number+'? Nenhum pagamento será alterado.'))return;btn.disabled=true;try{const data=await returnRequest9985('rpc/hlgb_close_faction_return_note_v9985',{method:'POST',body:JSON.stringify({p_id:row.id,p_status:v})});const saved=Array.isArray(data)?data[0]:data;if(owner!==returnSession9985()||!host.isConnected)return;if(!returnNoteValid9985(saved)||saved.id!==row.id||saved.status!==v||!saved.closed_at)throw Error('Baixa não confirmada.');window.openFactionReturns9985(status)}catch(e){if(host.isConnected)msg.textContent='Não foi possível confirmar: '+sid(e?.message||e);btn.disabled=false}},controls);
+   }
+  }
+ }catch(e){if(host.isConnected)msg.textContent='Devoluções não conferidas: '+sid(e?.message||e)}
+};
+function openReturnDraft9985(){
+ if(!returnWriteAllowed9985())return alert('Sem permissão para registrar devolução.');
+ const owner=returnSession9985();if(returnDraft9985&&returnDraft9985.owner!==owner)returnDraft9985=null;
+ if(!returnDraft9985){if(typeof crypto?.randomUUID!=='function')return alert('Identificação segura indisponível.');returnDraft9985={owner,id:crypto.randomUUID(),payload:null,busy:false}}
+ const draft=returnDraft9985;
+ openModal('Nova nota de devolução','<div id="hlgbReturnEditor9985"></div><button type="button" class="secondary modalSave">Fechar</button>',()=>closeModal());
+ const host=document.getElementById('hlgbReturnEditor9985');if(!host)return;
+ const field=(label,tag='input',p=host)=>{const wrap=returnElement9985('label',label+' ',p);wrap.style.cssText='display:block;margin:8px 0';const el=returnElement9985(tag,null,wrap);el.style.maxWidth='100%';return el};
+ const faction=field('Facção','select');const placeholder=returnElement9985('option','Selecione',faction);placeholder.value='';
+ for(const loc of routeLocations().filter(x=>x.type==='Facção')){const o=returnElement9985('option',loc.name,faction);o.value=sid(loc.id)}
+ const direction=field('Movimento','select');for(const [v,l] of [['','Selecione'],['carry','LEVAR para a facção'],['pickup','BUSCAR na facção']]){const o=returnElement9985('option',l,direction);o.value=v}
+ const planned=field('Data prevista (opcional)');planned.type='date';const reason=field('Motivo / observações','textarea');reason.maxLength=1000;
+ const lines=returnElement9985('div',null,host);let lineCount=0;
+ function addLine(i={}){if(lineCount>=100)return;const row=returnElement9985('div',null,lines);row.className='panel';row.dataset.returnLine9985='1';const model=field('Modelo','input',row);model.className='return-model';model.maxLength=240;model.value=i.model||'';const color=field('Cor','input',row);color.className='return-color';color.maxLength=100;color.value=i.color||'';const size=field('Tamanho','input',row);size.className='return-size';size.maxLength=100;size.value=i.size||'';const order=field('Nº pedido (opcional)','input',row);order.className='return-order';order.maxLength=100;order.value=i.order||'';const qty=field('Quantidade','input',row);qty.className='return-qty';qty.type='number';qty.min='1';qty.max='9999999';qty.step='1';qty.value=i.quantity||'';lineCount++;returnButton9985('Retirar item',()=>{if(lineCount>1){row.remove();lineCount--}},row)}
+ const add=returnButton9985('+ Outro item',()=>addLine(),host);const msg=returnElement9985('p','A devolução será confirmada na nuvem antes de imprimir ou aparecer na rota.',host);msg.setAttribute('role','status');
+ const frozen=draft.payload;if(frozen){faction.value=frozen.p_faction_id;direction.value=frozen.p_direction;planned.value=frozen.p_planned_date||'';reason.value=frozen.p_reason;frozen.p_items.forEach(addLine)}else addLine();
+ function lock(){host.querySelectorAll('input,select,textarea,button').forEach(x=>{if(x!==save)x.disabled=true})}
+ const save=returnButton9985(frozen?'Conferir / reenviar mesma nota':'Salvar devolução',async()=>{
+  if(draft.busy||returnDraft9985!==draft||owner!==returnSession9985()||!returnWriteAllowed9985())return;
+  try{
+   if(!draft.payload){
+    const items=[...lines.querySelectorAll('[data-return-line9985]')].map(row=>({model:row.querySelector('.return-model').value.trim(),color:row.querySelector('.return-color').value.trim(),size:row.querySelector('.return-size').value.trim(),order:row.querySelector('.return-order').value.trim(),quantity:Number(row.querySelector('.return-qty').value)}));
+    if(!faction.value||!['carry','pickup'].includes(direction.value)||!reason.value.trim()||!items.length||items.some(i=>!i.model||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>9999999))throw Error('Informe facção, movimento, motivo, modelo e quantidade inteira positiva.');
+    draft.payload={p_id:draft.id,p_faction_id:faction.value,p_direction:direction.value,p_items:items,p_reason:reason.value.trim(),p_planned_date:planned.value||null};lock();
+   }
+   draft.busy=true;save.disabled=true;msg.textContent='Confirmando nota na nuvem…';
+   const data=await returnRequest9985('rpc/hlgb_create_faction_return_note_v9985',{method:'POST',body:JSON.stringify(draft.payload)});
+   const row=Array.isArray(data)?data[0]:data;
+   if(owner!==returnSession9985()||returnDraft9985!==draft)return;
+   if(!returnNoteValid9985(row,draft.payload.p_faction_id)||row.id!==draft.id||row.direction!==draft.payload.p_direction)throw Error('Identidade da nota não confirmada.');
+   returnDraft9985=null;if(!host.isConnected)return;host.replaceChildren();returnElement9985('p','Nota Nº '+row.note_number+' confirmada na nuvem. Já está disponível na rota.',host);returnButton9985('Imprimir notinha',()=>printReturnNote9985(row),host,true);returnButton9985('Voltar às devoluções',()=>window.openFactionReturns9985(),host);
+  }catch(e){if(host.isConnected){msg.textContent='Não confirmado: '+sid(e?.message||e)+(draft.payload?' · A mesma identidade será usada na nova tentativa.':'');save.textContent=draft.payload?'Conferir / reenviar mesma nota':'Salvar devolução'}}finally{draft.busy=false;if(save.isConnected)save.disabled=false}
+ },host,true);if(frozen)lock();
+}
+window.addEventListener?.('hlgb:logout',()=>{returnListGeneration9985++;returnDraft9985=null});
+function clearRouteReturns9985(stop,removeLines){
+ const host=stop?.querySelector('.ops-route-returns9985');if(!host)return;
+ stop.__returnGeneration9985=(stop.__returnGeneration9985||0)+1;
+ if(removeLines)for(const it of host.querySelectorAll('[data-route-item9249]'))routeEditLine9683(stop,sid(it.dataset.line),null);
+ host.replaceChildren();
+}
+async function routeReturns9985(stop,loc,autoInclude){
+ const host=stop?.querySelector('.ops-route-returns9985');if(!host||loc?.type!=='Facção')return;
+ const owner=returnSession9985(),gen=(stop.__returnGeneration9985||0)+1;stop.__returnGeneration9985=gen;
+ const valid=()=>host.isConnected&&owner&&owner===returnSession9985()&&gen===stop.__returnGeneration9985&&stop.dataset.routeLocationKey9534===routeLocationKey9778(loc);
+ const previous=new Map([...host.querySelectorAll('[data-route-item9249]')].map(n=>[n.dataset.key,n.dataset.line]));
+ host.replaceChildren();const msg=returnElement9985('p','Consultando devoluções desta facção…',host);msg.className='sub';
+ try{
+  const rows=await readReturnNotes9985(loc.id);if(!valid())return;
+  const items=returnNoteRouteItems9985(rows,loc);msg.textContent='Devoluções pendentes · '+items.length;
+  for(const x of items){
+   const row=returnElement9985('div',null,host);row.className='panel';Object.assign(row.dataset,{routeItem9249:'1',key:x.key,line:x.line,direction:x.direction,source:x.source});
+   const carry=stop.querySelector('.ops-route-carry'),pickup=stop.querySelector('.ops-route-pickup'),selected=(x.direction==='carry'?routeLines9249(carry.value):routeLines9249(pickup.value)).includes(x.line);
+   if(autoInclude&&!previous.has(x.key)&&!selected)routeEditLine9683(stop,x.line,x.direction);
+   returnElement9985('b',returnNoteType9985(x.direction)+' · '+x.line,row);
+   returnButton9985('Incluir na rota',()=>{if(valid())routeEditLine9683(stop,x.line,x.direction)},row);
+   returnButton9985('Retirar da rota',()=>{if(valid())routeEditLine9683(stop,x.line,null)},row);
+   returnButton9985('Imprimir nota',()=>{if(valid())printReturnNote9985(x.note)},row);
+  }
+  returnButton9985('Atualizar devoluções',()=>routeReturns9985(stop,loc,false),host);
+ }catch(e){if(valid())msg.textContent='Devoluções NÃO conferidas: '+sid(e?.message||e)+' · Itens existentes na rota preservados.'}
+}
+
 /* v94.53: A lista de rotas deve consultar a nuvem também no computador receptor.
    Realtime continua como canal rápido; leitura pontual cobre perda de eventos e reconexão.
    Somente este módulo é atualizado, sem renderAll nem gravação remota. */
@@ -283,7 +404,7 @@ function renderRoutes(){
  const rows=a.map(r=>'<tr><td>'+escSafe(r.date||'')+'</td><td><b>'+escSafe(r.driver||'-')+'</b></td><td>'+((r.stops||[]).length)+'</td><td>'+escSafe(r.status||'Planejada')+'</td><td><button class="primary" onclick="editRoute9249(\''+escSafe(r.id)+'\')">Editar rota</button> <button class="secondary" onclick="printRoute9249(\''+escSafe(r.id)+'\')">🖨️ Imprimir</button> <button class="danger" onclick="deleteRoute9249(\''+escSafe(r.id)+'\')">Excluir</button></td></tr>').join('');
  const review=routeDestinationReview9779({production:arr('production'),capacityAssignments:arr('capacityAssignments'),factionMasters:arr('factionMasters'),orders:arr('orders'),products:arr('products')},routeWriteoffIndex9733());
  const reviewHtml='<details><summary>Conferir destinos e produtos prontos ('+review.length+')</summary><p class="sub">Consulta local, sem alterar destinos ou incluir mercadorias automaticamente. Pronto não comprova que ainda esteja na facção.</p>'+review.slice(0,100).map(x=>'<p class="sub"><b>'+escSafe(x.product)+'</b> · Pedido #'+escSafe(x.orderNo)+' · '+(x.qty===null?'Quantidade a conferir':x.qty+' pç')+' · '+escSafe(x.reason)+' · '+escSafe(x.source+':'+x.id)+'</p>').join('')+(review.length>100?'<p>Exibindo os primeiros 100 registros; confira os demais na Produção.</p>':'')+'</details>';
- h.innerHTML='<div class="toolbar"><button class="primary" onclick="newRoute9249()">+ Nova rota</button></div>'+reviewHtml+'<div class="ops-table">'+(rows?'<table><thead><tr><th>Data</th><th>Responsável</th><th>Paradas</th><th>Status</th><th>Ações</th></tr></thead><tbody>'+rows+'</tbody></table>':'<div class="empty">Nenhuma rota criada.</div>')+'</div>';
+ h.innerHTML='<div class="toolbar"><button class="primary" onclick="newRoute9249()">+ Nova rota</button><button class="secondary" onclick="openFactionReturns9985()">Devoluções de facção</button></div>'+reviewHtml+'<div class="ops-table">'+(rows?'<table><thead><tr><th>Data</th><th>Responsável</th><th>Paradas</th><th>Status</th><th>Ações</th></tr></thead><tbody>'+rows+'</tbody></table>':'<div class="empty">Nenhuma rota criada.</div>')+'</div>';
 }
 function routeStopHtml(stop,i){
  const locs=routeLocations(),selected=locs.some(x=>sid(stop?.locationId)===sid(x.id)&&sid(stop?.type)===sid(x.type));
@@ -291,7 +412,7 @@ function routeStopHtml(stop,i){
  // nem outro primeiro registro, antes de a pessoa escolher a facção.
  const opts='<option value="" disabled '+(!selected?'selected':'')+'>Selecione a facção ou confecção</option>'+
   locs.map((x,j)=>'<option value="'+j+'" data-route-location9778="'+escSafe(routeLocationKey9778(x))+'" '+(selected&&sid(stop?.locationId)===sid(x.id)&&sid(stop?.type)===sid(x.type)?'selected':'')+'>'+escSafe(x.type+' — '+x.name)+'</option>').join('');
- return '<div class="ops-route-stop" data-i="'+i+'"><div class="grid"><div class="field"><label>Local</label><select class="ops-route-loc" onchange="routeLocationChanged9249(this)">'+opts+'</select></div><div class="field"><label>Observações</label><input class="ops-route-note" value="'+escSafe(stop?.notes||'')+'"></div></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><button type="button" class="secondary" onclick="routeMoveStop9683(this,-1)">↑ Subir parada</button><button type="button" class="secondary" onclick="routeMoveStop9683(this,1)">↓ Descer parada</button><button type="button" class="secondary" data-route-refresh9684="1" onclick="routeRefreshAssigned9683(this)">Atualizar modelos da nuvem</button></div><div class="ops-route-refresh-status" role="status" aria-live="polite"></div><div class="ops-route-assigned" style="margin:8px 0"></div><div class="grid"><div class="field"><label>LEVAR — um item por linha</label><textarea class="ops-route-carry" rows="5">'+escSafe((stop?.carry||[]).join('\n'))+'</textarea></div><div class="field"><label>BUSCAR — um item por linha</label><textarea class="ops-route-pickup" rows="5">'+escSafe((stop?.pickup||[]).join('\n'))+'</textarea></div></div><button type="button" class="danger" onclick="this.closest(\'.ops-route-stop\').remove()">Remover parada</button></div>';
+ return '<div class="ops-route-stop" data-i="'+i+'"><div class="grid"><div class="field"><label>Local</label><select class="ops-route-loc" onchange="routeLocationChanged9249(this)">'+opts+'</select></div><div class="field"><label>Observações</label><input class="ops-route-note" value="'+escSafe(stop?.notes||'')+'"></div></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><button type="button" class="secondary" onclick="routeMoveStop9683(this,-1)">↑ Subir parada</button><button type="button" class="secondary" onclick="routeMoveStop9683(this,1)">↓ Descer parada</button><button type="button" class="secondary" data-route-refresh9684="1" onclick="routeRefreshAssigned9683(this)">Atualizar modelos da nuvem</button></div><div class="ops-route-refresh-status" role="status" aria-live="polite"></div><div class="ops-route-assigned" style="margin:8px 0"></div><div class="ops-route-returns9985" style="margin:8px 0"></div><div class="grid"><div class="field"><label>LEVAR — um item por linha</label><textarea class="ops-route-carry" rows="5">'+escSafe((stop?.carry||[]).join('\n'))+'</textarea></div><div class="field"><label>BUSCAR — um item por linha</label><textarea class="ops-route-pickup" rows="5">'+escSafe((stop?.pickup||[]).join('\n'))+'</textarea></div></div><button type="button" class="danger" onclick="this.closest(\'.ops-route-stop\').remove()">Remover parada</button></div>';
 }
 
 function routeOrderNo9249(o){try{return typeof displayOrderNumber==='function'?displayOrderNumber(o):(o?.orderNumber||o?.id)}catch(e){return o?.orderNumber||o?.id}}
@@ -425,11 +546,12 @@ window.routeLocationChanged9249=function(select){
  const loc=routeResolveLocation9778(select);
  const box=stop?.querySelector('.ops-route-assigned'),carry=stop?.querySelector('.ops-route-carry'),pickup=stop?.querySelector('.ops-route-pickup');
  if(!stop||!box)return;
- if(!loc){stop.__routeRefresh9683=(stop.__routeRefresh9683||0)+1;delete stop.dataset.routeLocationKey9534;box.innerHTML='<div class="sub">Escolha a facção ou confecção para ver seus produtos.</div>';const btn=stop.querySelector('button[data-route-refresh9684]');if(btn)btn.disabled=false;return}
+ if(!loc){clearRouteReturns9985(stop,true);stop.__routeRefresh9683=(stop.__routeRefresh9683||0)+1;delete stop.dataset.routeLocationKey9534;box.innerHTML='<div class="sub">Escolha a facção ou confecção para ver seus produtos.</div>';const btn=stop.querySelector('button[data-route-refresh9684]');if(btn)btn.disabled=false;return}
  const locationKey=sid(loc.type)+'|'+sid(loc.id),previous=stop.dataset.routeLocationKey9534||'';stop.__routeRefresh9683=(stop.__routeRefresh9683||0)+1;
  // Ao mudar de Roseli para Luana, retirar somente as linhas AUTOGERADAS
  // pela parada anterior. Os itens manuais permanecem.
  if(previous&&previous!==locationKey){
+  clearRouteReturns9985(stop,true);
   const oldLines=new Set([...box.querySelectorAll('[data-route-item9249]')].map(x=>sid(x.dataset.line)).filter(Boolean));
   if(carry)carry.value=routeLines9249(carry.value).filter(x=>!oldLines.has(x)).join('\n');
   if(pickup)pickup.value=routeLines9249(pickup.value).filter(x=>!oldLines.has(x)).join('\n');
@@ -444,6 +566,7 @@ window.routeLocationChanged9249=function(select){
  box.innerHTML=items.length?'<div class="panel" style="padding:10px;background:#fff"><b>📦 O que fazer neste local</b><div class="sub">O sistema sugere <b>LEVAR</b> quando o produto foi atribuído mas ainda não foi enviado e <b>BUSCAR</b> quando já existe envio registrado. Você pode trocar pelo botão.</div>'+items.map(routeItemHtml9249).join('')+'</div>':'<div class="sub">Nenhum produto atribuído a este local agora. Use os campos abaixo para itens manuais.</div>';
  if(!sameSaved||previous&&previous!==locationKey)routeSyncDirections9249(stop);
  else for(const item of box.querySelectorAll('[data-route-item9249]'))if(!carryExisting.has(sid(item.dataset.line))&&!pickupExisting.has(sid(item.dataset.line))){item.querySelectorAll('button[data-dir]').forEach(b=>b.className='secondary');if(!savedItems.some(x=>sid(x.key)===sid(item.dataset.key)||sid(x.line)===sid(item.dataset.line)))item.dataset.routeNewCandidate9683='1'}
+ if(loc.type==='Facção')void routeReturns9985(stop,loc,!sameSaved&&previous!==locationKey);
  const refresh=stop.querySelector('button[data-route-refresh9684]');if(refresh){refresh.disabled=false;if(loc.type==='Facção'&&!sameSaved)void window.routeRefreshAssigned9683(refresh);else{const notice=stop.querySelector('.ops-route-refresh-status');if(notice)notice.textContent=''}}
 };
 
@@ -1082,9 +1205,10 @@ function refreshIncoming(module){
  if(['packagingAssignments'].includes(module)&&document.querySelector('#embalagem9249.page.active'))renderPackaging();
  if(module==='suppliers'&&document.querySelector('#revenda9235.page.active'))setTimeout(renderResaleEnhanced,60);
 }
+function ensureReturnAccess9985(){const root=document.getElementById('faccoes');if(!root||document.getElementById('hlgbFactionReturnAccess9985'))return;const b=document.createElement('button');b.id='hlgbFactionReturnAccess9985';b.type='button';b.className='secondary';b.textContent='Devoluções de facção';b.onclick=()=>window.openFactionReturns9985();const title=root.querySelector('h1');if(title)title.insertAdjacentElement('afterend',b);else root.prepend(b)}
 function boot(){
  try{const v=document.querySelector('#appShell .logo small');if(v)v.textContent='v92.50';const lb=document.querySelector('#loginScreen b');if(lb&&/Versão/i.test(lb.textContent||''))lb.textContent='Versão v92.50';document.title='HLGB Confecções — Sistema de Gestão v92.50 Multiusuário'}catch(e){}
- ensureStyle();ensurePages();ensureNav();installResaleFix();enhanceAssistant();installAssistantGrade();scheduleAudit();
+ ensureStyle();ensurePages();ensureNav();ensureReturnAccess9985();installResaleFix();enhanceAssistant();installAssistantGrade();scheduleAudit();
  if(document.querySelector('#revenda9235.page.active'))renderResaleEnhanced();
 }
 const incoming=window.hlgbRenderIncomingRecord;if(typeof incoming==='function'&&!incoming.__ops9249){window.hlgbRenderIncomingRecord=function(module){const r=incoming.apply(this,arguments);setTimeout(()=>refreshIncoming(module),80);return r};window.hlgbRenderIncomingRecord.__ops9249=true}
