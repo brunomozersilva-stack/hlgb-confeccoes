@@ -102,8 +102,9 @@ async function assertNoLocalPending(module,id){
   try{for(const identity of provider()||[])identities.add(sid(identity))}
   catch(e){throw Error('Falha ao conferir pendências de gravação. Registro preservado: '+sid(e?.message||e))}
  }
- if(identities.has(module+'::'+sid(id))||identities.has(module+'|'+sid(id)))
-  throw Error('Existe alteração local pendente neste registro. Aguarde a sincronização antes de lançar o acerto.');
+ if(identities.has(module+'::'+sid(id))||identities.has(module+'|'+sid(id))){
+  const error=Error('Existe alteração local pendente neste registro. Aguarde a sincronização antes de lançar o acerto.');error.code='HLGB_NOTE_PENDING_10001';throw error;
+ }
 }
 async function confirmedSave(module,id,next){
  const set=(phase,message='',remoteReadback=false)=>{state.saveTrace={phase,module,at:new Date().toISOString(),message,remoteReadback};};
@@ -394,10 +395,32 @@ function render(type,id){
    render(type,id);
    const next=document.getElementById(kind==='payment'?'ar65-payment-feedback':'ar65-feedback');
    if(next)next.textContent=result?.mirror?.ok===false?'Acerto salvo, mas falta sincronizar o lançamento financeiro.':kind==='retry'?'Financeiro atualizado.':kind==='payment'?'✓ Recebimento confirmado na nuvem.':'✓ Acerto confirmado na nuvem.';
-  }catch(err){if(feedback)feedback.textContent='⚠ '+sid(err?.message||err)+' · Etapa: '+sid(state.saveTrace.phase)}finally{if(b.isConnected){b.disabled=false;b.textContent=originalText}}
+  }catch(err){if(kind==='payment'&&type==='projection'&&err?.code==='HLGB_NOTE_PENDING_10001'){await recoverPayment10001()}else if(feedback)feedback.textContent='⚠ '+sid(err?.message||err)+' · Etapa: '+sid(state.saveTrace.phase)}finally{if(b.isConnected){b.disabled=false;b.textContent=originalText}}
  };
  // Direct action: do not depend on the legacy modal footer or document delegation.
- const recover=host.querySelector('#ar65-recover-payment');if(recover)recover.addEventListener('click',async()=>{const feedback=host.querySelector('#ar65-payment-feedback'),api=window.hlgbWalConfirmedReplay9333;recover.disabled=true;try{if(typeof api?.paymentPending10000!=='function')throw Error('Módulo de recuperação não carregado.');feedback.textContent='Conferindo somente a pendência desta nota…';const check=await api.paymentPending10000(id);if(check.state==='absent'){feedback.textContent='Nenhum recebimento no diário local desta nota. Confira o saldo antes de lançar.';return}if(check.state!=='ready'){feedback.textContent=check.reason+' '+(check.fields||[]).join(', ');return}const p=check.payment;if(!confirm('Recuperar o recebimento original de '+brl(cent(p.value))+' em '+p.date+' ('+p.method+')? Nenhum novo pagamento será criado.')){feedback.textContent='Pendência preservada.';return}const result=await api.paymentPending10000(id,check.token);if(result.state!=='confirmed'){feedback.textContent=result.reason||'Conferência não confirmada.';return}updateLocal(type,id,result.record);const mirror=await mirrorFinance(type,id,result.record);refresh();if(host.isConnected){render(type,id);const next=document.getElementById('ar65-payment-feedback');if(next)next.textContent=mirror.ok?'✓ Recebimento original recuperado e financeiro confirmado.':'Recebimento recuperado. Financeiro ainda precisa de reconciliação.'}}catch(e){feedback.textContent='⚠ '+sid(e?.message||e)}finally{recover.disabled=false}});
+ const recover=host.querySelector('#ar65-recover-payment');
+ let recoveringPayment10001=false;
+ async function recoverPayment10001(){
+  if(recoveringPayment10001)return;
+  recoveringPayment10001=true;const feedback=host.querySelector('#ar65-payment-feedback'),api=window.hlgbWalConfirmedReplay9333,button=host.querySelector('[data-ar65="payment"]'),previousDisabled=button?.disabled;
+  if(recover)recover.disabled=true;if(button)button.disabled=true;
+  try{
+   if(typeof api?.paymentPending10000!=='function')throw Error('Módulo de recuperação não carregado. Abra o programa pela entrada atual, sem limpar dados.');
+   feedback.textContent='Conferindo somente a pendência desta nota…';
+   const check=await api.paymentPending10000(id);
+   if(check.state==='absent'){feedback.textContent='Não há recebimento no diário local desta nota. Confira a situação na nuvem antes de lançar novamente.';return}
+   if(check.state!=='ready'){feedback.textContent=check.reason+' '+(check.fields||[]).join(', ');return}
+   const p=check.payment;
+   if(!confirm('Recuperar o recebimento original de '+brl(cent(p.value))+' em '+p.date+' ('+p.method+')? Nenhum novo pagamento será criado.')){feedback.textContent='Pendência preservada.';return}
+   feedback.textContent='Confirmando o recebimento original no servidor…';
+   const result=await api.paymentPending10000(id,check.token);
+   if(result.state!=='confirmed'){feedback.textContent=result.reason||'Conferência não confirmada.';return}
+   updateLocal(type,id,result.record);const mirror=await mirrorFinance(type,id,result.record);refresh();
+   if(host.isConnected){render(type,id);const next=document.getElementById('ar65-payment-feedback');if(next)next.textContent=mirror.ok?'✓ Recebimento original recuperado e financeiro confirmado.':'Recebimento recuperado. Financeiro ainda precisa de reconciliação.'}
+  }catch(e){feedback.textContent='⚠ '+sid(e?.message||e)}
+  finally{recoveringPayment10001=false;if(recover?.isConnected)recover.disabled=false;if(button?.isConnected)button.disabled=previousDisabled}
+ }
+ if(recover)recover.addEventListener('click',recoverPayment10001);
  const print=host.querySelector('#ar65-print-payment');if(print)print.addEventListener('click',()=>printAcerto10000(id));
  const paymentButton=host.querySelector('[data-ar65="payment"]');
  if(paymentButton)paymentButton.addEventListener('click',handleAcertoClick);
