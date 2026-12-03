@@ -274,7 +274,7 @@ function mountHistorySearch9652(host){
  const originLabel=el('label','Origem ',filters),origin=el('select','',originLabel);for(const [k,name] of [['','Todas'],['orders','Pedidos'],['cuts','Corte'],['production','Produção'],['factions','Facções'],['materialChecklists','Checklists'],['factionPayments','Pagamentos']]){const o=el('option',name,origin);o.value=k}
  const refresh=el('button','Atualizar histórico',filters);refresh.type='button';let offset=0,selected='',selectedName='',eventOffset=0,cutOffset=0;
  function drawEvents(openEvents=false){results.replaceChildren();if(!selected)return;const p=historySearchPermissions9652();if(!p.allowed){el('p','Acesso indisponível.',results);return}if(from.value&&to.value&&from.value>to.value){el('p','A data inicial deve ser anterior à final.',results);return}const scope={...p,from:from.value,to:to.value,orderId:order.value.trim()},x=api.timeline(database(),selected,{...scope,source:origin.value,offset:eventOffset,limit:30});
- const sheet=el('section','',results);sheet.className='panel';el('h3',selectedName,sheet);
+ const sheet=el('section','',results);sheet.className='panel';el('h3',selectedName,sheet);const patternPid=selected;mountPatternArchive9979(sheet,patternPid,()=>selected===patternPid&&sheet.isConnected);
  if(typeof api.remittances==='function'){
   const z=api.remittances(database(),selected,{...scope,offset:cutOffset,limit:20});
   if(z.state==='local-observation'){
@@ -316,21 +316,61 @@ function mountHistorySearch9652(host){
  input.addEventListener('input',()=>{offset=0;selected='';results.replaceChildren();draw()});draw();
 }
 
+function inspectDxf9980(text){
+ const fail=reason=>({ok:false,reason});if(typeof text!=='string'||text.length>8000000||text.includes('\0')||text.startsWith('AutoCAD Binary DXF'))return fail('Formato binário ou arquivo muito grande para prévia.');
+ const lines=text.replace(/^\uFEFF/,'').split(/\r\n|\n|\r/);if(lines.at(-1)==='')lines.pop();if(lines.length%2||lines.length>500000)return fail('Pares DXF inválidos.');
+ const pairs=[];for(let i=0;i<lines.length;i+=2){if(!/^\s*\d{1,4}\s*$/.test(lines[i]))return fail('Código DXF inválido.');pairs.push([Number(lines[i]),lines[i+1].trim()]);}
+ const units={1:25.4,2:304.8,4:1,5:10,6:1000};let section='',unit=0,hasEntities=false,eof=false;const entities=[];let current=null;
+ for(let i=0;i<pairs.length;i++){const [k,v]=pairs[i];if(k===0&&v==='SECTION'){if(pairs[i+1]?.[0]!==2)return fail('Seção inválida.');section=pairs[++i][1];if(section==='ENTITIES')hasEntities=true;current=null;continue}if(k===0&&v==='ENDSEC'){section='';current=null;continue}if(k===0&&v==='EOF'){eof=true;break}if(section==='HEADER'&&k===9&&v==='$INSUNITS'&&pairs[i+1]?.[0]===70)unit=Number(pairs[i+1][1]);if(section!=='ENTITIES')continue;if(k===0){current={type:v,p:[]};entities.push(current);if(entities.length>10000)return fail('Entidades demais.')}else if(current)current.p.push([k,v])}
+ if(!hasEntities||!eof)return fail('Seção ENTITIES ou EOF ausente.');
+ const paths=[],skipped={};let pointCount=0;const omit=t=>{skipped[t]=(skipped[t]||0)+1};
+ const num=s=>s!==undefined&&s!==''&&Number.isFinite(Number(s))&&Math.abs(Number(s))<=1e9?Number(s):null;
+ const get=(e,k,d=null)=>{const a=e.p.find(x=>x[0]===k);return a?num(a[1]):d};
+ const standard=e=>get(e,210,0)===0&&get(e,220,0)===0&&get(e,230,1)===1&&get(e,67,0)===0&&get(e,38,0)===0&&get(e,39,0)===0;
+ const point=(e,x=10,y=20,z=30)=>{const a=get(e,x),b=get(e,y);return a===null||b===null||get(e,z,0)!==0?null:[a,b]};
+ const add=(points,closed,type)=>{if(!points||points.length<2||points.some(p=>!p||!p.every(Number.isFinite))){omit(type);return}pointCount+=points.length;if(pointCount>100000)throw Error('Limite de pontos.');paths.push({points,closed,type})};
+ const poly=(verts,closed,type)=>{if(verts.length<(closed?3:2)||verts.some(v=>v.x===null||v.y===null||v.b===null||v.x===undefined||v.y===undefined)){omit(type);return}const p=[[verts[0].x,verts[0].y]];const count=closed?verts.length:verts.length-1;for(let j=0;j<count;j++){const a=verts[j],b=verts[(j+1)%verts.length],dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy);if(!a.b||L===0){p.push([b.x,b.y]);continue}const angle=4*Math.atan(a.b),offset=L*(1-a.b*a.b)/(4*a.b),cx=(a.x+b.x)/2-dy/L*offset,cy=(a.y+b.y)/2+dx/L*offset,r=Math.hypot(a.x-cx,a.y-cy),start=Math.atan2(a.y-cy,a.x-cx),steps=Math.min(128,Math.max(4,Math.ceil(Math.abs(angle)*24)));for(let k=1;k<steps;k++)p.push([cx+r*Math.cos(start+angle*k/steps),cy+r*Math.sin(start+angle*k/steps)]);p.push([b.x,b.y]);if(p.length>100000)throw Error('Limite de pontos.')}add(p,closed,type)};
+ try{for(let i=0;i<entities.length;i++){const e=entities[i],t=e.type;if(t==='POLYLINE'){let vs=[],j=i+1;while(j<entities.length&&entities[j].type==='VERTEX'){const v=entities[j++],p=point(v);vs.push({x:p?.[0],y:p?.[1],b:get(v,42,0),flag:get(v,70,0)})}const seq=entities[j]?.type==='SEQEND';i=seq?j:j-1;const flag=get(e,70,0);if(!seq||!standard(e)||flag===null||(flag&~129)!==0||vs.some(v=>v.flag!==0)){omit(t);continue}poly(vs,!!(flag&1),t);continue}
+ if(!standard(e)){omit(t);continue}
+ if(t==='LWPOLYLINE'){let vs=[],v=null;for(const [k,s] of e.p){if(k===10){v={x:num(s),y:undefined,b:0};vs.push(v)}else if(k===20&&v)v.y=num(s);else if(k===42&&v)v.b=num(s)}const f=get(e,70,0),n=get(e,90);if(f===null||(f&~129)!==0||n!==vs.length){omit(t);continue}poly(vs,!!(f&1),t)}
+ else if(t==='LINE')add([point(e),point(e,11,21,31)],false,t);
+ else if(t==='CIRCLE'||t==='ARC'){const p=point(e),r=get(e,40),a=t==='CIRCLE'?0:get(e,50),b=t==='CIRCLE'?360:get(e,51);if(!p||r===null||r<=0||a===null||b===null||Math.abs(a)>3600||Math.abs(b)>3600){omit(t);continue}const sweep=t==='CIRCLE'?360:((b-a)%360+360)%360;if(!sweep){omit(t);continue}const steps=Math.max(8,Math.ceil(sweep/3)),ps=Array.from({length:steps+1},(_,i)=>{const v=(a+sweep*i/steps)*Math.PI/180;return [p[0]+r*Math.cos(v),p[1]+r*Math.sin(v)]});add(ps,t==='CIRCLE',t)}
+ else omit(t);
+ }}catch(e){return fail(e.message)}
+ if(!paths.length)return fail('Nenhuma geometria 2D compatível encontrada.');
+ let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;for(const path of paths)for(const [x,y] of path.points){minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y)}
+ if(![minX,minY,maxX,maxY].every(Number.isFinite))return fail('Geometria inválida.');
+ return {ok:true,paths,skipped,unitCode:unit,mmPerUnit:units[unit]??null,bounds:{minX,minY,maxX,maxY,width:maxX-minX,height:maxY-minY},closed:paths.filter(x=>x.closed).length,pointCount,approximate:true};
+}
+function renderDxf9980(host,data){
+ host.replaceChildren();const el=(t,s,p)=>{const n=document.createElement(t);n.textContent=s;p.appendChild(n);return n};
+ if(!data.ok){el('p',data.reason,host);return}
+ el('p',data.paths.length+' traçado(s) · '+data.closed+' fechado(s) · '+data.pointCount+' pontos de prévia.',host);
+ const omitted=Object.entries(data.skipped);el('p',omitted.length?'Prévia incompleta: '+omitted.map(([k,n])=>k+' × '+n).join(', ')+'.':'Geometria 2D reconhecida; curvas desenhadas por amostragem.',host);
+ const unit=el('select','',el('label','Unidade confirmada na exportação: ',host));for(const [v,t] of [['','Não confirmada'],['1','mm'],['10','cm'],['1000','m'],['25.4','polegada']])el('option',t,unit).value=v;
+ const width=el('input','',el('label','Largura útil do tecido (mm): ',host));width.type='number';width.min='1';width.max='10000';const info=el('p','',host);
+ const b=data.bounds,fmt=x=>x.toLocaleString('pt-BR',{maximumFractionDigits:2});
+ const update=()=>{const scale=Number(unit.value),w=Number(width.value);info.textContent=unit.value?'Dimensões aproximadas da geometria exibida: '+fmt(b.width*scale)+' × '+fmt(b.height*scale)+' mm.'+(w>0?' Comparação horizontal com largura útil: '+(b.width*scale>w?'excede a largura':'dentro da largura')+'. Não comprova encaixe.':''):'Dimensões sem escala confirmada: '+fmt(b.width)+' × '+fmt(b.height)+' unidades do desenho.'+(data.mmPerUnit?' Cabeçalho sugere '+data.mmPerUnit+' mm/unidade; confirme antes de medir.':' Cabeçalho sem unidade suportada.');};unit.onchange=width.oninput=update;update();
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),pad=Math.max(b.width,b.height,1)*.04,ww=Math.max(b.width,1),hh=Math.max(b.height,1);
+ svg.setAttribute('viewBox',[b.minX-pad,-b.maxY-pad,ww+2*pad,hh+2*pad].join(' '));svg.setAttribute('role','img');svg.setAttribute('aria-label','Prévia geométrica DXF');svg.style.cssText='display:block;width:100%;height:360px;background:#fff;border:1px solid #ccc';
+ for(const p of data.paths){const n=document.createElementNS(svg.namespaceURI,'polyline');n.setAttribute('points',p.points.map(([x,y])=>x+','+(-y)).join(' '));n.setAttribute('fill','none');n.setAttribute('stroke',p.closed?'#147d61':'#54606d');n.setAttribute('stroke-width','1');n.setAttribute('vector-effect','non-scaling-stroke');svg.appendChild(n)}host.appendChild(svg);
+ el('p','Não é arquivo de corte, encaixe automático, área útil nem prova de espaço livre. Confira camadas, medidas, margens, sentido do fio e moldes no Audaces.',host);
+}
 function patternFileName9979(name,hash){if(typeof name!=='string'||!/^[a-f0-9]{64}$/.test(hash))return null;const m=name.match(/^(.*)\.(dxf|pdf|zip)$/i);if(!m)return null;const stem=m[1].normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9_-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,90)||'molde';return hash+'__'+stem+'.'+m[2].toLowerCase()}
-function mountPatternArchive9979(host,productId){
+function mountPatternArchive9979(host,productId,selectionActive=()=>state.historyProduct===String(productId||'')){
  const pid=String(productId||''),actor=()=>{try{return String(typeof cloudUser!=='undefined'?cloudUser?.id||'':'')}catch(_){return ''}},owner=actor();
- const allowed=()=>host.isConnected&&state.historyProduct===pid&&!!owner&&actor()===owner&&window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('produtos')===true;
+ const allowed=()=>host.isConnected&&selectionActive()&&!!owner&&actor()===owner&&window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('produtos')===true;
  if(!/^[A-Za-z0-9_-]{1,128}$/.test(pid)||!allowed())return;
  const writable=()=>allowed()&&typeof hlgbRecordCanWrite==='function'&&hlgbRecordCanWrite('products')===true;
  const bucket='hlgb-product-patterns',limit=26214400,validName=s=>typeof s==='string'&&/^[a-f0-9]{64}__[A-Za-z0-9_-]{1,90}[.](dxf|pdf|zip)$/.test(s),mime={dxf:'application/octet-stream',pdf:'application/pdf',zip:'application/zip'};
  const el=(tag,t,p)=>{const x=document.createElement(tag);x.textContent=t;p.appendChild(x);return x},panel=el('details','',host);panel.className='panel';el('summary','Moldes e arquivos Audaces do produto',panel);
- el('p','Arquivos originais preservados por conteúdo e vinculados ao produto. Anexe DXF, PDF ou ZIP de até 25 MiB. Para formatos proprietários Audaces, guarde o original em ZIP. Este módulo arquiva versões; ainda não lê geometria ou calcula encaixes.',panel);
- const input=el('input','',panel);input.type='file';input.accept='.dxf,.pdf,.zip';const save=el('button','Anexar versão',panel),refresh=el('button','Consultar arquivos',panel);save.type=refresh.type='button';const status=el('p','',panel),list=el('div','',panel);status.setAttribute('role','status');let busy=false,offset=0;
+ el('p','Arquivos originais preservados por conteúdo e vinculados ao produto. Anexe DXF, PDF ou ZIP de até 25 MiB. Para formatos proprietários Audaces, guarde o original em ZIP. DXF ASCII 2D compatível pode ser visualizado; o encaixe automático ainda não é calculado.',panel);
+ const input=el('input','',panel);input.type='file';input.accept='.dxf,.pdf,.zip';const save=el('button','Anexar versão',panel),refresh=el('button','Consultar arquivos',panel);save.type=refresh.type='button';const status=el('p','',panel),list=el('div','',panel),preview=el('div','',panel);status.setAttribute('role','status');let busy=false,offset=0;
  const say=t=>{if(allowed())status.textContent=t},path=n=>bucket+'/'+pid+'/'+n;
  const digest=async bytes=>Array.from(new Uint8Array(await window.crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
  async function request(p,opts){if(!allowed()||typeof cloudEnsureFreshSession!=='function')throw Error('session');await cloudEnsureFreshSession(false);if(!allowed()||typeof cloudAccessToken!=='string'||!cloudAccessToken)throw Error('session');return fetch(HLGB_SUPABASE_URL+'/storage/v1/'+p,{...opts,cache:'no-store',headers:{apikey:HLGB_SUPABASE_KEY,Authorization:'Bearer '+cloudAccessToken,...opts.headers}})}
  async function get(n){if(!validName(n))throw Error('name');const r=await request('object/authenticated/'+path(n),{method:'GET'});if(!allowed()||!r.ok)throw Error('read');const bytes=new Uint8Array(await r.arrayBuffer());if(!allowed()||!bytes.length||bytes.length>limit||await digest(bytes)!==n.split('__')[0])throw Error('hash');return bytes}
- async function show(){const r=await request('object/list/'+bucket,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefix:pid,limit:21,offset,sortBy:{column:'created_at',order:'desc'}})});const rows=await r.json();if(!allowed()||!r.ok||!Array.isArray(rows)||rows.length>21||rows.some(x=>!validName(x.name)))throw Error('list');list.replaceChildren();for(const x of rows.slice(0,20)){const line=el('div','',list);el('span',x.name.slice(66)+' · SHA-256 '+x.name.slice(0,12)+'… · '+String(x.created_at||'').slice(0,10),line);const b=el('button','Baixar original verificado',line);b.type='button';b.onclick=async()=>{if(busy||!allowed())return;busy=true;controls();try{const bytes=await get(x.name);if(!allowed())return;const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'})),a=document.createElement('a');a.href=url;a.download=x.name.slice(66);a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);say('Arquivo original conferido por SHA-256.')}catch(_){say('Arquivo não confirmado.')}finally{busy=false;controls()}}}if(!rows.length)el('p','Nenhum arquivo nesta página.',list);for(const [t,d,yes] of [['Anteriores',-20,offset>0],['Mais arquivos',20,rows.length>20]])if(yes){const b=el('button',t,list);b.type='button';b.onclick=()=>{if(!busy){offset+=d;run(show)}}}}
+ async function show(){const r=await request('object/list/'+bucket,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefix:pid,limit:21,offset,sortBy:{column:'created_at',order:'desc'}})});const rows=await r.json();if(!allowed()||!r.ok||!Array.isArray(rows)||rows.length>21||rows.some(x=>!validName(x.name)))throw Error('list');list.replaceChildren();preview.replaceChildren();for(const x of rows.slice(0,20)){const line=el('div','',list);el('span',x.name.slice(66)+' · SHA-256 '+x.name.slice(0,12)+'… · '+String(x.created_at||'').slice(0,10),line);const b=el('button','Baixar original verificado',line);b.type='button';b.onclick=async()=>{if(busy||!allowed())return;busy=true;controls();try{const bytes=await get(x.name);if(!allowed())return;const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'})),a=document.createElement('a');a.href=url;a.download=x.name.slice(66);a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);say('Arquivo original conferido por SHA-256.')}catch(_){say('Arquivo não confirmado.')}finally{busy=false;controls()}};if(x.name.endsWith('.dxf')){const inspect=el('button','Visualizar DXF',line);inspect.type='button';inspect.onclick=()=>run(async()=>{const bytes=await get(x.name);if(!allowed())return;const data=inspectDxf9980(new TextDecoder().decode(bytes));renderDxf9980(preview,data);say('Prévia do arquivo verificado: '+x.name.slice(66));});}}if(!rows.length)el('p','Nenhum arquivo nesta página.',list);for(const [t,d,yes] of [['Anteriores',-20,offset>0],['Mais arquivos',20,rows.length>20]])if(yes){const b=el('button',t,list);b.type='button';b.onclick=()=>{if(!busy){offset+=d;run(show)}}}}
  function controls(){save.disabled=busy||!writable();input.disabled=busy||!writable();refresh.disabled=busy||!allowed()}
  async function run(fn){if(busy||!allowed())return;busy=true;controls();try{await fn()}catch(_){say('Operação não confirmada. Confira conexão e permissões.')}finally{busy=false;controls()}}
  refresh.onclick=()=>{offset=0;run(show)};
@@ -464,7 +504,7 @@ function install(){
  }
  return true;
 }
-window.hlgbProductTraceability9580={version:V,STEPS,WORK_STAGES,timeline,roundState,roundsFor,createRound,toggleStep,addWorkEvent,
+window.hlgbProductTraceability9580={version:V,inspectDxf9980,STEPS,WORK_STAGES,timeline,roundState,roundsFor,createRound,toggleStep,addWorkEvent,
  remoteProduct,renderHistory,renderChecklist,install,status:()=>({...state})};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
 [500,1600,3300].forEach(ms=>setTimeout(install,ms));
