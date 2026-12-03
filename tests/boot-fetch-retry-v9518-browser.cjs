@@ -133,6 +133,25 @@ async function setup(browser){
    assert.equal(requests,0,'embedded notes module requires no external request');
    await context.close();
   }
+  {
+   // A cached entry must not claim to be the published revision merely because its marker is fresh.
+   const fs=require('node:fs'),loader=fs.readFileSync('app-stable3.html','utf8'),entry=fs.readFileSync('app-atual.html','utf8');
+   assert.match(entry,/id="hlgbCompiledRevision10002"/);
+   const compiled='e'.repeat(40),published='f'.repeat(40);
+   const {context,page}=await setup(browser);
+   await page.route('**/app-stable3.html',route=>route.fulfill({status:200,contentType:'text/html',body:loader.replace('<!-- HLGB_EMBEDDED_NOTES_9999 -->','<script type="text/plain" id="hlgbCompiledRevision10002">'+compiled+'</script>')}));
+   await page.route('**/hlgb-deployment-revision.txt*',route=>route.fulfill({status:200,body:published}));
+   await page.route('**/app9240.html*',route=>route.fulfill({status:200,contentType:'text/html',body:fixture.replace('Sistema simulado','<header>Sistema simulado</header>')}));
+   await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
+   await page.waitForFunction(()=>window.__HLGB_BOOT_READY_9477===true);
+   await page.evaluate(()=>{window.__HLGB_AUTH_READY=true;window.dispatchEvent(new Event('hlgb:authenticated'))});
+   await page.waitForFunction(()=>window.HLGB_RUNTIME_VERSION_CHECK_9995?.state==='update-available');
+   const status=await page.evaluate(()=>window.HLGB_RUNTIME_VERSION_CHECK_9995);
+   assert.equal(status.compiledRevision,compiled);assert.equal(status.publishedRevision,published);
+   assert.equal(await page.locator('#hlgbUpdateNotice10002').isVisible(),true);
+   assert.equal(page.url(),url,'no forced refresh during work');
+   await context.close();
+  }
   console.log('PASS v95.18 '+engine.name()+': Chrome failed fetch recovery and protected local WAL on persistent failure');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
