@@ -816,6 +816,7 @@ function ensureGradeAction9722(row,cut,model){
    if(r.reasons.length)el('p',r.reasons.join(' · '),card);
    addMaterialAction9937(card,r.id,()=>card.isConnected&&card.dataset.completedCutId===r.id);
    historyChecklistActions9941(card,r.id);
+   if(idx.cuts.get(r.id)?.modelSplitChildV1===true&&typeof window.hlgbPostCutMaterialsPreview9519==='function'){const b=el('button','Conferir materiais da grade cortada',card);b.type='button';b.className='secondary';b.onclick=()=>{if(card.isConnected&&requiredCutAllowed9820()&&norm(cutIndex9709().cuts.get(r.id)?.status)==='finalizado')window.hlgbPostCutMaterialsPreview9519(r.id)}}
    if(r.grade.length){const d=el('details','',card);d.dataset.hlgbHistoryGrade9819=JSON.stringify(r.grade);d.open=expanded.get(r.id)===d.dataset.hlgbHistoryGrade9819;el('summary','Ver grade realmente cortada',d);for(const g of r.grade)el('p',g.model+' · '+g.color+' '+g.size+': '+g.qty,d)}
 
   }

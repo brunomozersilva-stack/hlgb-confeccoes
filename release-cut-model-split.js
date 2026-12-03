@@ -217,6 +217,11 @@ function renderSplitPanel(){
  for(const other of Array.from(table.tBodies).slice(1)){while(other.firstChild)panel.appendChild(other.firstChild);other.remove()}
  panel.id='hlgbCutSplitPanel';
  const html=buildSplitPanel9987();
+ // In the commercial page, the history selector is the sole navigation. Isolated consumers retain the existing toggle.
+ let historyButton=document.getElementById('hlgbSplitHistoryAccess9987');
+ const hasHistory=typeof window.hlgbCutOrganization?.apply==='function';
+ const completed=arr('orders').filter(hasCompleteSplit).flatMap(o=>splitChildren(o.id)).filter(isFinal).length;
+ if(hasHistory||!completed)historyButton?.remove();else{if(!historyButton){historyButton=document.createElement('button');historyButton.id='hlgbSplitHistoryAccess9987';historyButton.type='button';historyButton.className='secondary';historyButton.onclick=toggleCompletedModels9519;root.insertAdjacentElement('beforebegin',historyButton)}historyButton.textContent=showCompletedModels9519?'Ocultar finalizados':'Mostrar '+completed+' finalizado(s)'}
  // Generate native model controls in a detached fragment, then commit only changed rows.
  if(panel.__hlgbModelHtml9987!==html){
   const active=document.activeElement;
@@ -232,7 +237,7 @@ function renderSplitPanel(){
    tr.appendChild(td);fragment.appendChild(tr);
   }
   panel.querySelectorAll(':scope > [data-hlgb-model-source9987],:scope > [data-hlgb-cut-warning9987]').forEach(n=>n.remove());
-  panel.appendChild(fragment);panel.__hlgbModelHtml9987=html;
+  panel.appendChild(fragment);panel.__hlgbModelHtml9987=html;panel.__hlgbHiddenHtml9987=null;
  }
  hideAggregateRows();window.hlgbRenderHiddenCuts9239?.();window.hlgbCutOrganization?.apply?.();window.hlgbCutOrganization?.scheduleMaterials?.();
 }
