@@ -77,7 +77,7 @@ function routeCollect9534(base,draftId,createdAt){
    for(const old of saved.routeItems)if(old?.key&&!keys.has(sid(old.key))){items.push(clone(old));keys.add(sid(old.key))}
   }
   const writeoffs=routeWriteoffIndex9733();
-  for(const item of items){const inCarry=carry.includes(item.line),inPickup=pickup.includes(item.line);if((inCarry||inPickup)&&routeWrittenOff9733(item,writeoffs)&&(!base||!/^conclu[ií]d[ao]$|^cancelad[ao]$/i.test(sid(base.status))||!/^conclu[ií]d[ao]$|^cancelad[ao]$/i.test(sid(document.getElementById('opsRouteStatus')?.value))))throw Error('A parada '+(i+1)+' contém item já baixado operacionalmente: '+sid(item.line)+'. Retire esta linha de LEVAR/BUSCAR; o histórico permanece preservado.');if(inCarry&&inPickup)throw new Error('O mesmo item está em LEVAR e BUSCAR na parada '+(i+1)+'. Confira a direção.');if(inCarry)item.direction='carry';else if(inPickup)item.direction='pickup'}
+  for(const item of items){const inCarry=carry.includes(item.line),inPickup=pickup.includes(item.line);if((inCarry||inPickup)&&routeWrittenOff9733(item,writeoffs)&&(!base||!/^conclu[ií]d[ao]$|^cancelad[ao]$/i.test(sid(base.status))||!/^conclu[ií]d[ao]$|^cancelad[ao]$/i.test(sid(document.getElementById('opsRouteStatus')?.value))))throw Error('A parada '+(i+1)+' contém item já baixado operacionalmente: '+sid(item.line)+'. Retire esta linha de LEVAR/BUSCAR; o histórico permanece preservado.');if(inCarry&&inPickup)throw new Error('O mesmo item está em LEVAR e BUSCAR na parada '+(i+1)+'. Confira a direção.');if(item.source==='faction-return'&&((inCarry&&item.direction!=='carry')||(inPickup&&item.direction!=='pickup')))throw Error('A direção da devolução é fixa. Confira a nota da parada '+(i+1)+'.');if(inCarry)item.direction='carry';else if(inPickup)item.direction='pickup'}
   stops.push({...(sameSaved?clone(saved):{}),order:i+1,type:loc.type,locationId:loc.id,name:loc.name,
     address:loc.address,phone:loc.phone,carry,pickup,
     routeItems:items,notes:el.querySelector('.ops-route-note')?.value?.trim()||''});
@@ -213,6 +213,70 @@ function routeLocations(){
  return out;
 }
 
+/* v94.53: A lista de rotas deve consultar a nuvem também no computador receptor.
+   Realtime continua como canal rápido; leitura pontual cobre perda de eventos e reconexão.
+   Somente este módulo é atualizado, sem renderAll nem gravação remota. */
+const routeSync9453={busy:false,lastCheck:0,lastSuccess:'',lastError:'',reads:0,changed:0};
+function routeActor9919(){try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id??(typeof currentUser==='function'?currentUser()?.id:''))}catch(_){return ''}}
+async function routePendingSnapshot9919(){
+ const guard=window.hlgbWalIdbGuard9536;
+ if(typeof guard?.probe!=='function'||typeof guard?.ids!=='function')throw Error('Proteção da fila de rotas indisponível');
+ await guard.probe();const status=guard.status?.();
+ if(!status||status.readFailed!==false||status.localReadFailed!==false||status.unsupported!==false||!(status.probes>0))throw Error('Fila de rotas não confirmada');
+ const ids=new Set([...guard.ids()].filter(k=>typeof k==='string'&&k.startsWith('routePlans::')).map(k=>k.slice('routePlans::'.length)));
+ for(const [key,kind] of [['hlgb_durable_wal_v1','wal'],['hlgb_records_pending_v91','pending']]){
+  const raw=localStorage.getItem(key);if(raw===null)continue;
+  const value=JSON.parse(raw),container=kind==='wal'?value?.entries:value?.modules;
+  if(!container||typeof container!=='object'||Array.isArray(container))throw Error('Fila local inválida');
+  const rows=kind==='wal'?Object.values(container).filter(x=>x?.module==='routePlans'):container.routePlans??[];
+  if(!Array.isArray(rows))throw Error('Fila de rotas inválida');
+  for(const row of rows){const id=sid(row?.id??row?.entity_id);if(!id||row.id!=null&&row.entity_id!=null&&sid(row.id)!==sid(row.entity_id))throw Error('Identidade de rota pendente inválida');ids.add(id)}
+ }
+ return ids;
+}
+async function refreshRoutes9453(force=false){
+ if(routeSync9453.busy||document.hidden||window.__HLGB_AUTH_READY!==true||typeof cloudRequest!=='function'||!cloudAccessToken)return false;
+ const owner=routeActor9919(),sameSession=()=>window.__HLGB_AUTH_READY===true&&routeActor9919()===owner;
+ if(!force&&Date.now()-routeSync9453.lastCheck<8000)return false;
+ routeSync9453.busy=true;routeSync9453.lastCheck=Date.now();
+ try{
+  const pendingBefore=await routePendingSnapshot9919();if(!sameSession())return false;
+  const rows=await cloudRequest('hlgb_records?select=module,entity_id,data,revision,updated_at,deleted_at,updated_by&module=eq.routePlans&order=updated_at.desc&limit=100',{method:'GET'});
+  const pendingAfter=await routePendingSnapshot9919();if(!sameSession()||document.hidden)return false;
+  const pending=new Set([...pendingBefore,...pendingAfter]);
+  if(!Array.isArray(rows)||rows.length>100||rows.some(row=>row?.module!=='routePlans'||!sid(row.entity_id)||!Number.isSafeInteger(Number(row.revision))||Number(row.revision)<1||!Object.prototype.hasOwnProperty.call(row,'deleted_at')||(!row.deleted_at&&(!row.data||typeof row.data!=='object'||Array.isArray(row.data)||row.data.id!=null&&sid(row.data.id)!==sid(row.entity_id))))||new Set(rows.map(row=>sid(row.entity_id))).size!==rows.length)throw new Error('Resposta de rotas inválida');
+  const local=arr('routePlans'),snap=typeof hlgbRecordSnapshots!=='undefined'?hlgbRecordSnapshots?.routePlans:null;
+  let changes=0;
+  for(const row of rows){
+   const id=sid(row?.entity_id),revision=Number(row?.revision)||0;
+   if(!id||pending.has(id))continue;
+   const idx=local.findIndex(x=>sid(x?.id)===id);
+   const old=snap?.get?.(id);
+   if(old&&Number(old.revision||0)>revision)continue;
+   if(!old&&idx>=0&&Date.parse(local[idx]?.updatedAt||'')>Date.parse(row?.data?.updatedAt||''))continue;
+   if(old&&Number(old.revision||0)===revision&&String(old.updated_at||'')===String(row.updated_at||''))continue;
+   if(row.deleted_at){
+    if(idx>=0){local.splice(idx,1);changes++}
+   }else if(row.data&&typeof row.data==='object'){
+    const data=clone(row.data);if(data.id==null)data.id=id;
+    if(idx>=0){if(JSON.stringify(local[idx])!==JSON.stringify(data)){local[idx]=data;changes++}}
+    else{local.push(data);changes++}
+   }
+   try{snap?.set?.(id,{data:clone(row.data),revision,updated_at:row.updated_at||'',deleted_at:row.deleted_at||null,updated_by:row.updated_by||null})}catch(e){}
+  }
+  routeSync9453.reads++;routeSync9453.changed+=changes;routeSync9453.lastSuccess=new Date().toISOString();routeSync9453.lastError='';
+  if(changes){
+   try{localSaveOnly()}catch(e){}
+   if(document.querySelector('#rotas9249.page.active')&&!document.querySelector('#modal.show'))renderRoutes();
+  }
+  return changes>0;
+ }catch(e){routeSync9453.lastError=sid(e?.message||e);console.warn('[HLGB Rotas 94.53] consulta remota',e);return false}
+ finally{routeSync9453.busy=false}
+}
+window.hlgbRouteSync9453={refresh:refreshRoutes9453,status:()=>({...routeSync9453})};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.querySelector('#rotas9249.page.active'))refreshRoutes9453(true)});
+window.addEventListener('focus',()=>{if(document.querySelector('#rotas9249.page.active'))refreshRoutes9453(true)});
+setInterval(()=>{if(document.querySelector('#rotas9249.page.active')&&!document.querySelector('#modal.show'))refreshRoutes9453(false)},12000);
 /* v99.85: notas de devolução física, independentes de pagamento, com leitura direta
  * e confirmação explícita. Nenhuma rota, impressão ou seleção dá baixa na nota. */
 const returnNoteType9985=d=>d==='carry'?'LEVAR':'BUSCAR';
@@ -308,14 +372,16 @@ window.addEventListener?.('hlgb:logout',()=>{returnListGeneration9985++;returnDr
 function clearRouteReturns9985(stop,removeLines){
  const host=stop?.querySelector('.ops-route-returns9985');if(!host)return;
  stop.__returnGeneration9985=(stop.__returnGeneration9985||0)+1;
- if(removeLines)for(const it of host.querySelectorAll('[data-route-item9249]'))routeEditLine9683(stop,sid(it.dataset.line),null);
+ if(removeLines){const lines=new Set([...host.querySelectorAll('[data-route-item9249]')].map(it=>sid(it.dataset.line)));for(const line of stop.__returnKnown9985?.values?.()||[])lines.add(line);for(const item of stop.__routeSaved9683?.routeItems||[])if(item.source==='faction-return')lines.add(sid(item.line));for(const line of lines)routeEditLine9683(stop,line,null);stop.__returnKnown9985=new Map()}
  host.replaceChildren();
 }
 async function routeReturns9985(stop,loc,autoInclude){
  const host=stop?.querySelector('.ops-route-returns9985');if(!host||loc?.type!=='Facção')return;
  const owner=returnSession9985(),gen=(stop.__returnGeneration9985||0)+1;stop.__returnGeneration9985=gen;
- const valid=()=>host.isConnected&&owner&&owner===returnSession9985()&&gen===stop.__returnGeneration9985&&stop.dataset.routeLocationKey9534===routeLocationKey9778(loc);
+ const valid=()=>host.isConnected&&owner&&owner===returnSession9985()&&gen===stop.__returnGeneration9985&&stop.dataset.routeLocationKey9534===sid(loc.type)+'|'+sid(loc.id)&&routeLocationKey9778(routeResolveLocation9778(stop.querySelector('.ops-route-loc')))===routeLocationKey9778(loc);
  const previous=new Map([...host.querySelectorAll('[data-route-item9249]')].map(n=>[n.dataset.key,n.dataset.line]));
+ // Retain known return lines even when a refresh is interrupted or the person changes.
+ const known=stop.__returnKnown9985 instanceof Map?stop.__returnKnown9985:new Map();for(const [key,line] of previous)known.set(key,line);stop.__returnKnown9985=known;
  host.replaceChildren();const msg=returnElement9985('p','Consultando devoluções desta facção…',host);msg.className='sub';
  try{
   const rows=await readReturnNotes9985(loc.id);if(!valid())return;
@@ -323,7 +389,7 @@ async function routeReturns9985(stop,loc,autoInclude){
   for(const x of items){
    const row=returnElement9985('div',null,host);row.className='panel';Object.assign(row.dataset,{routeItem9249:'1',key:x.key,line:x.line,direction:x.direction,source:x.source});
    const carry=stop.querySelector('.ops-route-carry'),pickup=stop.querySelector('.ops-route-pickup'),selected=(x.direction==='carry'?routeLines9249(carry.value):routeLines9249(pickup.value)).includes(x.line);
-   if(autoInclude&&!previous.has(x.key)&&!selected)routeEditLine9683(stop,x.line,x.direction);
+   if(autoInclude&&!known.has(x.key)&&!selected)routeEditLine9683(stop,x.line,x.direction);known.set(x.key,x.line);
    returnElement9985('b',returnNoteType9985(x.direction)+' · '+x.line,row);
    returnButton9985('Incluir na rota',()=>{if(valid())routeEditLine9683(stop,x.line,x.direction)},row);
    returnButton9985('Retirar da rota',()=>{if(valid())routeEditLine9683(stop,x.line,null)},row);
@@ -333,70 +399,7 @@ async function routeReturns9985(stop,loc,autoInclude){
  }catch(e){if(valid())msg.textContent='Devoluções NÃO conferidas: '+sid(e?.message||e)+' · Itens existentes na rota preservados.'}
 }
 
-/* v94.53: A lista de rotas deve consultar a nuvem também no computador receptor.
-   Realtime continua como canal rápido; leitura pontual cobre perda de eventos e reconexão.
-   Somente este módulo é atualizado, sem renderAll nem gravação remota. */
-const routeSync9453={busy:false,lastCheck:0,lastSuccess:'',lastError:'',reads:0,changed:0};
-function routeActor9919(){try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id??(typeof currentUser==='function'?currentUser()?.id:''))}catch(_){return ''}}
-async function routePendingSnapshot9919(){
- const guard=window.hlgbWalIdbGuard9536;
- if(typeof guard?.probe!=='function'||typeof guard?.ids!=='function')throw Error('Proteção da fila de rotas indisponível');
- await guard.probe();const status=guard.status?.();
- if(!status||status.readFailed!==false||status.localReadFailed!==false||status.unsupported!==false||!(status.probes>0))throw Error('Fila de rotas não confirmada');
- const ids=new Set([...guard.ids()].filter(k=>typeof k==='string'&&k.startsWith('routePlans::')).map(k=>k.slice('routePlans::'.length)));
- for(const [key,kind] of [['hlgb_durable_wal_v1','wal'],['hlgb_records_pending_v91','pending']]){
-  const raw=localStorage.getItem(key);if(raw===null)continue;
-  const value=JSON.parse(raw),container=kind==='wal'?value?.entries:value?.modules;
-  if(!container||typeof container!=='object'||Array.isArray(container))throw Error('Fila local inválida');
-  const rows=kind==='wal'?Object.values(container).filter(x=>x?.module==='routePlans'):container.routePlans??[];
-  if(!Array.isArray(rows))throw Error('Fila de rotas inválida');
-  for(const row of rows){const id=sid(row?.id??row?.entity_id);if(!id||row.id!=null&&row.entity_id!=null&&sid(row.id)!==sid(row.entity_id))throw Error('Identidade de rota pendente inválida');ids.add(id)}
- }
- return ids;
-}
-async function refreshRoutes9453(force=false){
- if(routeSync9453.busy||document.hidden||window.__HLGB_AUTH_READY!==true||typeof cloudRequest!=='function'||!cloudAccessToken)return false;
- const owner=routeActor9919(),sameSession=()=>window.__HLGB_AUTH_READY===true&&routeActor9919()===owner;
- if(!force&&Date.now()-routeSync9453.lastCheck<8000)return false;
- routeSync9453.busy=true;routeSync9453.lastCheck=Date.now();
- try{
-  const pendingBefore=await routePendingSnapshot9919();if(!sameSession())return false;
-  const rows=await cloudRequest('hlgb_records?select=module,entity_id,data,revision,updated_at,deleted_at,updated_by&module=eq.routePlans&order=updated_at.desc&limit=100',{method:'GET'});
-  const pendingAfter=await routePendingSnapshot9919();if(!sameSession()||document.hidden)return false;
-  const pending=new Set([...pendingBefore,...pendingAfter]);
-  if(!Array.isArray(rows)||rows.length>100||rows.some(row=>row?.module!=='routePlans'||!sid(row.entity_id)||!Number.isSafeInteger(Number(row.revision))||Number(row.revision)<1||!Object.prototype.hasOwnProperty.call(row,'deleted_at')||(!row.deleted_at&&(!row.data||typeof row.data!=='object'||Array.isArray(row.data)||row.data.id!=null&&sid(row.data.id)!==sid(row.entity_id))))||new Set(rows.map(row=>sid(row.entity_id))).size!==rows.length)throw new Error('Resposta de rotas inválida');
-  const local=arr('routePlans'),snap=typeof hlgbRecordSnapshots!=='undefined'?hlgbRecordSnapshots?.routePlans:null;
-  let changes=0;
-  for(const row of rows){
-   const id=sid(row?.entity_id),revision=Number(row?.revision)||0;
-   if(!id||pending.has(id))continue;
-   const idx=local.findIndex(x=>sid(x?.id)===id);
-   const old=snap?.get?.(id);
-   if(old&&Number(old.revision||0)>revision)continue;
-   if(!old&&idx>=0&&Date.parse(local[idx]?.updatedAt||'')>Date.parse(row?.data?.updatedAt||''))continue;
-   if(old&&Number(old.revision||0)===revision&&String(old.updated_at||'')===String(row.updated_at||''))continue;
-   if(row.deleted_at){
-    if(idx>=0){local.splice(idx,1);changes++}
-   }else if(row.data&&typeof row.data==='object'){
-    const data=clone(row.data);if(data.id==null)data.id=id;
-    if(idx>=0){if(JSON.stringify(local[idx])!==JSON.stringify(data)){local[idx]=data;changes++}}
-    else{local.push(data);changes++}
-   }
-   try{snap?.set?.(id,{data:clone(row.data),revision,updated_at:row.updated_at||'',deleted_at:row.deleted_at||null,updated_by:row.updated_by||null})}catch(e){}
-  }
-  routeSync9453.reads++;routeSync9453.changed+=changes;routeSync9453.lastSuccess=new Date().toISOString();routeSync9453.lastError='';
-  if(changes){
-   try{localSaveOnly()}catch(e){}
-   if(document.querySelector('#rotas9249.page.active')&&!document.querySelector('#modal.show'))renderRoutes();
-  }
-  return changes>0;
- }catch(e){routeSync9453.lastError=sid(e?.message||e);console.warn('[HLGB Rotas 94.53] consulta remota',e);return false}
- finally{routeSync9453.busy=false}
-}
-window.hlgbRouteSync9453={refresh:refreshRoutes9453,status:()=>({...routeSync9453})};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.querySelector('#rotas9249.page.active'))refreshRoutes9453(true)});
-window.addEventListener('focus',()=>{if(document.querySelector('#rotas9249.page.active'))refreshRoutes9453(true)});
-setInterval(()=>{if(document.querySelector('#rotas9249.page.active')&&!document.querySelector('#modal.show'))refreshRoutes9453(false)},12000);
+
 function renderRoutes(){
  const h=document.getElementById('rotas9249Host');if(!h)return;
  // A abertura também força uma leitura de routePlans; nova chamada não gera loop devido ao cooldown.
@@ -479,7 +482,7 @@ function routeAssignedProducts9249(loc,productionRows=null){
 function routeAssignedLine9249(x){return (x.orderNo?'Pedido #'+x.orderNo+' — ':'')+(x.product||'Produto')+' — '+q(x.qty).toLocaleString('pt-BR')+' pç'}
 function routeItemHtml9249(x){const line=routeAssignedLine9249(x),dir=x.direction==='pickup'?'pickup':'carry';return '<div class="ops-route-item9422" data-route-item9249="1" data-key="'+escSafe(x.key||line)+'" data-line="'+escSafe(line)+'" data-direction="'+dir+'" data-source="'+escSafe(x.source||'')+'" data-production-id="'+escSafe(x.productionId||'')+'" data-order-id="'+escSafe(x.orderId||'')+'" data-product-id="'+escSafe(x.productId||'')+'" style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #eee"><div><b>'+escSafe(line)+'</b><div class="sub">'+escSafe(x.stage||'')+(x.sent?' · já enviado ao local':' · ainda não enviado')+'</div></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="'+(dir==='carry'?'primary':'secondary')+'" data-dir="carry" onclick="routeItemDirection9249(this,\'carry\')">➜ LEVAR</button><button type="button" class="'+(dir==='pickup'?'primary':'secondary')+'" data-dir="pickup" onclick="routeItemDirection9249(this,\'pickup\')">⬅ BUSCAR</button><button type="button" class="secondary" onclick="routeRemoveItem9683(this)">Retirar da rota</button></div></div>'}
 function routeLines9249(v){return sid(v).split(/\n+/).map(x=>x.trim()).filter(Boolean)}
-function routeSyncDirections9249(stop){if(!stop)return;const carry=stop.querySelector('.ops-route-carry'),pickup=stop.querySelector('.ops-route-pickup'),items=[...stop.querySelectorAll('[data-route-item9249]')],known=new Set(items.map(x=>sid(x.dataset.line)));let c=routeLines9249(carry?.value).filter(x=>!known.has(x)),b=routeLines9249(pickup?.value).filter(x=>!known.has(x));for(const it of items){const line=sid(it.dataset.line);if(!line)continue;(it.dataset.direction==='pickup'?b:c).push(line)}if(carry)carry.value=[...new Set(c)].join('\n');if(pickup)pickup.value=[...new Set(b)].join('\n')}
+function routeSyncDirections9249(stop){if(!stop)return;const carry=stop.querySelector('.ops-route-carry'),pickup=stop.querySelector('.ops-route-pickup'),items=[...stop.querySelectorAll('.ops-route-assigned [data-route-item9249]')],known=new Set(items.map(x=>sid(x.dataset.line)));let c=routeLines9249(carry?.value).filter(x=>!known.has(x)),b=routeLines9249(pickup?.value).filter(x=>!known.has(x));for(const it of items){const line=sid(it.dataset.line);if(!line)continue;(it.dataset.direction==='pickup'?b:c).push(line)}if(carry)carry.value=[...new Set(c)].join('\n');if(pickup)pickup.value=[...new Set(b)].join('\n')}
 // Only the selected item is edited; do not resurrect other omitted suggestions.
 function routeEditLine9683(stop,line,direction){
  const carry=stop.querySelector('.ops-route-carry'),pickup=stop.querySelector('.ops-route-pickup');
