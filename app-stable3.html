@@ -203,4 +203,38 @@ const preload9844=preloadFiles9844.map(f=>'<link rel="preload" as="script" href=
 phase9844.preloadCount=preloadFiles9844.length;phase9844.assetRevision=assetKey9987;phase9844.reusableAssets=/^[0-9a-f]{40}$/.test(assetKey9987);
 h=h.replace(/<head([^>]*)>/i,m=>m+preload9844);
 phase9844.patchReady=mono9844();
-const phaseScript9844='<script>(function(){const p='+JSON.stringify(phase9844)+';const ready=performance.now();window.hlgbBootPhases9844=Object.freeze({baseAttempts:p.baseAttempts,baseFetchMs:Math.max(0,p.baseReady-p.start),patchMs:Math.max(0,p.patchReady-p.baseReady),scriptsAndDocumentMs:Math.max(0,ready-p.patchReady),totalMs:Math.max(0,ready-p.start),preloadCount:p.preloadCount,assetRevision:p.assetRevision,reusableAssets:p.reusableAssets,bootReady:window.__HLGB_BOOT_READY_9477===true});window.hlgbBootTimeline9379?.mark?.("boot:phases9844",window.hlgbBootPhases9844)})();<\/script>';const i=h.toLowerCase().lastIndexOf('</body>');h=i>=0?h.slice(0,i)+inj+bootCompleted+phaseScript9844+h.slice(i):h+inj+bootCompleted+phaseScript9844;document.open();document.write(h);document.close()})().catch(e=>{document.body.innerHTML='<div style="font-family:Arial;padding:24px"><h2>Não foi possível abrir o sistema</h2><p>'+String(e.message||e).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot',"'":'&#39;'}[c]))+'</p><button onclick="location.reload()">Tentar novamente</button><p><a href="./diagnostico-abertura.html" style="color:#743953;font-weight:700">Diagnóstico seguro de abertura</a></p><p style="font-size:13px">O diagnóstico não apaga dados nem altera pendências locais.</p></div>'})</script></body></html>
+// A failed optional notes script must not silently remove the entire receivables page.
+function recoverNotes9990(revision){
+ const file='release-notes-receivables-v9564.js',id='hlgbNotesReceivables9564';
+ let flight=false,attempts=0,observer=null;
+ const authorized=()=>{try{return window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('notas')===true}catch(_){return false}};
+ function check(manual=false){
+  const page=document.getElementById('notas');if(!page||!page.classList.contains('active')||!authorized())return;
+  let hint=document.getElementById('hlgbNotesRecovery9990');
+  const api=window.hlgbNotesReceivables9564;
+  if(api&&typeof api.install==='function'){
+   if(!page.querySelector('#'+id))try{api.install()}catch(e){console.warn('[HLGB] montagem de recebíveis',e)}
+   if(page.querySelector('#'+id)){hint?.remove();return}
+  }
+  if(!hint){hint=document.createElement('div');hint.id='hlgbNotesRecovery9990';hint.className='panel';hint.setAttribute('role','status');page.prepend(hint)}
+  if(flight)return;
+  hint.replaceChildren();const message=document.createElement('span');message.textContent='Central de Notas e Recebimentos indisponível nesta sessão. Nenhum dado foi apagado. ';hint.appendChild(message);
+  const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Recuperar central';button.onclick=()=>check(true);hint.appendChild(button);
+  if(api||(!manual&&attempts>=1))return;
+  // Only retry the canonical module when it did not expose its API.
+  // A loaded module with an API is never evaluated a second time.
+  const failed=window.__HLGB_BOOT_FAILED_FILES_9477;
+  if(!manual&&(!Array.isArray(failed)||!failed.includes(file)))return;
+  flight=true;attempts++;button.disabled=true;message.textContent='Recuperando Central de Notas e Recebimentos… ';
+  const script=document.createElement('script');script.src='./'+file+'?fresh='+revision+'&retry9990='+Date.now();script.dataset.hlgbNotesRetry9990='1';
+  script.onload=()=>{flight=false;if(window.hlgbNotesReceivables9564&&Array.isArray(failed)){for(let i=failed.length-1;i>=0;i--)if(failed[i]===file)failed.splice(i,1)}check()};
+  script.onerror=()=>{flight=false;script.remove();check()};
+  document.head.appendChild(script);
+ }
+ function watch(){const page=document.getElementById('notas');if(page&&!observer&&typeof MutationObserver==='function'){observer=new MutationObserver(()=>check());observer.observe(page,{attributes:true,attributeFilter:['class']})}check()}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watch,{once:true});else watch();
+ window.addEventListener('hlgb:authenticated',watch);
+ window.addEventListener('focus',()=>check());
+}
+const notesRecovery9990='<script>('+recoverNotes9990.toString()+')('+JSON.stringify(assetKey9987)+');<\/script>';
+const phaseScript9844='<script>(function(){const p='+JSON.stringify(phase9844)+';const ready=performance.now();window.hlgbBootPhases9844=Object.freeze({baseAttempts:p.baseAttempts,baseFetchMs:Math.max(0,p.baseReady-p.start),patchMs:Math.max(0,p.patchReady-p.baseReady),scriptsAndDocumentMs:Math.max(0,ready-p.patchReady),totalMs:Math.max(0,ready-p.start),preloadCount:p.preloadCount,assetRevision:p.assetRevision,reusableAssets:p.reusableAssets,bootReady:window.__HLGB_BOOT_READY_9477===true});window.hlgbBootTimeline9379?.mark?.("boot:phases9844",window.hlgbBootPhases9844)})();<\/script>';const i=h.toLowerCase().lastIndexOf('</body>');h=i>=0?h.slice(0,i)+inj+bootCompleted+notesRecovery9990+phaseScript9844+h.slice(i):h+inj+bootCompleted+notesRecovery9990+phaseScript9844;document.open();document.write(h);document.close()})().catch(e=>{document.body.innerHTML='<div style="font-family:Arial;padding:24px"><h2>Não foi possível abrir o sistema</h2><p>'+String(e.message||e).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot',"'":'&#39;'}[c]))+'</p><button onclick="location.reload()">Tentar novamente</button><p><a href="./diagnostico-abertura.html" style="color:#743953;font-weight:700">Diagnóstico seguro de abertura</a></p><p style="font-size:13px">O diagnóstico não apaga dados nem altera pendências locais.</p></div>'})</script></body></html>
