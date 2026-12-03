@@ -17,3 +17,27 @@ function fixture(){
 test('timeout after remote write is confirmed, same PDF never writes twice across sessions',async()=>{const f=fixture();f.mode('timeout-after-save');const r=await f.create().save('a',f.file,'');assert.match(r.id,/^notepdf-sha256-/);assert.equal(f.records.length,1);await f.create().save('a',f.file,'');assert.equal(f.writes.length,1);assert.ok(f.requests.some(q=>q.includes('data->>projectionInvoiceId=eq.a')));});
 test('timeout with no server proof stays unconfirmed and retry uses the same identifier',async()=>{const f=fixture();f.mode('no-save');await assert.rejects(f.create().save('a',f.file,''),/sem confirmação/);assert.equal(f.records.length,0);f.mode('success');await f.create().save('a',f.file,'');assert.equal(f.writes[0],f.writes[1]);assert.equal(f.records.length,1);});
 test('same content in two different notes stays separate and note query does not list all records',async()=>{const f=fixture(),api=f.create();await api.save('a',f.file,'');await api.save('b',f.file,'');assert.notEqual(f.writes[0],f.writes[1]);assert.equal((await api.list('a')).length,1);assert.equal((await api.list('b')).length,1);});
+
+test('after PDF confirmation, the same note accepts payment and updates its finance mirror without replacing PDF',async()=>{
+ const acerto=fs.readFileSync('release-acerto-returns-v9565.js','utf8');
+ const note={id:'bianca-fixture',value:2916,paid:0,remaining:2916,status:'Pendente',paymentHistory:[]};
+ const finance={id:'f',projectionInvoiceId:note.id,value:2916,paid:0,remaining:2916,status:'Pendente'};
+ const db={projectionInvoices:[note],finance:[finance],orders:[]},records=new Map(),writes=[],pending=new Set();
+ const bytes=new Uint8Array(Buffer.from('%PDF-1.7\n%%EOF'));
+ const file={name:'teste.pdf',size:bytes.length,arrayBuffer:async()=>bytes.buffer};
+ const win={crypto:webcrypto,db,__HLGB_AUTH_READY:true,addEventListener(){},hlgbWalIdbGuard9536:{probe:async()=>{},ids:()=>pending,status:()=>({readFailed:false})},
+ cloudRequest:async query=>{const p=new URLSearchParams(query.split('?')[1]),m=p.get('module').slice(3),id=p.get('entity_id')?.slice(3),n=p.get('data->>projectionInvoiceId')?.slice(3);return [...records.values()].filter(r=>r.module===m&&(!id||r.entity_id===id)&&(!n||r.data.projectionInvoiceId===n));},
+ hlgbRecordSaveWithRetry:async(m,id,data)=>{writes.push(m);records.set(m+'|'+id,{module:m,entity_id:id,revision:1,deleted_at:null,data:JSON.parse(JSON.stringify(data))});return {applied:true}}};
+ const ctx={window:win,TextEncoder,btoa:x=>Buffer.from(x,'binary').toString('base64'),console:{info(){},warn(){}},setTimeout(){}};
+ vm.runInNewContext(code,ctx);vm.runInNewContext(acerto,ctx);
+ const pdf=await win.hlgbNoteReceipts9576.save(note.id,file,'');
+ assert.equal(win.hlgbNoteReceipts9576.isSaving(note.id),false);
+ assert.equal(db.projectionInvoices[0].remaining,2916);
+ pending.add('receipts::'+pdf.id); // unrelated attachment WAL cannot block a confirmed financial action.
+ const out=await win.hlgbAcertoReturns9565.saveAction('projection',note.id,'payment',{value:2916,date:'2026-12-03',method:'PIX'});
+ assert.equal(out.ok,true);assert.equal(out.mirror.ok,true);assert.equal(db.projectionInvoices[0].remaining,0);
+ assert.equal(db.finance[0].paid,2916);assert.equal(records.get('receipts|'+pdf.id).data.file.base64,pdf.file.base64);
+ assert.deepEqual(writes,['receipts','projectionInvoices','finance']);
+ await assert.rejects(win.hlgbAcertoReturns9565.saveAction('projection',note.id,'payment',{value:2916,date:'2026-12-03',method:'PIX'}),/saldo/);
+ assert.equal(writes.length,3);
+});
