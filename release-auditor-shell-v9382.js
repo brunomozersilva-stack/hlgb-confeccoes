@@ -3,7 +3,7 @@
 'use strict';
 if(window.HLGB_AUDITOR_SHELL_9382)return;
 const V='93.82';
-const KEEP=new Set(['hlgbMultiuserOpen','hlgbMultiuserCapture','hlgbMultiuserDownload','hlgbSmartTest','hlgbSmartProblem','hlgbSmartHistoryBtn','hlgbAuthorityBtn9374','hlgbHygieneBtn9503','hlgbHygieneLauncherBtn9504','hlgbAuthorityHygieneBtn9504','hlgbHygieneCacheClean9503','hlgbHygieneDownload9503','hlgbBootAnalysisBtn9381','hlgbBootDownload9381','hlgbAuthorityDownload9374','hlgbSafariDownload9368','hlgbSafariTestDownload9368','hlgbDailyReport9368','hlgbSafariDailyDownload9368','hlgbProblemDownload9399','hlgbAuditorIntelligenceBtn9396','hlgbAuditorIntelligenceDownload9396','hlgbAuditorBusinessBtn9401','hlgbAuditorBusinessDownload9401']);
+const KEEP=new Set(['hlgbAuditorUnifiedRun9434A','hlgbMultiuserOpen','hlgbMultiuserCapture','hlgbMultiuserDownload','hlgbSmartTest','hlgbSmartProblem','hlgbSmartHistoryBtn','hlgbAuthorityBtn9374','hlgbHygieneBtn9503','hlgbHygieneLauncherBtn9504','hlgbAuthorityHygieneBtn9504','hlgbHygieneCacheClean9503','hlgbHygieneDownload9503','hlgbBootAnalysisBtn9381','hlgbBootDownload9381','hlgbAuthorityDownload9374','hlgbSafariDownload9368','hlgbSafariTestDownload9368','hlgbDailyReport9368','hlgbSafariDailyDownload9368','hlgbProblemDownload9399','hlgbAuditorIntelligenceBtn9396','hlgbAuditorIntelligenceDownload9396','hlgbAuditorBusinessBtn9401','hlgbAuditorBusinessDownload9401']);
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 let installed=false;
 const LEGACY_HIDE=['#hlgbAuditorMaxDebug9292','#hlgbAuditorBlackbox9299','#hlgbAuditFull9315','#hlgbAuditCritical9315','#hlgbAuditDownloadFull9315','#hlgbAuditDownloadCritical9315','#hlgbAuditorHubDeep9315'];
@@ -130,6 +130,7 @@ function normalize(){
   const txt=String(el.textContent||'').trim(),code=String(el.getAttribute?.('onclick')||'');
   const close=el.classList?.contains('modalSave')||/fechar|close/i.test(txt)||/closeModal/.test(code);
   const keep=(KEEP.has(el.id)||close)&&!(el.id==='hlgbMultiuserDownload'&&!el.getAttribute('href'));
+  if(el.id==='hlgbAuditorUnifiedRun9434A')continue;
   el.hidden=!keep;
   if(keep){el.removeAttribute?.('data-hlgb-auditor-hidden');el.style.setProperty?.('display','inline-block','important');el.style.setProperty?.('visibility','visible','important')}else el.setAttribute?.('data-hlgb-auditor-hidden','1');
  }

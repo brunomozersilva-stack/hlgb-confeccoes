@@ -96,7 +96,7 @@ async function ensureRepair(){
 function ensureButton(){
  const api=window.hlgbAuditorSingleAction9429,h=host();if(typeof api?.run!=='function'||!h)return false;
  let btn=document.getElementById(BUTTON_ID);if(!btn){btn=document.createElement('button');btn.id=BUTTON_ID;btn.type='button';btn.className='primary';state.created++}if(btn.parentElement!==h)h.prepend(btn);
- btn.textContent=state.running?'⚡ Auditando o que realmente precisa…':'🧪 Auditar e corrigir · gerar diagnóstico completo';btn.disabled=state.running;showButton(btn);
+ btn.textContent=state.running?'⚡ Auditando o que realmente precisa…':'🧪 Auditar e corrigir';btn.title='Executa o Auditor e gera um único diagnóstico completo (JSON)';btn.disabled=state.running;showButton(btn);
  btn.onclick=async()=>{
   if(state.running||window.__HLGB_AUTH_READY!==true)return;state.running=true;state.runs++;ensureButton();hideLegacy();ensureActionObserver();
   try{const loaded=await ensureRepair();if(loaded&&typeof window.hlgbAuditorAutoCorrect9448?.run==='function')await window.hlgbAuditorAutoCorrect9448.run({reason:'manual-button',download:true,render:true});else throw new Error(state.lastError||'Não foi possível preparar o autocorretor v94.48. Tente novamente.');}
