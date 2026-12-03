@@ -69,6 +69,33 @@ async function setup(browser){
    assert.match(report.text,/Diagnóstico seguro de abertura/);
    await context.close();
   }
+  {
+   const {context,page}=await setup(browser);let tries=0,notesRequests=0;
+   const revision='b'.repeat(40);
+   await page.route('**/hlgb-deployment-revision.txt*',route=>route.fulfill({status:200,body:revision}));
+   await page.route('**/app9240.html*',route=>{
+    tries++;
+    if(tries<3)return route.abort('failed');
+    if(engine===webkit){assert.equal(route.request().resourceType(),'xhr');assert.match(route.request().url(),/transport=xhr/)}
+    return route.fulfill({status:200,contentType:'text/html',body:fixture.replace('</body>','<section class="page" id="notas"></section></body>')});
+   });
+   await page.route('**/release-notes-receivables-v9564.js*',route=>{
+    notesRequests++;
+    if(notesRequests===1)return route.abort('failed');
+    return route.fulfill({status:200,contentType:'application/javascript',body:'window.hlgbNotesReceivables9564={install:function(){if(!document.getElementById("hlgbNotesReceivables9564")){const el=document.createElement("section");el.id="hlgbNotesReceivables9564";document.getElementById("notas").appendChild(el)}}};'});
+   });
+   await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
+   await page.waitForFunction(()=>window.__HLGB_BOOT_READY_9477===true);
+   assert.equal(tries,3);
+   assert.equal(notesRequests,1,'no notes retry before authorized page entry');
+   await page.evaluate(()=>{window.canOpenPage=()=>true;window.__HLGB_AUTH_READY=true;document.getElementById('notas').classList.add('active');window.dispatchEvent(new Event('hlgb:authenticated'))});
+   await page.locator('#hlgbNotesReceivables9564').waitFor({state:'attached'});
+   assert.equal(notesRequests,2);
+   await page.evaluate(()=>{window.dispatchEvent(new Event('focus'));window.dispatchEvent(new Event('hlgb:authenticated'))});
+   assert.equal(await page.locator('#hlgbNotesReceivables9564').count(),1);
+   assert.equal(notesRequests,2,'recovered module never reloads');
+   await context.close();
+  }
   console.log('PASS v95.18 '+engine.name()+': Chrome failed fetch recovery and protected local WAL on persistent failure');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
