@@ -217,7 +217,7 @@ function renderSplitPanel(){
  if(panel.__hlgbModelHtml9987!==html){
   const active=document.activeElement;
   if(active?.closest?.('[data-hlgb-cut-model-id]')&&panel.contains(active)&&active.matches('input,select,textarea')){
-   panel.addEventListener('focusout',()=>setTimeout(renderSplitPanel,0),{once:true});return
+   if(!panel.__hlgbModelFocusWait9987){panel.__hlgbModelFocusWait9987=true;panel.addEventListener('focusout',()=>{panel.__hlgbModelFocusWait9987=false;setTimeout(renderSplitPanel,0)},{once:true})}return
   }
   const staging=document.createElement('div');staging.innerHTML=html;
   const fragment=document.createDocumentFragment();

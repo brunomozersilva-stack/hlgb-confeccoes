@@ -852,7 +852,7 @@ function apply(){
   }
  };
  const modelIds9987=new Set(Array.from(panel?.querySelectorAll('[data-hlgb-cut-model-id]')||[]).map(row=>cutIdentity9709(row)));
- root.querySelectorAll('tbody tr').forEach(row=>{if(row.dataset.hlgbCutModelId||row.dataset.hlgbCutWarning9987)return;const id=cutIdentity9709(row);if(id&&modelIds9987.has(id)){row.dataset.hlgbCutSameIdentity9987='1';row.style.display='none';return}if(row.dataset.hlgbCutSameIdentity9987==='1'){delete row.dataset.hlgbCutSameIdentity9987;row.style.display=''}run(row,false)});
+ root.querySelectorAll('tbody tr').forEach(row=>{if(panel?.tagName==='TBODY'&&row.parentElement!==panel)return;if(row.dataset.hlgbCutModelId||row.dataset.hlgbCutWarning9987)return;const id=cutIdentity9709(row);if(id&&modelIds9987.has(id)){row.dataset.hlgbCutSameIdentity9987='1';row.style.display='none';return}if(row.dataset.hlgbCutSameIdentity9987==='1'){delete row.dataset.hlgbCutSameIdentity9987;row.style.display=''}run(row,false)});
  panel?.querySelectorAll('[data-hlgb-cut-model-id]').forEach(row=>run(row,true));
  panel?.querySelectorAll('[data-hlgb-cut-order-group]').forEach(group=>{const rows=Array.from(group.querySelectorAll('[data-hlgb-cut-model-id]'));setFilterVisible9709(group,!rows.length||rows.some(row=>row.style.display!=='none'))});
  const layout=applyUnifiedLayout9712(root,panel,entries,filters.sort);
@@ -1116,7 +1116,7 @@ function renderSeparationWorkspace9643(){
  if(result.state!=='local-observation'){removeInlineMaterials9711(root);host.replaceChildren();host.hidden=false;el('h2','Materiais e separação por modelo');el('p','Dados necessários ainda não disponíveis.');materialsEvidence9711={observed:false,inline:null,fallback:null,ambiguous:null};return}
  const targets=new Map(),splitIds=new Set(),idx=cutIndex9709(),owner=bindDraftOwner9644();
  for(const card of Array.from(root.querySelectorAll('[data-hlgb-cut-model-id]'))){
-  const id=cutIdentity9709(card);if(!id)continue;splitIds.add(id);targets.set(id,targets.has(id)?null:card)
+  const id=cutIdentity9709(card);if(!id)continue;splitIds.add(id);targets.set(id,targets.has(id)?null:(card.tagName==='TR'?Array.from(card.children).find(n=>!n.hasAttribute('data-hlgb-cut-summary9761')):card))
  }
  // Legacy rows can also host material details when the exact model and cut are established.
  for(const tr of Array.from(table.querySelectorAll('tbody tr'))){
