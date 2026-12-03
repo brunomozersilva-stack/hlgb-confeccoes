@@ -46,7 +46,7 @@ test('bot report opens with a dedicated visible download in '+kind,async()=>{
   assert.equal(await page.locator('#hlgbHealthRawLink9541').count(),0);
   assert.match(await page.locator('#hlgbHealthSummary9541').innerText(),/HLGB Audit Regression/);
   const event=page.waitForEvent('download');
-  await page.click('#hlgbHealthDownload9541');
+  await page.click('#hlgbHealthPinnedJson9545');
   const download=await event;
   assert.match(download.suggestedFilename(),/HLGB-MONITOR-SAUDE.*\.json/);
   assert.equal(await page.evaluate(()=>window.hlgbHourlyHealthPanel9541.report().ci.failed),1);
@@ -72,7 +72,7 @@ test('when GitHub blocks the request, the report button remains usable in '+kind
   assert.equal(await page.locator('#hlgbHealthDownload9541').isDisabled(),false);
   assert.match(await page.locator('#hlgbHealthSummary9541').innerText(),/Sem acesso GitHub/);
   const ev=page.waitForEvent('download');
-  await page.click('#hlgbHealthDownload9541');
+  await page.click('#hlgbHealthPinnedJson9545');
   assert.match((await ev).suggestedFilename(),/HLGB-MONITOR-SAUDE.*\.json/);
   await context.close();
  }finally{await browser.close()}
