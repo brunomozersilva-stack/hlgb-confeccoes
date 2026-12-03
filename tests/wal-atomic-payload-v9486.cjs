@@ -37,7 +37,7 @@ function fakeIdb(seed,mutateBeforeDelete=false){
 function boot(file,entry,cloudData,opts={}){
  const idb=fakeIdb(entry,opts.race===true);
  const storage=new Map(),calls=[];
- const window={HLGB_RELEASE_VERSION:'94.85',addEventListener(){},
+ const window={__HLGB_AUTH_READY:true,cloudUser:{id:'fixture-actor'},HLGB_RELEASE_VERSION:'94.85',addEventListener(){},
   hlgbRecordSaveWithRetry:async(m,id,data,deleted)=>{calls.push({m,id,data:clone(data),deleted});return {applied:true,revision:2}},
   hlgb955FlushSilent:async()=>true,
   hlgbWalConfirmedReplay9333:{version:'94.85',state:{busy:false},run:async()=>true},
