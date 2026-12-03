@@ -847,6 +847,40 @@ function mountClientReceipt9976(host,client,actor,getPreview,active){
  }catch(_){say('Não confirmado. Preserve a referência da tentativa original.')}finally{busy=false;if(active())controls()}};
  if(clientReceiptPending9976.has(key))say('Existe recebimento não confirmado nesta sessão. Confira a tentativa original.');controls();
 }
+const clientRefundPending9978=new Map();
+function mountClientRefund9978(host,client,actor,active){
+ const key=actor+'|'+client,allowed=()=>active()&&cloudCheckAllowed9812()&&typeof hlgbRecordCanWrite==='function'&&['projectionInvoices','finance','hubFinanceEntries'].every(m=>hlgbRecordCanWrite(m)===true);
+ const el=(tag,t,p)=>{const n=document.createElement(tag);n.textContent=t;p.appendChild(n);return n};
+ const panel=el('details','',host);el('summary','Estornar recebimento consolidado (dinheiro devolvido)',panel);
+ el('p','Use somente se o dinheiro realmente foi devolvido integralmente ao cliente. O sistema preserva a entrada original, reabre notas, recompõe previsões e crédito e registra uma saída única. Correção de lançamento sem devolução não deve usar este botão.',panel);
+ const field=(t,type='text',max=200)=>{const l=el('label',t,panel);l.style.display='block';const x=el('input','',l);x.type=type;x.maxLength=max;return x};
+ const pick=el('select','',panel);pick.setAttribute('aria-label','Recebimento a estornar');el('option','Consulte recebimentos',pick).value='';
+ const day=field('Data da devolução','date');day.value=today();day.max=today();
+ const method=el('select','',el('label','Forma da devolução',panel));for(const t of ['PIX','Transferência','Dinheiro','Cheque','Outro'])el('option',t,method).value=t;
+ const doc=field('Comprovante da devolução'),reason=field('Motivo','text',500),label=el('label','',panel),cb=el('input','',label);cb.type='checkbox';label.appendChild(document.createTextNode(' Confirmo que devolvi o valor integral e não existe outra saída financeira registrada para esta devolução.'));
+ const load=el('button','Consultar recebimentos',panel),save=el('button','Registrar estorno',panel);load.type=save.type='button';const out=el('p','',panel);out.setAttribute('role','status');let rows=[],busy=false;
+ const say=t=>{if(active())out.textContent=t};
+ const request=(p,o)=>window.cloudRequest(p,o);
+ const read=async id=>{const a=await request('hlgb_records?select=module,entity_id,data,revision,deleted_at&module=eq.hubFinanceEntries&entity_id=eq.'+encodeURIComponent(id)+'&deleted_at=is.null&limit=2',{method:'GET'});return Array.isArray(a)&&a.length===1?a[0]:null};
+ const controls=()=>{const pending=clientRefundPending9978.has(key);for(const x of [pick,day,method,doc,reason,cb])x.disabled=busy||pending;load.disabled=busy||pending||!allowed();save.disabled=busy||!allowed();save.textContent=pending?'Conferir / repetir estorno original':'Registrar estorno'};
+ async function refresh(){const a=await request('hlgb_records?select=module,entity_id,data,revision,deleted_at&module=eq.hubFinanceEntries&data->>clientId=eq.'+encodeURIComponent(client)+'&data->>sourceType=eq.client_global_receipt_v9815&deleted_at=is.null&order=updated_at.desc&limit=100',{method:'GET'});if(!allowed())return;if(!Array.isArray(a))throw Error('read');rows=a.filter(x=>x.data?.clientGlobalReceiptV9976&&x.data?.clientId===client&&x.data?.status==='Realizado'&&!x.data?.clientGlobalRefundV9978);pick.replaceChildren();el('option','Selecione o recebimento',pick).value='';for(const x of rows){const r=x.data.clientGlobalReceiptV9976;el('option',r.request?.date+' · '+brl(r.amountCents)+' · '+String(r.request?.document||'')+' · '+x.entity_id,pick).value=x.entity_id}say(rows.length+' recebimento(s) disponíveis na consulta (até 100 registros recentes).');}
+ load.onclick=async()=>{if(busy||!allowed())return;busy=true;controls();try{await refresh()}catch(_){say('Consulta não confirmada.')}finally{busy=false;if(active())controls()}};
+ async function finish(p){
+  const q=p.params,g=window.hlgbWalIdbGuard9536;if(!allowed()||typeof g?.probe!=='function'||await g.probe()!==true)return say('Fila de sincronização não confirmada.');
+  const ids=pendingProtection9710();if(!ids||!allowed())return say('Fila de sincronização não confirmada.');
+  const dirty=(m,k)=>ids.has(m+'::'+k)||ids.has(m+'|'+k);
+  if(dirty('hubFinanceEntries',q.p_hub)||p.forecasts.some(f=>dirty('hubFinanceEntries',f))||p.allocations.some(a=>dirty('projectionInvoices',a.noteId)||dirty('finance',a.titleId)))return say('Alteração pendente. Confira a sincronização antes de estornar.');
+  const proof=h=>h?.data?.clientGlobalRefundV9978?.reference===q.p_ref&&h.data.clientGlobalRefundV9978.actor===actor&&h.data.clientGlobalRefundV9978.clientId===client&&h.data.clientGlobalRefundV9978.amountCents===p.amount&&h.data.clientGlobalRefundV9978.request?.document===q.p_document;
+  let h=await read(p.outId);if(!allowed())return;
+  if(!proof(h)){try{await request('rpc/hlgb_refund_client_receipt',{method:'POST',body:JSON.stringify(q)})}catch(_){}if(!allowed())return;h=await read(p.outId)}
+  if(!allowed())return;const original=await read(q.p_hub);if(!allowed())return;
+  if(!proof(h)||h.data.flow!=='Saída'||h.data.status!=='Realizado'||!proof(original))return say('Estorno não confirmado. Preserve a referência '+q.p_ref+' e repita somente esta operação.');
+  if(p.residual){const e=await request('hlgb_client_balance_events?select=*&operation_id=eq.'+encodeURIComponent(q.p_ref)+'&limit=2',{method:'GET'});if(!allowed())return;if(!Array.isArray(e)||e.length!==1||e[0].client_id!==client||e[0].kind!=='receipt_refund'||e[0].delta_cents!==p.residual)return say('Saída localizada, mas histórico do saldo ainda não confirmado. Não repita com outra referência.')}
+  clientRefundPending9978.delete(key);say('Estorno confirmado · '+brl(p.amount)+' · entrada original preservada e saída registrada. Feche e atualize as notas.');rows=[];pick.replaceChildren();el('option','Consulte novamente',pick).value='';cb.checked=false;doc.value='';reason.value='';
+ }
+ save.onclick=async()=>{if(busy||!allowed())return;busy=true;controls();try{let p=clientRefundPending9978.get(key);if(!p){const h=rows.find(x=>x.entity_id===pick.value),r=h?.data?.clientGlobalReceiptV9976;if(!h||!r||!cb.checked||doc.value.trim().length<3||reason.value.trim().length<5||!day.value||day.value>today()||day.value<r.request?.date)return say('Selecione recebimento, data, comprovante, motivo e confirmação.');const ref=window.crypto.randomUUID();if(!window.confirm('Confirma devolução efetiva de '+brl(r.amountCents)+' ao cliente e reabertura do saldo?'))return;if(!allowed())return;p={params:{p_client:client,p_hub:h.entity_id,p_revision:h.revision,p_ref:ref,p_day:day.value,p_method:method.value,p_document:doc.value.trim(),p_reason:reason.value.trim(),p_confirmed:true},outId:'client-refund-'+ref,amount:r.amountCents,residual:r.residualCents||0,allocations:r.allocations||[],forecasts:Array.isArray(r.request?.forecasts)?r.request.forecasts.map(f=>f.id):r.request?.forecast?[r.request.forecast]:[]};clientRefundPending9978.set(key,p)}await finish(p)}catch(_){say('Estorno não confirmado. Preserve a tentativa original.')}finally{busy=false;if(active())controls()}};
+ if(clientRefundPending9978.has(key))say('Existe estorno sem confirmação nesta sessão. Confira a tentativa original.');controls();
+}
 function signedMoney9759(v){
  const s=sid(v).trim();if(!/^-?\d{1,10}(?:[,.]\d{1,2})?$/.test(s))return null;
  const n=Math.round(Number(s.replace(',','.'))*100);return Number.isSafeInteger(n)?n:null;
@@ -957,6 +991,7 @@ function openAccountPreview9759(id){
  const signature=JSON.stringify(result.rows);
  let cloudPreview=null,cloudEpoch=0;const checkBtn=host.querySelector('#ca9812-check'),checkOut=host.querySelector('#ca9812-output');
  mountClientReceipt9976(host,sid(id),statementActor,()=>cloudPreview,()=>btn.isConnected&&statementActor9912()===statementActor&&cloudCheckAllowed9812());
+ mountClientRefund9978(host,sid(id),statementActor,()=>btn.isConnected&&statementActor9912()===statementActor&&cloudCheckAllowed9812());
  const invalidateCloud=()=>{cloudPreview=null;cloudEpoch++;if(checkBtn)checkBtn.disabled=true;if(checkOut)checkOut.textContent='Simule novamente após alterar os dados.'};
  host.addEventListener('input',e=>{if(e.target?.matches?.('[id^="ca9759-"],[data-ca9759-note]'))invalidateCloud();else if(e.target?.matches?.('#ca9812-ref,#ca9812-method,#ca9812-residual')){cloudEpoch++;if(checkOut)checkOut.textContent='Conferir novamente após alterar referência ou forma de pagamento.';if(checkBtn)checkBtn.disabled=!cloudPreview||!cloudCheckAllowed9812()}});
  if(checkBtn)checkBtn.onclick=async()=>{

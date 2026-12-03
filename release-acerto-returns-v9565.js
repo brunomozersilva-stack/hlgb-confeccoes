@@ -289,6 +289,7 @@ const history=(x,type)=>{
  const m=moneyState(x,type),cash=Array.isArray(x.paymentHistory)?x.paymentHistory:[];
  const lines=[
  ...cash.map(p=>({date:sid(p.date),kind:'Recebimento',value:cent(p.value),note:sid(p.method)+' · '+sid(p.note||'')})),
+ ...(Array.isArray(x.clientRefundHistoryV9978)?x.clientRefundHistoryV9978:[]).flatMap(e=>[{date:sid(e.receipt?.date),kind:'Recebimento posteriormente estornado',value:cent(e.receipt?.value),note:sid(e.receipt?.method)},{date:sid(e.day),kind:'Estorno com devolução',value:cent(e.receipt?.value),note:sid(e.reason)}]),
  ...ret(x).map(e=>({date:sid(e.date),kind:e.reversedAt?'Devolução estornada':'Devolução',value:cent(e.value),
     note:sid(e.reason||'')+(e.detail?' — '+sid(e.detail):'')+(e.reversedAt?' · Estornada: '+sid(e.reversalReason):''),entryId:sid(e.id),reversed:!!e.reversedAt})),
  ...notes(x).map(e=>({date:sid(e.date||e.createdAt).slice(0,10),kind:'Anotação',value:null,note:sid(e.text)})),
