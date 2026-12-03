@@ -144,3 +144,9 @@ console.log('PASS finalized and active checklist: stable actions, no duplicates,
  const v=api.cutActionProof9820(cut,api.cutIndex9709());assert.equal(v.pieces,100);assert.equal(v.materials[0].amount,30);assert.equal(v.materials[0].byColor.length,1);assert.equal(v.materials[0].byColor[0].pieces,60);assert.equal(v.materials[0].rolls,1);assert.equal(v.materials[1].amount,null);assert.equal(v.materials[1].rolls,null);assert.equal(v.materials[1].byColor.length,0);assert.match(v.materials[1].issues.join(' '),/Cor específica/);
  }finally{cut.actualCutGrade=saved}
  }finally{p.materials=old;context.db.materials=oldMaterials}console.log('PASS specific colour material uses only its grade, missing colour requires review')})();
+
+// v99.85: default urgency + order date; quantity filters do not invent missing quantities.
+assert(api.compareCut9712({id:'a',meta:{priority:'Urgente',orderDate:'2026-12-03'}},{id:'b',meta:{priority:'Padrão',orderDate:'2026-11-01'}},'')<0);
+assert(api.compareCut9712({id:'a',meta:{priority:'Urgente',orderDate:'2026-11-01'}},{id:'b',meta:{priority:'Urgente',orderDate:'2026-12-03'}},'')<0);
+assert(api.matchesCut9709(priced,{minQty:99,maxQty:100}));assert(!api.matchesCut9709(priced,{minQty:101}));assert(!api.matchesCut9709(unknown,{minQty:0}));
+console.log('PASS queue priority, order date and quantity filters');

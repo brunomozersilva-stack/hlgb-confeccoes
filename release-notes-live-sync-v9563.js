@@ -90,7 +90,9 @@ function applyWithoutAdvancingCursor(rows,protectedIds){
 function invoiceRows(){const d=data(),fn=window.hlgbCanonicalProjectionInvoices;
  try{const x=typeof fn==='function'?fn():d?.projectionInvoices;return Array.isArray(x)?x:[]}
  catch(_){return Array.isArray(d?.projectionInvoices)?d.projectionInvoices:[]}}
+function relocateOrderNotes9985(){const panel=document.getElementById('orderNotesPanel'),target=document.getElementById('notas');if(panel&&target&&panel.closest?.('#pedidos')){const all=document.getElementById('allOrderNotesTable');const anchor=all?.closest?.('.panel');if(anchor&&anchor.parentElement===target)target.insertBefore(panel,anchor);else target.appendChild(panel)}return !!panel&&!!target&&target.contains(panel)}
 function repaint(){
+ relocateOrderNotes9985();
  const invoices=invoiceRows(),receivables=window.hlgbNotesReceivables9564,pending=receivables?.pendingProtection9710?.()||null;
  const isArchived=n=>{try{return window.__HLGB_AUTH_READY===true&&receivables?.archiveAllowed9710?.(receivables.projectionView(n),pending)===true}catch(_){return false}};
  const open=[],paid=[];for(const n of invoices)(isArchived(n)?paid:open).push(n);
@@ -123,6 +125,7 @@ function patchRenderer(){
  w.__hlgbNotesLive9563=true;w.__original=f;window.renderOrderNotes=w;originalRenderer=f;return true;
 }
 function decorate(){
+ relocateOrderNotes9985();
  if(document.getElementById('hlgbNotesCheck9563'))return;
  const host=document.getElementById('allOrderNotesTable')||document.getElementById('orderNotesTable');
  if(!host?.parentElement)return;
@@ -176,19 +179,20 @@ async function refresh(reason='manual',force=false){
 function boot(){
  patchRenderer();decorate();repaint();
  [400,1400,3500].forEach(ms=>setTimeout(()=>{patchRenderer();decorate()},ms));
- if(loggedIn())setTimeout(()=>refresh('boot-ready',true),650);
+ if(loggedIn()&&['notas','projecao','financeiro','hubFinanceiro'].includes(activePage()))setTimeout(()=>refresh('boot-ready',true),650);
 }
-window.hlgbNotesLiveSync9563={version:V,refresh,repaint,patchRenderer,decorate,status:()=>({...state}),readOnly:true};
+window.hlgbNotesLiveSync9563={version:V,refresh,repaint,patchRenderer,decorate,relocateOrderNotes9985,status:()=>({...state}),readOnly:true};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
-window.addEventListener('hlgb:authenticated',()=>setTimeout(()=>refresh('login',true),1100));
-window.addEventListener('focus',()=>setTimeout(()=>refresh('focus',false),250));
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(()=>refresh('visivel',false),280)});
+const notesVisible9985=()=>['notas','projecao','financeiro','hubFinanceiro'].includes(activePage());
+window.addEventListener('hlgb:authenticated',()=>{relocateOrderNotes9985();if(notesVisible9985())setTimeout(()=>refresh('login',true),1100)});
+window.addEventListener('focus',()=>{if(notesVisible9985())setTimeout(()=>refresh('focus',false),250)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&notesVisible9985())setTimeout(()=>refresh('visivel',false),280)});
 document.addEventListener('focusout',()=>{if(state.pendingVisual)setTimeout(()=>{if(!editing())redraw()},120)});
 document.addEventListener('click',e=>{if(state.pendingVisual)setTimeout(()=>{if(!editing())redraw()},150);
  const btn=e.target?.closest?.('button');if(!btn)return;
  const t=sid(btn.textContent).toLowerCase();
  if(/notas|proje[cç][aã]o/.test(t))setTimeout(()=>refresh('abrir-notas',false),330);
 },true);
-setInterval(()=>{if(['projecao','notas','pedidos','financeiro'].includes(activePage()))refresh('visivel-notas',false)},45000);
+setInterval(()=>{if(notesVisible9985())refresh('visivel-notas',false)},45000);
 console.info('[HLGB notas '+V+'] painel atualizado e leitura autenticada, WAL intacto');
 })();
