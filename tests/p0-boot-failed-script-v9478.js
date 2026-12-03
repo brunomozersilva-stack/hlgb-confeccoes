@@ -13,6 +13,7 @@ const engine=browserName==='chromium'?chromium:webkit;
    const context=await browser.newContext({serviceWorkers:'block'});
    const page=await context.newPage();
    await page.route('**/'+scenario.file+'*',route=>route.fulfill({status:503,contentType:'text/javascript',body:'/* simulated missing dependency */'}));
+   await require('./compiled-entry-fixture.cjs')(page);
    await page.goto('http://127.0.0.1:4173/index.html',{waitUntil:'domcontentloaded',timeout:90000});
    await page.waitForFunction(file=>Array.isArray(window.__HLGB_BOOT_FAILED_FILES_9477)&&window.__HLGB_BOOT_FAILED_FILES_9477.includes(file),scenario.file,{timeout:90000});
    await page.waitForFunction(()=>window.__HLGB_BOOT_READY_9477===true||!!window.__HLGB_BOOT_ERROR_9477,null,{timeout:90000});
