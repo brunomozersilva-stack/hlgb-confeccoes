@@ -469,19 +469,6 @@ main{min-width:0;}
   <div class="sub">Cada atribuição de produção gera um checklist de matéria-prima. Em facções, o comprovante também mostra quantidade, valor por peça e total previsto do serviço.</div>
   <div id="destinationChecklistTable"></div>
 </div>
-<div class="panel" id="orderNotesPanel">
-  <div class="toolbar" style="justify-content:space-between">
-    <div>
-      <h2 style="margin:0">🧾 Notas</h2>
-      <div class="sub">Pedidos finalizados que tiveram a opção “Nota pronta” gerada ficam aqui para imprimir e acompanhar.</div>
-    </div>
-    <button class="secondary" onclick="page('notas',document.querySelector('nav button[onclick*=\'notas\']'))">Ver todas as notas</button>
-  </div>
-  <div id="orderNotesSummary" class="cards"></div>
-  <h3 style="margin:18px 0 8px">Resumo das notas em aberto</h3>
-  <div class="sub">Veja quem está em aberto, o vencimento e a condição de pagamento.</div>
-  <div id="orderNotesTable"></div>
-</div>
 </section>
 
 <section id="notas" class="page"><h1>🧾 Notas prontas</h1><div class="sub">Aqui ficam os pedidos que já tiveram a nota preparada. Você pode imprimir, acompanhar o pagamento e reabrir uma nota paga.</div>
@@ -503,6 +490,19 @@ main{min-width:0;}
   <h2>📦 Prontos para nota</h2>
   <div class="sub">Produtos cuja produção e eventuais faltas já foram concluídas. Aqui eles deixam de aparecer como “em produção” e seguem para a etapa de nota.</div>
   <div id="hlgbReadyNote9196Table"></div>
+</div>
+<div class="panel" id="orderNotesPanel">
+  <div class="toolbar" style="justify-content:space-between">
+    <div>
+      <h2 style="margin:0">🧾 Notas</h2>
+      <div class="sub">Pedidos finalizados que tiveram a opção “Nota pronta” gerada ficam aqui para imprimir e acompanhar.</div>
+    </div>
+    <button class="secondary" onclick="page('notas',document.querySelector('nav button[onclick*=\'notas\']'))">Ver todas as notas</button>
+  </div>
+  <div id="orderNotesSummary" class="cards"></div>
+  <h3 style="margin:18px 0 8px">Resumo das notas em aberto</h3>
+  <div class="sub">Veja quem está em aberto, o vencimento e a condição de pagamento.</div>
+  <div id="orderNotesTable"></div>
 </div>
 <div id="allOrderNotesSummary" class="cards"></div>
 <div class="panel"><h2>Resumo das notas em aberto</h2><div class="sub">Acompanhe cliente, valor, data de cobrança, vencimento, condição de pagamento e situação.</div><div id="allOrderNotesTable"></div></div>
