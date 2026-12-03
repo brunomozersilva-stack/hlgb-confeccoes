@@ -56,7 +56,7 @@ test('loader conditionally avoids a second payroll guard script',()=>{
  const snippet=loader.slice(start,end);
  const files=['release-payroll-reliable-save-guard-v9344.js','release-printer3d-module-recovery-v9596.js'];
  function evalIt(h){
-  const res=vm.runInNewContext('(function(){const ts=1;const files='+JSON.stringify(files)+';const h='+JSON.stringify(h)+';'+snippet+';return {payrollGuardInBase,appendFiles,inj}})()');
+  const res=vm.runInNewContext('(function(){const ts=1;const assetKey9987='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';const files='+JSON.stringify(files)+';const h='+JSON.stringify(h)+';'+snippet+';return {payrollGuardInBase,appendFiles,inj}})()');
   return res;
  }
  const base='<script src="./release-payroll-reliable-save-guard-v9344.js?fresh=old"></script>';
