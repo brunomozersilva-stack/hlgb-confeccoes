@@ -541,6 +541,7 @@ function decorate(){
  for(const rootId of ['cutTable','dailyCutsTable']){
   const root=document.getElementById(rootId);if(!root)continue;
   root.querySelectorAll('tbody tr').forEach(tr=>{
+   if(tr.dataset.hlgbCutModelId)return;
    if(tr.querySelector('.hlgbCutMaterialBtn'))return;const id=idFromRow(tr);if(!id||!cut(id)?.productId)return;
    const cell=tr.lastElementChild;if(!cell)return;const b=document.createElement('button');b.type='button';b.className='secondary hlgbCutMaterialBtn';b.textContent='Grade e aproveitamento / materiais';b.onclick=()=>openSheet(id);cell.appendChild(document.createTextNode(' '));cell.appendChild(b);
   });

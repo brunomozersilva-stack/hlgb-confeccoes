@@ -180,10 +180,16 @@ function postCutMaterialsPreview9519(cutId){
 }
 function renderSplitPanel(){
  const root=document.getElementById('cutTable');if(!root)return;
- let panel=document.getElementById('hlgbCutSplitPanel');
- if(!panel){panel=document.createElement('div');panel.id='hlgbCutSplitPanel';panel.className='panel';panel.style.marginBottom='14px';root.insertAdjacentElement('beforebegin',panel)}
+ // One physical queue: retain the native legacy rows and insert model rows in the SAME tbody.
+ // No second panel and no asynchronous replacement of the visible list.
+ const previous=document.getElementById('hlgbCutSplitPanel');
+ if(previous&&!root.contains(previous))previous.remove();
+ let table=root.querySelector(':scope > table');
+ if(!table){table=document.createElement('table');root.replaceChildren(table)}
+ let panel=table.tBodies[0]||table.createTBody();
+ for(const other of Array.from(table.tBodies).slice(1)){while(other.firstChild)panel.appendChild(other.firstChild);other.remove()}
+ panel.id='hlgbCutSplitPanel';
  const orders=arr('orders').filter(o=>hasCompleteSplit(o));
- if(!orders.length){panel.innerHTML='<h2>✂️ Cortes separados por modelo</h2><div class="empty">Os pedidos com vários modelos serão desmembrados automaticamente quando entrarem no corte.</div>';return}
  const allChildren=orders.flatMap(o=>splitChildren(o.id)),completed=allChildren.filter(isFinal),pending=allChildren.filter(c=>!isFinal(c));
  const pendingModelCount=new Set(pending.map(c=>sid(c.orderId)+'|'+sid(c.productId))).size;
  const completedModelCount=new Set(completed.map(c=>sid(c.orderId)+'|'+sid(c.productId))).size;
@@ -207,7 +213,24 @@ function renderSplitPanel(){
   }
   html+='</div>';
  }
- panel.innerHTML=html;hideAggregateRows();window.hlgbCutOrganization?.apply?.();window.hlgbCutOrganization?.scheduleMaterials?.();
+ // Generate native model controls in a detached fragment, then commit only changed rows.
+ if(panel.__hlgbModelHtml9987!==html){
+  const active=document.activeElement;
+  if(active?.closest?.('[data-hlgb-cut-model-id]')&&panel.contains(active)&&active.matches('input,select,textarea')){
+   panel.addEventListener('focusout',()=>setTimeout(renderSplitPanel,0),{once:true});return
+  }
+  const staging=document.createElement('div');staging.innerHTML=html;
+  const fragment=document.createDocumentFragment();
+  for(const node of staging.querySelectorAll('[data-hlgb-cut-model-id],[role=alert]')){
+   const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=99;
+   if(node.dataset.hlgbCutModelId){tr.dataset.hlgbCutModelId=node.dataset.hlgbCutModelId;tr.dataset.hlgbModelSource9987='1';while(node.firstChild)td.appendChild(node.firstChild)}
+   else{tr.dataset.hlgbCutWarning9987='1';td.appendChild(node)}
+   tr.appendChild(td);fragment.appendChild(tr);
+  }
+  panel.querySelectorAll(':scope > [data-hlgb-model-source9987],:scope > [data-hlgb-cut-warning9987]').forEach(n=>n.remove());
+  panel.appendChild(fragment);panel.__hlgbModelHtml9987=html;
+ }
+ hideAggregateRows();window.hlgbCutOrganization?.apply?.();window.hlgbCutOrganization?.scheduleMaterials?.();
 }
 function hideAggregateRows(){
  const root=document.getElementById('cutTable');if(!root)return;
@@ -356,10 +379,10 @@ window.hlgbOpenCutGroupAssignment9412=openGroupAssignment;
 window.hlgbCutModelSplit={version:V,splitOrder,splitChildren,hasCompleteSplit,modelGrade,modelPieces,competingModelCuts,hideAggregateRows,renderSplitPanel,postCutMaterialsPreview9519,toggleCompletedModels9519,autoSplitPendingOrders,repairInheritedDestinations,decorateTrackingSelection};
 const oldRender=window.renderCuts;
 if(typeof oldRender==='function'&&!oldRender.__hlgbSplitV2){
- const w=function(){const r=oldRender.apply(this,arguments);setTimeout(()=>{renderSplitPanel();hideAggregateRows();decorateTrackingSelection();autoSplitPendingOrders()},0);return r};w.__hlgbSplitV1=true;w.__hlgbSplitV2=true;w.__original=oldRender;window.renderCuts=w;
+ const w=function(){const r=oldRender.apply(this,arguments);renderSplitPanel();decorateTrackingSelection();setTimeout(autoSplitPendingOrders,0);return r};w.__hlgbSplitV1=true;w.__hlgbSplitV2=true;w.__original=oldRender;window.renderCuts=w;
 }
 function boot(){
- try{installTrackingHook();renderSplitPanel();hideAggregateRows();decorateTrackingSelection()}catch(e){console.warn('[HLGB corte '+V+'] boot',e)}
+ try{installTrackingHook();if(document.getElementById('corte')?.classList?.contains('active'))renderSplitPanel();decorateTrackingSelection()}catch(e){console.warn('[HLGB corte '+V+'] boot',e)}
  setTimeout(()=>autoSplitPendingOrders(),500);
  setTimeout(()=>repairInheritedDestinations(),1300);
 }

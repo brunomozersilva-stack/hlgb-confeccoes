@@ -381,6 +381,7 @@ function addActionButtons(){
  for(const rootId of ['cutTable','dailyCutsTable']){
    const root=document.getElementById(rootId);if(!root)continue;
    root.querySelectorAll('tbody tr').forEach(tr=>{
+     if(tr.dataset.hlgbCutModelId)return;
      if(tr.querySelector('.hlgbSheetMaterials9523,.hlgb-native-cut-print9822,[data-hlgb-required-cut9820] button[data-hlgb-print-required9822]'))return;
      const c=byId('cuts',cutIdFromRow(tr));if(!c||!byId('orders',c.orderId))return;
      if(tr.dataset.hlgbSplitAggregateHidden==='1')return;

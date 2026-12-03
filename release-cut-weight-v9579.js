@@ -141,7 +141,7 @@ function decorateRow(row,key,model=false){
 function decorate(){
  for(const id of ['cutTable','dailyCutsTable']){
   const root=document.getElementById(id);if(!root)continue;
-  root.querySelectorAll('tbody tr').forEach(tr=>{const key=rowId(tr);if(key)decorateRow(tr,key)});
+  root.querySelectorAll('tbody tr').forEach(tr=>{if(tr.dataset.hlgbCutModelId)return;const key=rowId(tr);if(key)decorateRow(tr,key)});
  }
  document.querySelectorAll('#hlgbCutSplitPanel [data-hlgb-cut-model-id]').forEach(row=>decorateRow(row,row.dataset.hlgbCutModelId,true));
 }
