@@ -60,7 +60,7 @@ function ensureActionObserver(){
  if(actionObserver&&actionObserverRoot===r){if(actionObserverHost!==h){actionObserverHost=h;state.hostRebinds++}enforceActions(h);return true}
  try{actionObserver?.disconnect?.()}catch(e){}actionObserverRoot=r;actionObserverHost=h;
  actionObserver=new MutationObserver(mutations=>{
-  const relevant=mutations.some(m=>m.type==='childList'||(m.type==='attributes'&&m.target?.tagName==='BUTTON'));if(!relevant||observerQueued)return;
+  const relevant=mutations.some(m=>m.type==='childList'&&(m.target===actionObserverHost||[...m.addedNodes,...m.removedNodes].some(n=>n.nodeType===1&&(n.id===BUTTON_ID||n.matches?.(HOST_SELECTOR)||n.querySelector?.(HOST_SELECTOR))))||(m.type==='attributes'&&m.target?.tagName==='BUTTON'&&m.target.parentElement===actionObserverHost));if(!relevant||observerQueued)return;
   observerQueued=true;
   const run=()=>{
    observerQueued=false;
@@ -71,7 +71,8 @@ function ensureActionObserver(){
    if(currentHost&&(!currentButton||currentButton.parentElement!==currentHost)){state.buttonRestores++;ensureButton()}
    enforceActions(currentHost||actionObserverHost);
   };
-  if(typeof queueMicrotask==='function')queueMicrotask(run);else setTimeout(run,0)
+  // Yield to browser events; legacy observers must never form a microtask loop.
+  setTimeout(run,0)
  });
  try{actionObserver.observe(r,{childList:true,subtree:true,attributes:true,attributeFilter:['style','hidden','class','aria-hidden']});state.observerBinds++;enforceActions(h);return true}catch(e){actionObserver=null;actionObserverHost=null;actionObserverRoot=null;return false}
 }

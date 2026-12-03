@@ -16,7 +16,8 @@ function ensureStyle(){
  retireLegacyActionFilter();
  let st=document.getElementById('hlgbAuditorShellStyle9382');
  if(!st){st=document.createElement('style');st.id='hlgbAuditorShellStyle9382';(document.head||document.documentElement).appendChild(st)}
- st.textContent=['#hlgbMultiuserOpen','#hlgbMultiuserCapture','#hlgbMultiuserDownload','#hlgbSmartTest','#hlgbSmartProblem','#hlgbSmartHistoryBtn','#hlgbAuthorityBtn9374','#hlgbHygieneBtn9503','#hlgbHygieneLauncherBtn9504','#hlgbAuthorityHygieneBtn9504','#hlgbHygieneCacheClean9503','#hlgbHygieneDownload9503','#hlgbBootAnalysisBtn9381','#hlgbBootDownload9381','#hlgbAuthorityDownload9374','#hlgbSafariDownload9368','#hlgbSafariTestDownload9368','#hlgbDailyReport9368','#hlgbSafariDailyDownload9368','#hlgbProblemDownload9399','#hlgbAuditorIntelligenceBtn9396','#hlgbAuditorIntelligenceDownload9396','#hlgbAuditorBusinessBtn9401','#hlgbAuditorBusinessDownload9401'].map(x=>x+'{display:inline-block!important;visibility:visible!important}').join('');
+ const css=['#hlgbMultiuserOpen','#hlgbMultiuserCapture','#hlgbMultiuserDownload','#hlgbSmartTest','#hlgbSmartProblem','#hlgbSmartHistoryBtn','#hlgbAuthorityBtn9374','#hlgbHygieneBtn9503','#hlgbHygieneLauncherBtn9504','#hlgbAuthorityHygieneBtn9504','#hlgbHygieneCacheClean9503','#hlgbHygieneDownload9503','#hlgbBootAnalysisBtn9381','#hlgbBootDownload9381','#hlgbAuthorityDownload9374','#hlgbSafariDownload9368','#hlgbSafariTestDownload9368','#hlgbDailyReport9368','#hlgbSafariDailyDownload9368','#hlgbProblemDownload9399','#hlgbAuditorIntelligenceBtn9396','#hlgbAuditorIntelligenceDownload9396','#hlgbAuditorBusinessBtn9401','#hlgbAuditorBusinessDownload9401'] .map(x=>x+'{display:inline-block!important;visibility:visible!important}').join('');
+ if(st.textContent!==css)st.textContent=css;
 }
 function smartStatus(){
  try{
@@ -126,6 +127,9 @@ function root(){const s=document.getElementById('hlgbSmartStatus');return s?.clo
 function normalize(){
  ensureStyle();
  const r=root();if(!r)return false;
+ // The canonical single-action controller owns its toolbar. Do not fight its styles.
+ const single=window.hlgbAuditorSingleUiReclaim9434A;
+ if(single&&typeof single.heal==='function'){single.heal('shell-normalize');return true}
  for(const el of r.querySelectorAll('button,a,[role="button"]')){
   const txt=String(el.textContent||'').trim(),code=String(el.getAttribute?.('onclick')||'');
   const close=el.classList?.contains('modalSave')||/fechar|close/i.test(txt)||/closeModal/.test(code);
@@ -147,7 +151,7 @@ function openCurrent(){
  try{window.hlgbAuditorAuthority9374?.decorate?.()}catch(e){}
  try{window.hlgbAuditorBootAnalysis9381?.decorate?.()}catch(e){}
  [0,30,120,350,700].forEach(ms=>setTimeout(normalize,ms));
- try{window.hlgbAuditorSingleUiReclaim9434A?.heal?.('shell-open')}catch(e){console.warn('[HLGB Auditor] ação oficial',e)}
+ setTimeout(()=>{try{window.hlgbAuditorSingleUiReclaim9434A?.heal?.('shell-open')}catch(e){console.warn('[HLGB Auditor] ação oficial',e)}},0)
 }
 function install(){
  retireLegacyEntryCapture();
