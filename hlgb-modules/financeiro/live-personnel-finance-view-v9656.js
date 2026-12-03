@@ -15,6 +15,42 @@ const previousMonth=day=>{const [y,m]=day.split('-').map(Number);return new Date
 const actor9913=()=>{try{return String(typeof cloudUser!=='undefined'?cloudUser?.id||'':typeof currentUser==='function'?currentUser()?.id||'':'')}catch(_){return ''}};
 const drafts9913=new Map();let owner9913='';
 function resetOwner9913(){const actor=actor9913();if(!auth()||!can('folhaPagamento')||actor!==owner9913){drafts9913.clear();owner9913=auth()&&can('folhaPagamento')?actor:''}return owner9913}
+const dateProofPending9980=new Map();
+function mountDateProof9980(host,actor,active){
+ if(!actor||!active())return;const panel=el('details','',host);panel.className='panel';el('summary','Conferir datas efetivas ausentes no Hub',panel);
+ el('p','Consulta de lançamentos realizados sem data efetiva. Informe a data do comprovante de cada movimento. Não altera valor, vencimento, categoria ou status. Folha consolidada e recebimentos integrados ficam protegidos.',panel);
+ const writable=()=>active()&&typeof hlgbRecordCanWrite==='function'&&hlgbRecordCanWrite('hubFinanceEntries')===true;
+ const request=(p,o)=>{if(!active())throw Error('session');const fn=typeof cloudRequest==='function'?cloudRequest:root.cloudRequest;if(typeof fn!=='function')throw Error('connection');return fn(p,o)};
+ const list=el('div','',panel),status=el('p','',panel);status.setAttribute('role','status');const refresh=el('button','Consultar pendências na nuvem',panel),save=el('button','Confirmar datas selecionadas',panel),back=el('button','Página anterior',panel),next=el('button','Próxima página',panel);
+ for(const x of [refresh,save,back,next])x.type='button';
+ let busy=false,rows=[],offset=0,more=false,fields=[];
+ const say=t=>{if(active())status.textContent=t};
+ const excluded=x=>['clientGlobalReceiptV9976','clientGlobalRefundV9978','clientForecastGroupV9975','clientForecastLinkV9815','realizedDateProof9980'].some(k=>Object.hasOwn(x,k))||['client_note_forecast_v9815','client_global_receipt_v9815','client_global_refund_v9978','payroll','payroll_month','payroll_paid_date_view'].includes(x.sourceType);
+ const pending=()=>dateProofPending9980.get(actor);
+ function controls(){const p=!!pending();refresh.disabled=busy||p||!active();save.disabled=busy||!writable();save.textContent=p?'Conferir / repetir lote original':'Confirmar datas selecionadas';back.disabled=busy||p||offset===0;next.disabled=busy||p||!more;for(const x of fields)for(const t of [x.day,x.evidence])t.disabled=busy||p||!writable()}
+ async function load(){
+  const data=await request('hlgb_records?select=module,entity_id,data,revision,deleted_at&module=eq.hubFinanceEntries&data->>status=eq.Realizado&deleted_at=is.null&order=entity_id.asc&limit=101&offset='+offset,{method:'GET'});if(!active())return;
+  if(!Array.isArray(data)||data.length>101)throw Error('read');more=data.length>100;rows=data.slice(0,100).filter(x=>x.module==='hubFinanceEntries'&&x.deleted_at==null&&String(x.data?.id)===x.entity_id&&['Entrada','Saída'].includes(x.data?.flow)&&!String(x.data?.realizedAt??'').trim()&&!excluded(x.data)&&Number.isSafeInteger(x.revision)&&x.revision>0);list.replaceChildren();fields=[];
+  el('p','Página '+(Math.floor(offset/100)+1)+' · '+rows.length+' lançamento(s) elegíveis entre '+Math.min(100,data.length)+' realizados consultados. Datas já preenchidas e registros protegidos não aparecem.',list);
+  for(const row of rows){const x=row.data,d=el('div','',list);d.className='panel';el('strong',String(x.description||x.category||row.entity_id)+' · '+x.flow+' · '+money(Math.round(Number(x.value)*100)),d);el('p','Data original: '+String(x.date||'não informada')+' · ID '+row.entity_id,d);
+   const day=el('input','',el('label','Data do comprovante ',d));day.type='date';day.max=today();const evidence=el('input','',el('label','Referência do comprovante ',d));evidence.maxLength=200;fields.push({row,day,evidence});}
+  say('Preencha somente as linhas que deseja corrigir. Até 50 datas por confirmação.');
+ }
+ async function run(fn){if(busy||!active())return;busy=true;controls();try{await fn()}catch(_){say('Operação não confirmada. Confira a conexão e preserve a referência original.')}finally{busy=false;controls()}}
+ refresh.onclick=()=>{offset=0;run(load)};back.onclick=()=>{offset=Math.max(0,offset-100);run(load)};next.onclick=()=>{offset+=100;run(load)};
+ async function finish(p){
+  if(!writable())return;const guard=root.hlgbWalIdbGuard9536;if(typeof guard?.probe!=='function')return say('Fila de sincronização indisponível.');await guard.probe();if(!writable())return;
+  const pe=pendingEvidence(),ids=new Set(pe.ids);if(pe.state!=='observed'||p.p_rows.some(x=>ids.has('hubFinanceEntries::'+x.id)||ids.has('hubFinanceEntries|'+x.id)))return say('Existe alteração pendente ou fila indisponível. Confira a sincronização.');
+  let response;try{response=await request('rpc/hlgb_confirm_hub_realized_dates',{method:'POST',body:JSON.stringify(p)})}catch(_){}
+  if(!writable())return;
+  const read=async x=>{const a=await request('hlgb_records?select=module,entity_id,data,revision,deleted_at&module=eq.hubFinanceEntries&entity_id=eq.'+encodeURIComponent(x.id)+'&deleted_at=is.null&limit=2',{method:'GET'});return Array.isArray(a)&&a.length===1?a[0]:null};
+  // Bound simultaneous requests; no unverified success based on RPC alone.
+  for(let i=0;i<p.p_rows.length;i+=5){const items=p.p_rows.slice(i,i+5),actual=await Promise.all(items.map(read));if(!active())return;if(items.some((x,j)=>{const a=actual[j],m=a?.data?.realizedDateProof9980;return a?.entity_id!==x.id||a?.data?.realizedAt!==x.day||m?.reference!==p.p_ref||m?.request?.actor!==actor||m?.request?.evidence!==x.evidence||m?.request?.previousRevision!==x.revision}))return say('Lote não confirmado. Repita apenas a referência '+p.p_ref+'.');}
+  dateProofPending9980.delete(actor);say(p.p_rows.length+' data(s) confirmada(s) na nuvem. Valores originais preservados. Atualize a consulta de inteligência financeira.');await load();
+ }
+ save.onclick=()=>run(async()=>{if(!writable())return;let p=pending();if(!p){const selected=fields.filter(x=>x.day.value||x.evidence.value.trim());if(!selected.length||selected.length>50||selected.some(x=>!x.day.value||x.day.value>today()||x.evidence.value.trim().length<3))return say('Informe data válida e comprovante de cada linha selecionada (1 a 50).');if(!root.confirm('Confirmar '+selected.length+' data(s) com base nos comprovantes? Nenhum valor será alterado.'))return;if(!writable())return;p={p_ref:root.crypto.randomUUID(),p_rows:selected.map(x=>({id:x.row.entity_id,revision:x.row.revision,day:x.day.value,evidence:x.evidence.value.trim()})),p_confirmed:true};dateProofPending9980.set(actor,p)}await finish(p)});
+ if(pending())say('Existe lote sem confirmação. Confira a tentativa original.');controls();
+}
 function mount(pageId){const area=document.getElementById(pageId),id='hlgb-live-finance-9656-'+pageId,hub=pageId==='hubFinanceiro';if(!area||!area.classList.contains('active')||!auth()||!can('folhaPagamento')||hub&&!can(pageId)||document.getElementById(id))return;
  const actor=resetOwner9913(),draft=drafts9913.get(pageId)||{};const host=el('section','',area);host.dataset.financeOwner9913=actor;host.id=id;host.className='panel';host.dataset.liveFinance9656='1';el('h3',hub?'Inteligência financeira e prévia de pessoal':'Prévia salarial e calendário',host);el('p','Consulta dos registros locais. Não lança valores, não confirma pagamentos, nem altera a Folha. Feriados e convenção precisam de confirmação.',host);
  const controls=el('div','',host);controls.className='toolbar';const field=(label,type,value)=>{const l=el('label',label,controls);l.style.cssText='display:flex;flex-direction:column;min-width:0;max-width:100%';const x=el('input','',l);x.type=type;x.value=value;x.style.cssText='min-width:0;max-width:100%';return x};
@@ -25,6 +61,7 @@ function mount(pageId){const area=document.getElementById(pageId),id='hlgb-live-
  const salaryOut=el('div','',host);salaryOut.dataset.salaryOutput='1';salaryOut.setAttribute('aria-live','polite');
  const out=el('div','',host);out.dataset.financeOutput='1';out.setAttribute('aria-live','polite');
  const active=()=>!document.hidden&&host.isConnected&&area.classList.contains('active')&&auth()&&actor9913()===actor&&can('folhaPagamento')&&(!hub||can(pageId));
+ if(hub)mountDateProof9980(host,actor,active);
  const saveDraft=()=>{if(active()&&actor){drafts9913.set(pageId,{...draft,month:month.value,holidays:holidays.value,companyClosed:companyClosed.value,bankClosed:bankClosed.value})}};
  const list=x=>x.value.split(',').map(s=>s.trim()).filter(Boolean);
  function salaryDraw(){salaryOut.replaceChildren();if(!active())return;const asOf=today(),opt={competence:month.value,asOf,holidays:list(holidays),companyClosed:list(companyClosed),bankClosed:list(bankClosed)};const signal=api.salarySignal(deps,opt,hub);
