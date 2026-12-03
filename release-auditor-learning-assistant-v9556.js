@@ -147,12 +147,13 @@ function render(){
  let panel=document.getElementById(PANEL_ID);
  if(!panel){panel=document.createElement('div');panel.id=PANEL_ID;panel.className='panel';host.appendChild(panel)}
  const off=disabled(),cases=readCases().cases,observed=state.current.length,shared=window.hlgbLearningCloud9573?.snapshot?.()||{};
+ const priorities=state.current.slice().sort((a,b)=>{const rank=k=>({alta:0,'revisão humana':1,'média':2,investigar:3}[SPECS[k].priority]??4);const count=x=>cases.find(c=>c.fingerprint===x.fingerprint)?.recurrences||0;return rank(a.kind)-rank(b.kind)||count(b)-count(a)||b.affected-a.affected}).slice(0,8);const priorityMarkup=priorities.length?'<details><summary>Prioridades e recorrências atuais</summary>'+priorities.map(x=>'<p><b>'+esc(x.title)+'</b> · '+esc(SPECS[x.kind].priority)+' · '+esc(x.affected)+' ocorrência(s) nesta análise · '+esc(cases.find(c=>c.fingerprint===x.fingerprint)?.recurrences||0)+' recorrência(s) histórica(s). '+esc(SPECS[x.kind].rule)+'</p>').join('')+'</details>':'';
  const markup='<b>🧠 Assistente de diagnóstico v'+VERSION+'</b><div class="sub">Módulo independente · histórico local e memória compartilhada · sem alterar dados de negócio</div>'+
   (off?'<p class="sub">Desativado. Nenhuma nova ocorrência será aprendida.</p>':
   '<p class="sub">'+esc(observed)+' tipo(s) de problema na última auditoria consultada · '+esc(cases.length)+' tipo(s) no histórico.</p>'+
   '<p class="sub">Sugere investigação e testes; não desenvolve nem aplica correções sozinho.</p>')+
   '<p class="sub">☁️ '+(shared.verifiedServer?'Servidor confirmado: '+(shared.cases?.length||0)+' assunto(s) conhecidos, '+(shared.events||0)+' eventos.':'Servidor ainda sem confirmação de leitura; histórico local preservado.')+'</p>'+
-  '<div style="margin-top:8px"><button type="button" class="secondary" id="hlgbLearningExport9556">⬇️ Pacote técnico para correção</button> '+
+  (off?'':priorityMarkup)+'<div style="margin-top:8px"><button type="button" class="secondary" id="hlgbLearningExport9556">⬇️ Pacote técnico para correção</button> '+
   '<button type="button" class="secondary" id="hlgbLearningToggle9556">'+(off?'Ativar assistente':'Desativar assistente')+'</button></div>';
  if(panel.__hlgbLearningMarkup9556===markup&&panel.querySelector('#hlgbLearningExport9556')&&panel.querySelector('#hlgbLearningToggle9556'))return true;
  panel.innerHTML=markup;panel.__hlgbLearningMarkup9556=markup;state.panelRedraws++;
