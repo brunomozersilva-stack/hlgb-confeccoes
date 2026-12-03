@@ -4,7 +4,7 @@
  * Sem confirmação remota, preserva seleção na janela e não anuncia sucesso. */
 (function(){
 'use strict';
-const V='95.76',MODULE='receipts',MAX=750*1024,cache=new Map(),busy=new Set();
+const V='95.76',MODULE='receipts',MAX=750*1024,cache=new Map(),busy=new Set(),attempts=new Map();
 if(window.hlgbNoteReceipts9576)return;
 const sid=x=>String(x??''),esc=x=>sid(x).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[m]));
 const fmt=x=>new Date(x).toLocaleString('pt-BR'),key=x=>sid(x);
@@ -47,49 +47,77 @@ async function readRemote(id){
 async function list(noteId){
  if(window.__HLGB_AUTH_READY!==true)throw Error('Sessão autenticada não disponível.');
  if(typeof window.cloudRequest!=='function')throw Error('Consulta de comprovantes não disponível nesta sessão.');
- const q='hlgb_records?select=entity_id,data,deleted_at&module=eq.'+MODULE+'&order=updated_at.desc&limit=1000';
+ const q='hlgb_records?select=entity_id,data,deleted_at&module=eq.'+MODULE+'&deleted_at=is.null&data->>projectionInvoiceId=eq.'+encodeURIComponent(sid(noteId))+'&data->>kind=eq.hlgb_note_payment_receipt&order=updated_at.desc&limit=1000';
  state.lastQuery=q;const rows=await window.cloudRequest(q,{method:'GET'});
  if(!Array.isArray(rows))throw Error('A lista de comprovantes não foi confirmada pela nuvem.');
  const a=rows.filter(r=>!r.deleted_at&&r.data?.kind==='hlgb_note_payment_receipt'&&sid(r.data?.projectionInvoiceId)===sid(noteId)).map(r=>r.data);
  cache.set(key(noteId),a);state.lastError='';
  return a;
 }
-async function save(noteId,file,paymentId){
- const id='notepdf-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
+async function receiptId9996(noteId,paymentId,pdf){
+ const raw=JSON.stringify([sid(noteId),sid(paymentId),pdf.base64]);
+ const cryptoApi=window.crypto;
+ if(cryptoApi?.subtle&&typeof TextEncoder==='function'){
+  const hash=await cryptoApi.subtle.digest('SHA-256',new TextEncoder().encode(raw));
+  return 'notepdf-sha256-'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+ }
+ // Legacy environments still keep a stable ID for the selected file during this session.
+ const k=key(noteId),old=attempts.get(k);
+ if(old&&old.raw===raw)return old.id;
+ return 'notepdf-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
+}
+function sameReceipt9996(remote,noteId,paymentId,pdf){
+ return remote?.kind==='hlgb_note_payment_receipt'&&sid(remote.projectionInvoiceId)===sid(noteId)&&sid(remote.paymentId)===sid(paymentId)&&remote.file?.base64===pdf.base64;
+}
+function confirmed9996(noteId,remote){
+ state.lastReadback=new Date().toISOString();state.lastSuccess='PDF confirmado na nuvem.';state.lastError='';
+ cache.set(key(noteId),[remote,...(cache.get(key(noteId))||[]).filter(x=>sid(x.id)!==sid(remote.id))]);
+ attempts.delete(key(noteId));return remote;
+}
+async function save(noteId,file,paymentId,onStage=()=>{}){
  if(busy.has(key(noteId)))throw Error('Um comprovante já está sendo enviado.');
  busy.add(key(noteId));state.lastError='';state.lastSuccess='';
+ let id,pdf;
  try{
   const note=invoice(noteId);if(!note)throw Error('Nota não encontrada na sessão. Nenhum PDF foi enviado.');
-  await assertSafe(id);
-  const pdf=await readFile(file);
+  if(window.__HLGB_AUTH_READY!==true)throw Error('Acesse o HLGB com login para anexar comprovantes.');
+  onStage('Lendo o PDF…');pdf=await readFile(file);
   const history=Array.isArray(note.paymentHistory)?note.paymentHistory:[];
   if(paymentId&&!history.some(p=>sid(p.id)===sid(paymentId)))throw Error('Recebimento escolhido não consta no histórico da nota.');
+  id=await receiptId9996(noteId,paymentId,pdf);
+  onStage('Conferindo se este PDF já está salvo…');
+  // Older random IDs are also matched by exact file content and receiving record.
+  const existing=(await list(noteId)).find(r=>sameReceipt9996(r,noteId,paymentId,pdf));
+  if(existing)return confirmed9996(noteId,existing);
+  const remoteBefore=await readRemote(id);
+  if(remoteBefore){if(sameReceipt9996(remoteBefore,noteId,paymentId,pdf))return confirmed9996(noteId,remoteBefore);throw Error('Identificador em conflito. Nenhum PDF foi sobrescrito.')}
+  attempts.set(key(noteId),{id,raw:JSON.stringify([sid(noteId),sid(paymentId),pdf.base64])});
+  await assertSafe(id);
   const row={id,kind:'hlgb_note_payment_receipt',projectionInvoiceId:sid(noteId),paymentId:sid(paymentId),file:pdf,at:new Date().toISOString()};
   const fn=window.hlgbRecordSaveWithRetry;
   if(typeof fn!=='function')throw Error('O salvamento autenticado não está disponível.');
-  const out=await fn(MODULE,id,row,false);
-  if(!out||out.applied!==true)throw Error(out?.reason||'O servidor não confirmou o anexo.');
+  onStage('Enviando PDF…');
+  let failure=null;
+  try{const out=await fn(MODULE,id,row,false);if(!out||out.applied!==true)failure=Error(out?.reason||'O servidor não confirmou o anexo.')}catch(e){failure=e}
+  onStage('Conferindo o arquivo gravado no servidor…');
   const remote=await readRemote(id);
-  if(!remote||sid(remote.id)!==id||remote.file?.base64!==pdf.base64)
-   throw Error('Envio sem confirmação da releitura. Consulte o comprovante antes de reenviar.');
-  state.lastReadback=new Date().toISOString();
-  state.lastSuccess='PDF confirmado na nuvem.';
-  cache.set(key(noteId),[remote,...(cache.get(key(noteId))||[]).filter(x=>sid(x.id)!==id)]);
-  return remote;
+  if(sameReceipt9996(remote,noteId,paymentId,pdf))return confirmed9996(noteId,remote);
+  if(remote)throw Error('O conteúdo gravado difere do PDF selecionado. Não reenvie.');
+  throw Error(failure?'Envio ainda sem confirmação. Use Conferir PDFs salvos antes de tentar novamente.':'O servidor ainda não confirmou o arquivo. Use Conferir PDFs salvos.');
  }catch(e){state.lastError=sid(e?.message||e);throw e}
  finally{busy.delete(key(noteId))}
 }
 function show(noteId,host){
  if(!host||!invoice(noteId))return false;
- host.querySelector('#hlgbNotePdf9576')?.remove();
+ const mounted=host.querySelector('#hlgbNotePdf9576');if(mounted?.dataset.noteId===sid(noteId))return true;mounted?.remove();
  const note=invoice(noteId),payments=Array.isArray(note.paymentHistory)?note.paymentHistory:[];
- const sec=document.createElement('section');sec.id='hlgbNotePdf9576';sec.className='panel';sec.style.cssText='padding:12px;margin:12px 0';
+ const sec=document.createElement('section');sec.id='hlgbNotePdf9576';sec.dataset.noteId=sid(noteId);sec.className='panel';sec.style.cssText='padding:12px;margin:12px 0';
  const opts=payments.map((p,i)=>'<option value="'+esc(p.id)+'">Recebimento '+(i+1)+' · '+esc(p.date||'sem data')+' · R$ '+Number(p.value||0).toFixed(2).replace('.',',')+'</option>').join('');
  sec.innerHTML='<h3 style="margin:0 0 8px">📎 Comprovantes PDF dos pagamentos</h3>'+
  '<p class="sub">Anexe o PDF do recebimento. Isso não altera o saldo nem confirma um pagamento por si só. Até 750 KB por arquivo.</p>'+
  '<div class="field"><label>Vincular ao recebimento (opcional)</label><select id="np76-payment"><option value="">Comprovante geral da nota</option>'+opts+'</select></div>'+
  '<div class="field"><label>Selecionar PDF</label><input id="np76-file" type="file" accept=".pdf,application/pdf"></div>'+
- '<button type="button" class="secondary" id="np76-save">☁️ Salvar PDF na nota</button>'+
+ '<div class="toolbar"><button type="button" class="primary" id="np76-save">Salvar PDF</button><button type="button" class="secondary" id="np76-check">Conferir PDFs salvos</button></div>'+
  '<div id="np76-message" class="sub" role="status"></div><div id="np76-list" class="sub">Conferindo comprovantes na nuvem…</div>';
  const ref=host.querySelector('#ar65-feedback')||null;
  if(ref)ref.insertAdjacentElement('beforebegin',sec);else host.appendChild(sec);
@@ -100,13 +128,15 @@ function show(noteId,host){
    const item=(cache.get(key(noteId))||[]).find(x=>sid(x.id)===sid(btn.dataset.notePdf));if(item)download(item);
   }));
  };
- list(noteId).then(paint).catch(e=>{listNode.textContent='Não foi possível consultar comprovantes: '+sid(e?.message||e)});
+ const checkBtn=sec.querySelector('#np76-check');let querySequence=0;
+ async function refresh(){const seq=++querySequence;checkBtn.disabled=true;listNode.textContent='Conferindo PDFs da nota…';try{const items=await list(noteId);if(seq===querySequence)paint(items)}catch(e){if(seq===querySequence)listNode.textContent='Não foi possível confirmar os PDFs salvos. '+sid(e?.message||e)}finally{if(seq===querySequence)checkBtn.disabled=false}}
+ checkBtn.addEventListener('click',refresh);refresh();
  sec.querySelector('#np76-save').addEventListener('click',async()=>{
   const btn=sec.querySelector('#np76-save'),file=sec.querySelector('#np76-file')?.files?.[0],paymentId=sec.querySelector('#np76-payment')?.value||'';
-  btn.disabled=true;feedback.textContent='Enviando PDF e confirmando no servidor…';
-  try{await save(noteId,file,paymentId);feedback.textContent='✓ PDF confirmado na nuvem.';paint(cache.get(key(noteId))||[]);sec.querySelector('#np76-file').value=''}
+  if(!file){feedback.textContent='Selecione o PDF antes de salvar.';return}btn.disabled=true;checkBtn.disabled=true;feedback.textContent='Preparando envio…';
+  try{await save(noteId,file,paymentId,stage=>{feedback.textContent=stage});feedback.textContent='✓ PDF salvo e confirmado na nuvem.';paint(cache.get(key(noteId))||[]);sec.querySelector('#np76-file').value=''}
   catch(e){feedback.textContent='⚠ '+sid(e?.message||e)}
-  finally{btn.disabled=false}
+  finally{btn.disabled=false;checkBtn.disabled=false}
  });
  state.lastNote=sid(noteId);return true;
 }
