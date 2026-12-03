@@ -242,8 +242,32 @@ function recoverNotes9990(revision){
 const notesRecovery9990='<script>('+recoverNotes9990.toString()+')('+JSON.stringify(assetKey9987)+');<\/script>';
 function runtimeBadge9994(){
  const actual=window.HLGB_RUNTIME_RELEASE_9994;if(!actual)return;
- function mount(){if(document.getElementById('hlgbRuntimeRelease9994'))return;const shell=document.getElementById('appShell');if(!shell)return;const n=document.createElement('div');n.id='hlgbRuntimeRelease9994';n.style.cssText='font:11px Arial,sans-serif;color:inherit;padding:4px 8px;opacity:.8;overflow-wrap:anywhere';n.textContent=actual.verified?'Versão carregada: '+actual.revision.slice(0,12):'Versão carregada: revisão não confirmada — atualizar pela entrada oficial';n.title=actual.revision||actual.loader;const nav=shell.querySelector('nav');(nav||shell).appendChild(n)}
- mount();window.addEventListener('hlgb:authenticated',mount);
+ let checking=false,lastCheck=0;
+ const valid=v=>/^[0-9a-f]{40}$/i.test(v||'');
+ function mount(){
+  let n=document.getElementById('hlgbRuntimeRelease9994');if(n)return n;
+  const shell=document.getElementById('appShell');if(!shell)return null;
+  n=document.createElement('div');n.id='hlgbRuntimeRelease9994';n.style.cssText='font:11px Arial,sans-serif;color:inherit;padding:4px 8px;opacity:.9;overflow-wrap:anywhere';
+  const label=document.createElement('span');label.id='hlgbRuntimeReleaseLabel9995';label.textContent=actual.verified?'Versão carregada: '+actual.revision.slice(0,12):'Versão carregada: revisão não confirmada';n.appendChild(label);n.title=actual.revision||actual.loader;
+  const update=document.createElement('button');update.type='button';update.id='hlgbRuntimeReleaseUpdate9995';update.className='secondary';update.textContent='Abrir versão atual';update.hidden=!!actual.verified;update.style.cssText='margin:4px;padding:4px 8px;font-size:11px';update.onclick=()=>{if(confirm('Salve e confira as alterações em andamento antes de abrir a versão atual. Nenhum dado local será apagado. Continuar?'))location.assign('./abrir.html?fresh='+Date.now())};n.appendChild(update);
+  const nav=shell.querySelector('nav');(nav||shell).appendChild(n);return n;
+ }
+ async function check(){
+  if(checking||Date.now()-lastCheck<60000||document.visibilityState==='hidden')return;
+  if(!mount())return;checking=true;lastCheck=Date.now();let timer;
+  try{
+   const controller=typeof AbortController==='function'?new AbortController():null;
+   const revision=await Promise.race([fetch('./hlgb-deployment-revision.txt?check='+Date.now(),{cache:'no-store',...(controller?{signal:controller.signal}:{})}).then(async r=>r.ok?(await r.text()).trim().toLowerCase():''),new Promise(resolve=>{timer=setTimeout(()=>{controller?.abort();resolve('')},4500)})]);
+   const label=document.getElementById('hlgbRuntimeReleaseLabel9995'),update=document.getElementById('hlgbRuntimeReleaseUpdate9995');if(!label||!update)return;
+   const state=!valid(revision)?'unavailable':!actual.verified?'unconfirmed':revision!==actual.revision?'update-available':'current';
+   window.HLGB_RUNTIME_VERSION_CHECK_9995=Object.freeze({loadedRevision:actual.revision,publishedRevision:valid(revision)?revision:null,state,checkedAt:new Date().toISOString()});
+   if(state==='update-available'){label.textContent='Versão carregada: '+actual.revision.slice(0,12)+' · Nova versão: '+revision.slice(0,12);update.hidden=false}
+   else if(state==='current'){label.textContent='Versão carregada: '+actual.revision.slice(0,12);update.hidden=true}
+   else if(state==='unconfirmed'){label.textContent='Revisão da sessão não confirmada · Publicada: '+revision.slice(0,12);update.hidden=false}
+   else{label.textContent=(actual.verified?'Versão carregada: '+actual.revision.slice(0,12):'Revisão da sessão não confirmada')+' · Consulta de atualização indisponível';update.hidden=false}
+  }catch(_){window.HLGB_RUNTIME_VERSION_CHECK_9995=Object.freeze({loadedRevision:actual.revision,publishedRevision:null,state:'unavailable',checkedAt:new Date().toISOString()})}finally{clearTimeout(timer);checking=false}
+ }
+ mount();window.addEventListener('hlgb:authenticated',()=>{mount();check()});window.addEventListener('focus',check);document.addEventListener('visibilitychange',check);
 }
 const releaseBadge9994='<script>('+runtimeBadge9994.toString()+')();<\/script>';
 const phaseScript9844='<script>(function(){const p='+JSON.stringify(phase9844)+';const ready=performance.now();window.hlgbBootPhases9844=Object.freeze({baseAttempts:p.baseAttempts,baseFetchMs:Math.max(0,p.baseReady-p.start),patchMs:Math.max(0,p.patchReady-p.baseReady),scriptsAndDocumentMs:Math.max(0,ready-p.patchReady),totalMs:Math.max(0,ready-p.start),preloadCount:p.preloadCount,assetRevision:p.assetRevision,reusableAssets:p.reusableAssets,bootReady:window.__HLGB_BOOT_READY_9477===true});window.hlgbBootTimeline9379?.mark?.("boot:phases9844",window.hlgbBootPhases9844)})();<\/script>';const i=h.toLowerCase().lastIndexOf('</body>');h=i>=0?h.slice(0,i)+inj+bootCompleted+notesRecovery9990+releaseBadge9994+phaseScript9844+h.slice(i):h+inj+bootCompleted+notesRecovery9990+releaseBadge9994+phaseScript9844;document.open();document.write(h);document.close()})().catch(e=>{document.body.innerHTML='<div style="font-family:Arial;padding:24px"><h2>Não foi possível abrir o sistema</h2><p>'+String(e.message||e).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot',"'":'&#39;'}[c]))+'</p><button onclick="location.reload()">Tentar novamente</button><p><a href="./diagnostico-abertura.html" style="color:#743953;font-weight:700">Diagnóstico seguro de abertura</a></p><p style="font-size:13px">O diagnóstico não apaga dados nem altera pendências locais.</p></div>'})</script></body></html>
