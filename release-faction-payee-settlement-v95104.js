@@ -336,6 +336,45 @@ async function verifyWeekly9903(groupKey,scopeKey,expected){
   return {state:'observed-remote-lines',count:p.items.length,totalCents:p.totalCents,canWrite:false,atomic:false};
  }finally{state.busy=false}
 }
+async function settleWeekly(groupKey,scopeKey,preview,day,method,reference,stillOpen){
+ const actor=actor9901();
+ const ensure=()=>{
+  if(!stillOpen()||!scopeAllowed9973()||actor9901()!==actor||root.hlgbRecordCanWrite('hubFinanceEntries')!==true)throw Error('Sessão ou permissão alterada.');
+ };
+ ensure();
+ await verifyWeekly9903(groupKey,scopeKey,preview);
+ if(state.busy)throw Error('Outra operação em andamento.');
+ state.busy=true;
+ try{
+  const keys=[['factionMasters',preview.masterId],['hubFinanceEntries','faction-week-'+reference]],items=[],before=[];
+  for(const item of preview.items){
+   const row=await remote('factionPayments',item.id);
+   if(!equal9901(row.data,payment(item.id)))throw Error('Atualize o acerto antes de registrar.');
+   keys.push(['factionPayments',item.id]);
+   if(item.kind==='normal')keys.push(['factions',sid(row.data.factionServiceId)]);
+   before.push(row);items.push({id:item.id,revision:Number(row.revision),amountCents:item.amountCents});
+  }
+  await scopeGuard9973(keys,ensure);ensure();
+  const api=root.hlgbFactionAcertoUnified95102;
+  if(!equal9901(api.weeklyPaymentPreview(api.currentData(),groupKey,scopeKey,true),preview))throw Error('O acerto mudou. Reabra a conferência.');
+  const req={p_owner:preview.masterId,p_week:preview.weekStart,p_ref:reference,p_date:day,p_method:method,p_expected:items,p_amount:preview.totalCents};
+  const ack=await root.cloudRequest('rpc/hlgb_settle_faction_week',{method:'POST',body:JSON.stringify(req)});
+  ensure();
+  if(ack?.reference!==reference||ack.hubId!=='faction-week-'+reference||Number(ack.amountCents)!==preview.totalCents)throw Error('Retorno da baixa inconclusivo.');
+  const hub=await remote('hubFinanceEntries',ack.hubId),rows=[];
+  if(!equal9901(hub.data.paymentIds,items.map(i=>i.id))||hub.data.sourceId!==reference||Math.round(hub.data.value*100)!==preview.totalCents||hub.data.realizedAt!==day||hub.data.paymentMethod!==method)throw Error('Confira o recibo no Hub.');
+  for(const item of items){
+   const row=await remote('factionPayments',item.id);
+   if(Number(row.revision)!==item.revision+1||row.data.status!=='Pago'||row.data.weeklySettlementV9883?.hubId!==ack.hubId||Math.round(row.data.paidAmount*100)!==item.amountCents)throw Error('Confira o histórico do acerto.');
+   rows.push(row);
+  }
+  await scopeGuard9973(keys,ensure);ensure();
+  if(rows.some((row,i)=>!equal9901(payment(items[i].id),before[i].data)&&!equal9901(payment(items[i].id),row.data)))throw Error('Alteração local concorrente.');
+  for(const row of [hub,...rows])root.hlgbApplyRecordRow(row);
+  try{root.localSaveOnly?.()}catch(_){}
+  return ack;
+ }finally{state.busy=false}
+}
 // Confirm existing payee identity and delivery scope, without payment or price changes.
 function scopePlan9973(d,mid,group=null){
  const live=x=>x&&!x.deleted&&!x.deletedAt&&!x.deleted_at&&!x._deleted&&!x.tombstone&&!x.manualCanceledV9590, name=x=>sid(x).toLowerCase();
@@ -547,7 +586,7 @@ function install(){
  setTimeout(decorate,0);return true;
 }
 root.hlgbFactionPayeeSettlement95104={version:V,changePayee,markPreviouslyPaid,openTransfer,openPriorPaid,
- install,decorate,adjustNormal9901,adjustmentAvailable9901,verifyWeekly9903,scopePlan9973,openScope9973,status:()=>({...state}),_test:{active,compare,hubCheck,scopeProof9973}};
+ install,decorate,adjustNormal9901,adjustmentAvailable9901,verifyWeekly9903,settleWeekly,scopePlan9973,openScope9973,status:()=>({...state}),_test:{active,compare,hubCheck,scopeProof9973}};
 if(typeof document!=='undefined'){
  install();
  try{root.hlgbAfterLogin?.(()=>setTimeout(install,350),0)}catch(_){}

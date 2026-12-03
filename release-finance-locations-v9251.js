@@ -83,7 +83,7 @@ function paymentDate(p){return sid(p?.paymentDate||p?.paidAt||p?.realizedAt||'')
 function isPaidFactionPayment(p){return ['pago','paga','realizado','realizada'].includes(norm(p?.status))&&paymentDate(p)>=CUTOFF;}
 function factionPaymentValue(p){return q(p?.paidAmount)||q(p?.value)||q(p?.total)||q(p?.quantity)*q(p?.unitPrice);}
 function existingFactionHub(p){const id=sid(p?.id),group=sid(p?.manualGroupId);return arr('hubFinanceEntries').some(e=>e&&!e.deleted&&!e.deletedAt&&!e.deleted_at&&!e._deleted&&!e.tombstone&&norm(e.category).includes('facc')&&(sid(e.sourceId)===id||p?.manual===true&&!!group&&e.sourceType==='faction_manual_payment'&&sid(e.sourceId)===group||Array.isArray(e.paymentIds)&&e.paymentIds.some(x=>sid(x)===id)));}
-function needsAutoFactionHub9973(p){return isPaidFactionPayment(p)&&!p.previouslyPaidV95104&&!p.weeklySettlementV9883&&!existingFactionHub(p);}
+function needsAutoFactionHub9973(p){return isPaidFactionPayment(p)&&!p.previouslyPaidV95104&&!p.weeklySettlementV9883&&!p.lastGroupSettlementId&&!existingFactionHub(p);}
 async function syncPaidFactionPayments(){
  if(syncPaidFactionPayments.busy)return;syncPaidFactionPayments.busy=true;
  try{
