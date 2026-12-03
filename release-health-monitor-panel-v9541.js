@@ -237,7 +237,9 @@ function createPanel(){
  copy.type='button';copy.id='hlgbHealthCopy9541';
  copy.addEventListener('click',()=>copySummary());
  controls.append(download,downloadTxt,refresh,copy);
- const note=E('div','sub','Os relatórios em JSON e TXT são baixados diretamente no computador, sem abrir outra página. O JSON reúne a última auditoria horária, testes, alertas, histórico e publicação.');
+ // A single native JSON link is the public export. Keep legacy elements non-visible for API compatibility.
+ for(const old of [download,downloadTxt]){old.hidden=true;old.style.setProperty('display','none','important');old.setAttribute('aria-hidden','true')}
+ const note=E('div','sub','Use o único link JSON acima. Ele reúne a última auditoria horária, testes, alertas, histórico e publicação.');
  panel.append(title,intro,controls,summary,note);
  actions.insertAdjacentElement('afterend',panel);
  return panel;
@@ -275,7 +277,7 @@ function ensureVisibleDownloads9545(){
  txt.id='hlgbHealthPinnedTxt9545';
  txt.style.cssText='display:block!important;color:#451a6e!important;text-decoration:underline!important;'+
   'font-size:14px!important;padding:7px 0!important;cursor:pointer!important;';
- box.append(intro,state,link,txt);
+ box.append(intro,state,link,txt);txt.hidden=true;txt.style.setProperty('display','none','important');txt.setAttribute('aria-hidden','true');
  const title=root.querySelector('h2');
  if(title)title.insertAdjacentElement('afterend',box);
  else root.prepend(box);
@@ -505,7 +507,7 @@ function openStandalone(){
  window.openModal('📊 Monitor de Saúde do HLGB',
   '<div class="sub">Bot de verificação horária. O relatório abaixo não altera pedidos nem pendências locais.</div>'+
   '<div class="hlgb-auditor-actions" id="hlgbMonitorStandaloneActions9543">'+
-  '<button type="button" class="primary" id="hlgbHealthDownloadTop9544" onclick="window.hlgbHourlyHealthPanel9541.download()">⬇️ BAIXAR RELATÓRIO DO BOT (JSON)</button>'+
+  '<button type="button" class="primary" id="hlgbHealthDownloadTop9544" hidden aria-hidden="true" style="display:none!important" onclick="window.hlgbHourlyHealthPanel9541.download()">⬇️ BAIXAR RELATÓRIO DO BOT (JSON)</button>'+
   '</div>'+
   '<button type="button" class="secondary modalSave">Fechar</button>',
   ()=>window.closeModal?.());

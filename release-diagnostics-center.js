@@ -613,7 +613,7 @@ function makeReport(){
 function renderReportTab(){
   const body=document.getElementById('hlgbDgBody');if(!body)return;
   const report=makeReport();
-  body.innerHTML='<div class="panel"><h3 style="margin-top:0">Relatório pronto para enviar ao ChatGPT</h3><div class="sub">O texto inclui erros abertos e sugestões pendentes. Credenciais reconhecíveis são removidas automaticamente.</div><div class="toolbar" style="margin-top:10px"><button class="primary" onclick="hlgbDiagnosticsCopyReport()">📋 Copiar relatório</button><button class="secondary" onclick="hlgbDiagnosticsDownloadReport()">⬇️ Baixar diagnóstico completo</button></div><textarea id="hlgbDgReportText" class="hlgb-dg-report" readonly>'+esc(report)+'</textarea></div>';
+  body.innerHTML='<div class="panel"><h3 style="margin-top:0">Relatório pronto para enviar ao ChatGPT</h3><div class="sub">O texto inclui erros abertos e sugestões pendentes. Credenciais reconhecíveis são removidas automaticamente.</div><div class="toolbar" style="margin-top:10px"><button class="primary" onclick="hlgbDiagnosticsCopyReport()">📋 Copiar relatório</button><button class="secondary" onclick="openHlgbAuditor()">🧪 Abrir Auditor</button></div><textarea id="hlgbDgReportText" class="hlgb-dg-report" readonly>'+esc(report)+'</textarea></div>';
 }
 window.hlgbDiagnosticsCopyReport=async function(){
   const t=document.getElementById('hlgbDgReportText')?.value||makeReport();

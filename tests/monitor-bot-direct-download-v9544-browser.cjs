@@ -38,7 +38,7 @@ async function pageSetup(page,failed=false){
  await page.waitForFunction(()=>{const s=window.hlgbHourlyHealthPanel9541.status();return !!s.latest||!!s.error;});
 }
 
-test(kind+': top JSON and TXT buttons download local files without opening GitHub',async()=>{
+test(kind+': one visible JSON link downloads a local file without opening GitHub',async()=>{
  const browser=await engine.launch({headless:true});
  try{
   const ctx=await browser.newContext({acceptDownloads:true});
@@ -50,7 +50,7 @@ test(kind+': top JSON and TXT buttons download local files without opening GitHu
   assert.equal(await page.locator('#hlgbHealthDownload9541').isDisabled(),false);
   const urlBefore=page.url();
   const first=page.waitForEvent('download');
-  await page.locator('#hlgbHealthDownloadTop9544').click();
+  await page.locator('#hlgbHealthPinnedJson9545').click();
   const downloaded=await first;
   assert.match(downloaded.suggestedFilename(),/^HLGB-MONITOR-SAUDE-.*\.json$/);
   const data=JSON.parse(fs.readFileSync(await downloaded.path(),'utf8'));
@@ -59,14 +59,7 @@ test(kind+': top JSON and TXT buttons download local files without opening GitHu
   assert.equal(data.publication.current,true);
   assert.equal(data.synchronization.provedAcrossRealTwoSessions,false);
   assert.equal(page.url(),urlBefore,'download must not navigate to GitHub');
-  const second=page.waitForEvent('download');
-  await page.locator('#hlgbHealthDownloadTxt9544').click();
-  const txt=await second;
-  assert.match(txt.suggestedFilename(),/^HLGB-MONITOR-SAUDE-.*\.txt$/);
-  const contents=fs.readFileSync(await txt.path(),'utf8');
-  assert.match(contents,/HLGB.*MONITOR DE SAÚDE/);
-  assert.match(contents,/FALHA.*HLGB Audit Regression/);
-  assert.equal(page.url(),urlBefore,'TXT download must not navigate');
+  for(const id of ['hlgbHealthDownloadTop9544','hlgbHealthDownload9541','hlgbHealthDownloadTxt9544','hlgbHealthPinnedTxt9545'])assert.equal(await page.locator('#'+id).isVisible(),false,id+' must not be a visible export');
   await ctx.close();
  }finally{await browser.close()}
 });
@@ -79,7 +72,7 @@ test(kind+': API failure still downloads a not-verified JSON (not a false PASS)'
   await pageSetup(page,true);
   assert.equal(await page.locator('#hlgbHealthDownloadTop9544').count(),1);
   const dl=page.waitForEvent('download');
-  await page.locator('#hlgbHealthDownloadTop9544').click();
+  await page.locator('#hlgbHealthPinnedJson9545').click();
   const file=await dl;
   const data=JSON.parse(fs.readFileSync(await file.path(),'utf8'));
   assert.equal(data.status,'not_verified');

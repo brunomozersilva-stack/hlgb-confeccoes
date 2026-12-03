@@ -67,12 +67,7 @@ test(kind+': visible native download remains accessible when button groups are h
   assert.equal(data.ci.failed,1);
   assert.equal(data.publication.current,true);
   assert.equal(page.url(),before,'native download cannot navigate away from HLGB');
-  const e2=page.waitForEvent('download');
-  await page.locator('#hlgbHealthPinnedTxt9545').click();
-  const t=await e2;
-  assert.match(t.suggestedFilename(),/\.txt$/);
-  assert.match(fs.readFileSync(await t.path(),'utf8'),/HLGB.*MONITOR DE SAÚDE/);
-  assert.equal(page.url(),before);
+  assert.equal(await page.locator('#hlgbHealthPinnedTxt9545').isVisible(),false,'TXT duplicate hidden');
   await context.close();
  }finally{await browser.close()}
 });

@@ -17,6 +17,10 @@ const LEGACY_IDS=[
  'hlgbAuditDownloadCritical9315','hlgbAuditorHubDeep9315'
 ];
 const TOOL_IDS=['hlgbBootTools9381'];
+// These technical export buttons are superseded by the single official audit action.
+// The detailed checks themselves and recovery/backup controls remain available.
+const REDUNDANT_REPORT_IDS=['hlgbUnifiedReport9982','hlgbBootDownload9381','hlgbAuthorityDownload9374','hlgbHygieneDownload9503','hlgbLearningExport9556','hlgbHubLearningExport9568','hlgbWalReviewDownload9593','hlgbAuditorIntelligenceDownload9396','hlgbAuditorBusinessDownload9401','hlgbSafariDownload9368','hlgbSafariTestDownload9368','hlgbSafariDailyDownload9368','hlgbProblemDownload9399'];
+
 const state={version:V,appBase:APP_BASE,heals:0,created:0,runs:0,errors:0,running:false,repairLoads:0,observerBinds:0,hostRebinds:0,buttonRestores:0,lastAt:'',lastReason:'',lastError:'',lastPreparation:null};
 let actionObserver=null,actionObserverHost=null,actionObserverRoot=null,observerQueued=false;
 const sid=v=>String(v??'');
@@ -39,6 +43,7 @@ function ensureStyle(){
   '.hlgb-auditor-actions>button:not(#'+BUTTON_ID+'){display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important}',
   ...LEGACY_IDS.map(id=>'#'+id+'{display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important}'),
   ...TOOL_IDS.map(id=>'#'+id+'{display:none!important;visibility:hidden!important}'),
+  ...REDUNDANT_REPORT_IDS.map(id=>'#modalContent #'+id+'{display:none!important;visibility:hidden!important;pointer-events:none!important}'),
   '#'+BUTTON_ID+'{display:inline-flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;align-items:center!important}'
  ].join('');
  return st;
@@ -94,7 +99,7 @@ async function ensureRepair(){
 function ensureButton(){
  const api=window.hlgbAuditorSingleAction9429,h=host();if(typeof api?.run!=='function'||!h)return false;
  let btn=document.getElementById(BUTTON_ID);if(!btn){btn=document.createElement('button');btn.id=BUTTON_ID;btn.type='button';btn.className='primary';state.created++}if(btn.parentElement!==h)h.prepend(btn);
- btn.textContent=state.running?'⚡ Auditando o que realmente precisa…':'🧪 Auditar e corrigir';btn.disabled=state.running;showButton(btn);
+ btn.textContent=state.running?'⚡ Auditando o que realmente precisa…':'🧪 Auditar, corrigir e baixar diagnóstico completo';btn.disabled=state.running;showButton(btn);
  btn.onclick=async()=>{
   if(state.running||window.__HLGB_AUTH_READY!==true)return;state.running=true;state.runs++;ensureButton();hideLegacy();ensureActionObserver();
   try{const loaded=await ensureRepair();if(loaded&&typeof window.hlgbAuditorAutoCorrect9448?.run==='function')await window.hlgbAuditorAutoCorrect9448.run({reason:'manual-button',download:true,render:true});else throw new Error(state.lastError||'Não foi possível preparar o autocorretor v94.48. Tente novamente.');}

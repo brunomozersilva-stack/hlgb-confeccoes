@@ -75,6 +75,7 @@ function analyze(){
 }
 function fileStamp(){return new Date().toISOString().replace(/[:.]/g,'-')}
 function download(report){
+ if(window.hlgbUnifiedDiagnostics9982)return window.hlgbUnifiedDiagnostics9982.click();
  try{
   const r=report||analyze(),payload={exportedAt:new Date().toISOString(),source:'HLGB Auditor Boot/Cargas',report:r};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
