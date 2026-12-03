@@ -333,7 +333,7 @@ function render(type,id){
  '<div class="field"><label>Forma</label><select id="ar65-method"><option>PIX</option><option>Cheque</option><option>Dinheiro</option><option>Transferência</option><option>Outro</option></select></div>'+
  '<div class="field"><label>Data</label><input id="ar65-paydate" type="date" value="'+todayStr+'"></div></div>'+
  '<div class="field"><label>Observação do pagamento</label><input id="ar65-paynote" placeholder="Ex.: cheque nº 123"></div>'+
- '<button type="button" class="primary" data-ar65="payment"'+(m.remaining<=1?' disabled':'')+'>Salvar recebimento</button></div>'+
+ '<div id="ar65-receipt-host"></div><button type="button" class="primary" data-ar65="payment"'+(m.remaining<=1?' disabled':'')+'>Salvar recebimento</button><div id="ar65-payment-feedback" role="status" aria-live="polite" style="margin:8px 0;overflow-wrap:anywhere"></div></div>'+
  '<div class="panel" style="padding:12px;margin:10px 0"><h3 style="margin-top:0">↩️ Abater devolução</h3>'+itemReturnPanel+
  '<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">'+
  '<div class="field"><label>Valor a abater (R$)</label><input id="ar65-return" type="number" min="0.01" step="0.01" max="'+(m.remaining/100)+'" placeholder="0,00"></div>'+
@@ -353,7 +353,7 @@ function render(type,id){
  window.openModal(title,html,()=>false);
  const host=document.getElementById('hlgbAcertoReturn9565');
  if(!host)return true;
- if(type==='projection')try{window.hlgbNoteReceipts9576?.show?.(id,host)}catch(e){console.warn('[HLGB PDF note]',e)}
+ if(type==='projection')try{window.hlgbNoteReceipts9576?.show?.(id,host.querySelector('#ar65-receipt-host')||host)}catch(e){console.warn('[HLGB PDF note]',e)}
  const preview=()=>{const raw=Number(host.querySelector('#ar65-return')?.value||0),value=Number.isFinite(raw)&&raw>=0?cent(raw):0;
   const target=host.querySelector('#ar65-return-preview');if(target)target.textContent='Nota '+brl(m.total)+' − recebimentos '+brl(m.cash)+' − devoluções anteriores '+brl(m.credit)+' − novo abatimento '+brl(value)+' = a cobrar '+brl(Math.max(0,m.remaining-value))+(value>m.remaining?' · ⚠ Valor acima do saldo':'');};
  const itemSignature=JSON.stringify(doc);
@@ -374,24 +374,32 @@ function render(type,id){
   const el=host.querySelector('#ar72-total');if(el)el.value=(sum/100).toFixed(2);};
  host.addEventListener('input',e=>{if(e.target?.id==='ar65-return')preview();if(e.target?.matches?.('[data-ar9847-qty]'))itemPreview();if(e.target?.matches?.('[data-ar72-qty],[data-ar72-unit]'))recalc();});
  preview();
- host.addEventListener('click',async e=>{
+ const handleAcertoClick=async e=>{
   const all=e.target?.closest?.('[data-ar9847-all]');if(all){const i=Number(all.dataset.ar9847All),input=host.querySelector('[data-ar9847-qty="'+i+'"]');if(input&&itemReview?.rows[i]){input.value=String(itemReview.rows[i].available);itemPreview()}return}
-  const b=e.target?.closest?.('[data-ar65],[data-return-reverse]');if(!b||b.disabled)return;
+  const b=e.target?.closest?.('[data-ar65],[data-return-reverse]');if(!b||b.disabled||!host.contains(b)||!host.isConnected)return;
   const kind=b.hasAttribute('data-return-reverse')?'reversal':b.dataset.ar65;
-  const g=x=>sid(document.getElementById(x)?.value);
+  e.preventDefault();e.stopPropagation();
+  const g=x=>sid(host.querySelector('#'+x)?.value);
   const input=kind==='payment'?{value:g('ar65-pay'),date:g('ar65-paydate'),method:g('ar65-method'),detail:g('ar65-paynote')}:
    kind==='return'?{value:g('ar65-return'),date:g('ar65-returndate'),reason:g('ar65-reason'),detail:g('ar65-detail')}:
    kind==='note'?{text:g('ar65-memo')}:kind==='edit'?{date:g('ar72-date'),dueDate:g('ar72-due'),value:g('ar72-total'),reason:g('ar72-reason'),items:itemList.map((_,i)=>({qty:host.querySelector('[data-ar72-qty="'+i+'"]')?.value,unitPrice:host.querySelector('[data-ar72-unit="'+i+'"]')?.value}))}:kind==='reversal'?{entryId:b.dataset.returnReverse,reason:prompt('Motivo do estorno da devolução:')||''}:{};
   if(kind==='reversal'&&!input.reason)return;
-  const feedback=host.querySelector('#ar65-feedback');
-  b.disabled=true;if(feedback)feedback.textContent='Conferindo pendências locais, autorização e gravação na nuvem…';
+  const feedback=host.querySelector(kind==='payment'?'#ar65-payment-feedback':'#ar65-feedback');
+  const originalText=b.textContent;
+  if(kind==='payment'&&window.hlgbNoteReceipts9576?.isSaving?.(id)){if(feedback)feedback.textContent='O PDF ainda está sendo enviado. Assim que o envio terminar, confirme o recebimento.';return}
+  b.disabled=true;b.textContent=kind==='payment'?'Confirmando recebimento…':'Salvando…';if(feedback)feedback.textContent='Conferindo pendências locais, autorização e gravação na nuvem…';
   try{
    const result=kind==='retry'?await retryFinance(type,id):await saveAction(type,id,kind,input);
+   if(!host.isConnected)return;
    render(type,id);
-   const next=document.getElementById('ar65-feedback');
-   if(next)next.textContent=result?.mirror?.ok===false?'Acerto salvo, mas falta sincronizar o lançamento financeiro.':kind==='retry'?'Financeiro atualizado.':'✓ Acerto confirmado na nuvem.';
-  }catch(err){if(feedback)feedback.textContent='⚠ '+sid(err?.message||err)+' · Etapa: '+sid(state.saveTrace.phase);b.disabled=false}
- });
+   const next=document.getElementById(kind==='payment'?'ar65-payment-feedback':'ar65-feedback');
+   if(next)next.textContent=result?.mirror?.ok===false?'Acerto salvo, mas falta sincronizar o lançamento financeiro.':kind==='retry'?'Financeiro atualizado.':kind==='payment'?'✓ Recebimento confirmado na nuvem.':'✓ Acerto confirmado na nuvem.';
+  }catch(err){if(feedback)feedback.textContent='⚠ '+sid(err?.message||err)+' · Etapa: '+sid(state.saveTrace.phase)}finally{if(b.isConnected){b.disabled=false;b.textContent=originalText}}
+ };
+ // Direct action: do not depend on the legacy modal footer or document delegation.
+ const paymentButton=host.querySelector('[data-ar65="payment"]');
+ if(paymentButton)paymentButton.addEventListener('click',handleAcertoClick);
+ host.addEventListener('click',e=>{if(!e.target?.closest?.('[data-ar65="payment"]'))void handleAcertoClick(e)});
  return true;
 }
 function patchRenderer(){
