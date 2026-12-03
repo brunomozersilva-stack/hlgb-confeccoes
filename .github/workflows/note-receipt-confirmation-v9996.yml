@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'release-note-receipts-v9576.js'
+      - 'release-acerto-returns-v9565.js'
       - 'tests/note-receipt-confirmation-v9996.cjs'
       - '.github/workflows/note-receipt-confirmation-v9996.yml'
   workflow_dispatch:
@@ -17,4 +18,5 @@ jobs:
         with:
           node-version: '22'
       - run: node --check release-note-receipts-v9576.js
+      - run: node --check release-acerto-returns-v9565.js
       - run: node --test tests/note-receipt-confirmation-v9996.cjs
