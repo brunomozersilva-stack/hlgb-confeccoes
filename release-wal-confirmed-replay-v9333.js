@@ -196,7 +196,11 @@ async function paymentPending10000(id,commitToken){
   const p=paymentIntent10000(op);
   if(!p||!await markAttempt(key,op))return {state:'review',reason:'A pendência não é um recebimento único e verificável. Preservada.'};
   let remote=await paymentRemote10000(id);
-  const satisfied=equal10000(remote.data,op.data),unchanged=equal10000(remote.data,op.baseData)&&String(remote.updated_at||'')===String(op.baseUpdatedAt||'');
+  const baseTime=Date.parse(op.baseUpdatedAt||''),remoteTime=Date.parse(remote.updated_at||'');
+  // The server can serialize the same timestamp using +00:00 or Z. Require
+  // exact data and the same instant (or identical raw timestamp); never ignore a changed base.
+  const sameTime=!!op.baseUpdatedAt&&!!remote.updated_at&&(String(remote.updated_at)===String(op.baseUpdatedAt)||Number.isFinite(baseTime)&&Number.isFinite(remoteTime)&&baseTime===remoteTime);
+  const satisfied=equal10000(remote.data,op.data),unchanged=equal10000(remote.data,op.baseData)&&sameTime;
   if(!satisfied&&!unchanged)return {state:'review',reason:'A nota mudou no servidor. Nenhum valor foi alterado.',fields:[...new Set([...Object.keys(remote.data),...Object.keys(op.baseData)])].filter(k=>!equal10000(remote.data[k],op.baseData[k])).slice(0,20)};
   const token=JSON.stringify([sid(op.opId),exactData(op.data),exactData(op.baseData),sid(op.baseUpdatedAt)]);
   if(!commitToken)return {state:'ready',payment:p,token,alreadySaved:satisfied};
