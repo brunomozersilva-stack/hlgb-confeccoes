@@ -21491,13 +21491,28 @@ function hiddenPendingCuts9239(){
 }
 function cutterOptions9239(current){return `<option value="">Sem cortador</option>${(db.cutters||[]).filter(x=>x.active!==false).map(x=>`<option value="${x.id}" ${String(x.id)===String(current||'')?'selected':''}>${esc9239(x.name||'Cortador')}</option>`).join('')}`}
 function renderHiddenCuts9239(){
-  const cutTable=document.getElementById('cutTable');if(!cutTable)return;
-  let box=document.getElementById('hlgbHiddenCuts9239');if(!box){box=document.createElement('div');box.id='hlgbHiddenCuts9239';cutTable.insertAdjacentElement('beforebegin',box)}
-  const arr=hiddenPendingCuts9239();if(!arr.length){box.innerHTML='';box.style.display='none';return}box.style.display='block';
-  box.className='hlgb9239-hidden-cuts';box.innerHTML=`<h3>⚠️ Cortes pendentes que estavam ocultos (${arr.length})</h3><div class="sub">O pedido já avançou de etapa, mas o corte ainda está como não finalizado. Aqui ele não some mais.</div>${arr.map(c=>{const o=(db.orders||[]).find(x=>String(x.id)===String(c.orderId||'')),no=o?(typeof displayOrderNumber==='function'?displayOrderNumber(o):o.id):(c.orderId||'-');return `<div class="hlgb9239-hidden-row" data-id="${c.id}"><div><b>${esc9239(c.product||'Produto')}</b><div class="sub">Pedido #${esc9239(no)} · ${(+c.pieces||0).toLocaleString('pt-BR')} pç</div></div><div><label>Status</label><select class="h9239status"><option value="Planejado" ${norm9239(c.status)!=='finalizado'?'selected':''}>A cortar</option><option value="Finalizado" ${norm9239(c.status)==='finalizado'?'selected':''}>Finalizado</option></select></div><div><label>Data</label><input class="h9239date" type="date" value="${date9239(c.plannedCutDate||c.finishedAt||'')}"></div><div><label>Cortador</label><select class="h9239cutter">${cutterOptions9239(c.cutterId)}</select></div><div><label>Situação do pedido</label><input value="${esc9239(o?.status||'-')}" disabled></div><button type="button" class="primary" onclick="hlgbSaveHiddenCut9239('${c.id}')">Salvar</button></div>`}).join('')}`;
+  const cutTable=document.getElementById('cutTable'),body=cutTable?.querySelector(':scope > table > tbody#hlgbCutSplitPanel');if(!body)return;
+  document.getElementById('hlgbHiddenCuts9239')?.remove();
+  const arr=hiddenPendingCuts9239(),active=document.activeElement;
+  if(active?.closest?.('.hlgb9239-hidden-row')&&body.contains(active)&&active.matches('input,select,textarea'))return;
+  const markup=arr.map(c=>{const o=(db.orders||[]).find(x=>String(x.id)===String(c.orderId||'')),no=o?(typeof displayOrderNumber==='function'?displayOrderNumber(o):o.id):(c.orderId||'-');return `<div class="hlgb9239-hidden-row" data-id="${c.id}"><div><b>${esc9239(c.product||'Produto')}</b><div class="sub">Pedido #${esc9239(no)} · ${(+c.pieces||0).toLocaleString('pt-BR')} pç</div></div><div><label>Status</label><select class="h9239status"><option value="Planejado" ${norm9239(c.status)!=='finalizado'?'selected':''}>A cortar</option><option value="Finalizado" ${norm9239(c.status)==='finalizado'?'selected':''}>Finalizado</option></select></div><div><label>Data</label><input class="h9239date" type="date" value="${date9239(c.plannedCutDate||c.finishedAt||'')}"></div><div><label>Cortador</label><select class="h9239cutter">${cutterOptions9239(c.cutterId)}</select></div><div><label>Situação do pedido</label><input value="${esc9239(o?.status||'-')}" disabled></div><button type="button" class="primary" onclick="hlgbSaveHiddenCut9239('${c.id}')">Salvar</button></div>`}).join('');
+  const ids=Array.from(body.rows).filter(row=>!row.dataset.hlgbHiddenSource9987).map(row=>window.hlgbCutOrganization?.cutIdentity9709?.(row)||'');
+  const signature=JSON.stringify([markup,ids.filter(Boolean).sort()]);
+  if(body.__hlgbHiddenHtml9987===signature)return;
+  body.querySelectorAll(':scope > [data-hlgb-hidden-source9987],[data-hlgb-hidden-editor9987]').forEach(n=>n.remove());
+  const staging=document.createElement('div');staging.innerHTML=markup;
+  for(const editor of Array.from(staging.children)){
+    const id=String(editor.dataset.id||'');if(!id)continue;
+    const matches=Array.from(body.rows).filter(row=>!row.dataset.hlgbHiddenSource9987&&row.style.display!=='none'&&window.hlgbCutOrganization?.cutIdentity9709?.(row)===id);
+    if(matches.length===1){const target=Array.from(matches[0].children).findLast(n=>!n.hasAttribute('data-hlgb-cut-summary9761'));if(target){const detail=document.createElement('details');detail.dataset.hlgbHiddenEditor9987='1';const title=document.createElement('summary');title.textContent='Conferir divergência de etapa';detail.append(title,editor);target.appendChild(detail);continue}}
+    if(matches.length>1)continue;
+    const tr=document.createElement('tr');tr.dataset.hlgbHiddenSource9987='1';tr.dataset.hlgbCutHiddenId9987=id;const td=document.createElement('td');td.colSpan=99;const detail=document.createElement('details');detail.dataset.hlgbHiddenEditor9987='1';const title=document.createElement('summary');title.textContent='Pedido avançado · conferir status e programação';detail.append(title,editor);td.appendChild(detail);tr.appendChild(td);body.appendChild(tr);
+  }
+  body.__hlgbHiddenHtml9987=signature;
 }
+window.hlgbRenderHiddenCuts9239=renderHiddenCuts9239;
 window.hlgbSaveHiddenCut9239=async function(id){
-  const cur=(db.cuts||[]).find(x=>String(x.id)===String(id)),row=document.querySelector(`#hlgbHiddenCuts9239 [data-id="${CSS.escape(String(id))}"]`);if(!cur||!row)return;
+  const cur=(db.cuts||[]).find(x=>String(x.id)===String(id)),row=document.querySelector(`#cutTable .hlgb9239-hidden-row[data-id="${CSS.escape(String(id))}"]`);if(!cur||!row)return;
   const next=clone9239(cur),status=row.querySelector('.h9239status')?.value||'Planejado',date=row.querySelector('.h9239date')?.value||'',cid=row.querySelector('.h9239cutter')?.value||'';
   if(status==='Finalizado'&&!date){alert('Informe a data do corte para finalizar.');return}
   next.status=status;next.cutterId=cid?(isNaN(+cid)?cid:+cid):null;next.plannedCutDate=date||next.plannedCutDate||'';next.updatedAt=new Date().toISOString();
@@ -21506,7 +21521,7 @@ window.hlgbSaveHiddenCut9239=async function(id){
   try{await saveRecord9239('cuts',next);try{setCloudStatus('⚡ Online · corte atualizado','ok')}catch(e){};try{renderCuts();renderDailyCuts();hlgbRenderCutterExcel9179?.()}catch(e){}}
   catch(e){if(btn){btn.disabled=false;btn.textContent='Salvar'}alert('Não foi possível confirmar o corte na nuvem: '+String(e?.message||e))}
 };
-const oldCuts9239=window.renderCuts;if(typeof oldCuts9239==='function')window.renderCuts=function(){const r=oldCuts9239.apply(this,arguments);setTimeout(renderHiddenCuts9239,0);return r};
+// The single queue owns renderHiddenCuts9239. Do not re-render it in an independent timer.
 
 /* -------- editor mínimo no topo de Cortadores: corte + status + data -------- */
 function quickCuts9239(){return (db.cuts||[]).filter(c=>c?.id!=null&&+c.pieces>0).sort((a,b)=>String(a.product||'').localeCompare(String(b.product||''),'pt-BR'))}
@@ -21519,7 +21534,7 @@ function enhanceCutterQuick9239(){
 const oldCutter9239=window.hlgbRenderCutterExcel9179;if(typeof oldCutter9239==='function')window.hlgbRenderCutterExcel9179=function(){const r=oldCutter9239.apply(this,arguments);setTimeout(enhanceCutterQuick9239,0);return r};
 
 function stamp9239(){const l=document.querySelector('#appShell .logo small');if(l)l.textContent=window.hlgbReleaseLabel();document.title=window.hlgbReleaseTitle()}
-if(typeof hlgbAfterLogin==='function')hlgbAfterLogin(()=>{setTimeout(()=>{stamp9239();renderHiddenCuts9239();enhanceCutterQuick9239()},700);[3000,6500,11000,15000].forEach(t=>setTimeout(stamp9239,t))},0);else setTimeout(stamp9239,900);
+if(typeof hlgbAfterLogin==='function')hlgbAfterLogin(()=>{setTimeout(()=>{stamp9239();enhanceCutterQuick9239()},700);[3000,6500,11000,15000].forEach(t=>setTimeout(stamp9239,t))},0);else setTimeout(stamp9239,900);
 console.log('[HLGB] v92.40 cortes ocultos + confirmação real de atribuição de clientes');
 })();
 </script>

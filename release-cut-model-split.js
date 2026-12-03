@@ -234,7 +234,7 @@ function renderSplitPanel(){
   panel.querySelectorAll(':scope > [data-hlgb-model-source9987],:scope > [data-hlgb-cut-warning9987]').forEach(n=>n.remove());
   panel.appendChild(fragment);panel.__hlgbModelHtml9987=html;
  }
- hideAggregateRows();window.hlgbCutOrganization?.apply?.();window.hlgbCutOrganization?.scheduleMaterials?.();
+ hideAggregateRows();window.hlgbRenderHiddenCuts9239?.();window.hlgbCutOrganization?.apply?.();window.hlgbCutOrganization?.scheduleMaterials?.();
 }
 function hideAggregateRows(){
  const root=document.getElementById('cutTable');if(!root)return;
