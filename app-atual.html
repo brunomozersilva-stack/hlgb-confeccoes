@@ -9,4 +9,5 @@ layout: null
 <script type="text/plain" data-hlgb-embedded-notes="release-acerto-returns-v9565.js">{% include_relative release-acerto-returns-v9565.js %}</script>
 <script type="text/plain" data-hlgb-embedded-notes="release-note-receipts-v9576.js">{% include_relative release-note-receipts-v9576.js %}</script>
 {%- endcapture -%}
-{{- hlgb_loader | replace: '<!-- HLGB_EMBEDDED_NOTES_9999 -->', hlgb_notes -}}
+{%- assign hlgb_parts = hlgb_loader | split: '<!-- HLGB_EMBEDDED_NOTES_9999 -->' -%}
+{{- hlgb_parts[0] -}}{{- hlgb_notes -}}{{- hlgb_parts[1] -}}
