@@ -1,0 +1,20 @@
+name: HLGB comprovantes PDF - confirmação segura
+on:
+  push:
+    paths:
+      - 'release-note-receipts-v9576.js'
+      - 'tests/note-receipt-confirmation-v9996.cjs'
+      - '.github/workflows/note-receipt-confirmation-v9996.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  receipt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check release-note-receipts-v9576.js
+      - run: node --test tests/note-receipt-confirmation-v9996.cjs
