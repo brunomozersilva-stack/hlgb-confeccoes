@@ -1,4 +1,12 @@
 ---
 layout: null
 ---
-{% include_relative app-stable3.html %}
+{%- capture hlgb_loader -%}{% include_relative app-stable3.html %}{%- endcapture -%}
+{%- capture hlgb_notes -%}
+<script type="text/plain" data-hlgb-embedded-notes="release-notes-live-sync-v9563.js">{% include_relative release-notes-live-sync-v9563.js %}</script>
+<script type="text/plain" data-hlgb-embedded-notes="hlgb-modules/financeiro/client-balance-cloud-v9972.js">{% include_relative hlgb-modules/financeiro/client-balance-cloud-v9972.js %}</script>
+<script type="text/plain" data-hlgb-embedded-notes="release-notes-receivables-v9564.js">{% include_relative release-notes-receivables-v9564.js %}</script>
+<script type="text/plain" data-hlgb-embedded-notes="release-acerto-returns-v9565.js">{% include_relative release-acerto-returns-v9565.js %}</script>
+<script type="text/plain" data-hlgb-embedded-notes="release-note-receipts-v9576.js">{% include_relative release-note-receipts-v9576.js %}</script>
+{%- endcapture -%}
+{{- hlgb_loader | replace: '<!-- HLGB_EMBEDDED_NOTES_9999 -->', hlgb_notes -}}
