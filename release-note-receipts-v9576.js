@@ -129,11 +129,11 @@ function show(noteId,host){
   }));
  };
  const checkBtn=sec.querySelector('#np76-check');let querySequence=0;
- async function refresh(){const seq=++querySequence;checkBtn.disabled=true;listNode.textContent='Conferindo PDFs da nota…';try{const items=await list(noteId);if(seq===querySequence)paint(items)}catch(e){if(seq===querySequence)listNode.textContent='Não foi possível confirmar os PDFs salvos. '+sid(e?.message||e)}finally{if(seq===querySequence)checkBtn.disabled=false}}
+ async function refresh(){const seq=++querySequence;checkBtn.disabled=true;listNode.textContent='Conferindo PDFs da nota…';try{const items=await list(noteId);if(seq!==querySequence)return;paint(items);const input=sec.querySelector('#np76-file'),file=input?.files?.[0],paymentId=sec.querySelector('#np76-payment')?.value||'';if(file){const pdf=await readFile(file);if(seq!==querySequence)return;const found=items.find(r=>sameReceipt9996(r,noteId,paymentId,pdf));if(found){confirmed9996(noteId,found);feedback.textContent='✓ O PDF selecionado já está salvo e confirmado na nuvem.';input.value=''}else feedback.textContent='O PDF selecionado ainda não aparece no servidor. Se houver envio pendente, aguarde a confirmação antes de reenviar.'}}catch(e){if(seq===querySequence)listNode.textContent='Não foi possível confirmar os PDFs salvos. '+sid(e?.message||e)}finally{if(seq===querySequence)checkBtn.disabled=false}}
  checkBtn.addEventListener('click',refresh);refresh();
  sec.querySelector('#np76-save').addEventListener('click',async()=>{
   const btn=sec.querySelector('#np76-save'),file=sec.querySelector('#np76-file')?.files?.[0],paymentId=sec.querySelector('#np76-payment')?.value||'';
-  if(!file){feedback.textContent='Selecione o PDF antes de salvar.';return}btn.disabled=true;checkBtn.disabled=true;feedback.textContent='Preparando envio…';
+  if(!file){feedback.textContent='Selecione o PDF antes de salvar.';return}++querySequence;btn.disabled=true;checkBtn.disabled=true;feedback.textContent='Preparando envio…';
   try{await save(noteId,file,paymentId,stage=>{feedback.textContent=stage});feedback.textContent='✓ PDF salvo e confirmado na nuvem.';paint(cache.get(key(noteId))||[]);sec.querySelector('#np76-file').value=''}
   catch(e){feedback.textContent='⚠ '+sid(e?.message||e)}
   finally{btn.disabled=false;checkBtn.disabled=false}
