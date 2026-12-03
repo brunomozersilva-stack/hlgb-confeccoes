@@ -7,3 +7,7 @@
 
 ## Conferência coletiva — 27/11
 Lote local de até 200 prévias diárias revisadas, mesma sexta de referência, substituição por ID, nomes repetidos exigem revisão. Previsto e efetivo separado, diferença apenas dos mesmos trabalhadores com dias completos, origens já realizadas/conflitantes excluídas. Rascunhos identificados, sem gravação; dados descartados ao sair ou trocar sessão. Não é título a pagar nem prova de cobertura. Mantém flag remota desligada e funções individuais; não modifica SQL, Hub ou banco.
+
+## Ativação comercial — 02/12/2026 BRT
+
+Migração `20261203001821` aplicada no comercial: perfil e semana append-only, permissões por funcionários/Folha, view invoker, revisão concorrente e histórico. Teste SQL real com claims de perfil autorizado e ROLLBACK: cadastro, leitura, semana, revisão anterior, atualização/exclusão negadas, acesso sem permissão negado; 0 cadastros e 0 semanas após rollback. Flag habilitada apenas no carregador comercial. Nenhum pagamento ou cadastro real criado. Teste de duas conexões e navegador autenticado real ainda não realizado; cálculo mensal é prévia, não folha ou pagamento oficial. Cadastro complementar não substitui regularização trabalhista.
