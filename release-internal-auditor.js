@@ -415,7 +415,7 @@ function auditDomStructure(){
   const c3dDetail=c3d?'Produtos '+(c3dCloud.printer3dProducts?.cloud??'?')+' nuvem / '+(c3dLocal.printer3dProducts??'?')+' tela; vendas '+(c3dCloud.printer3dSales?.cloud??'?')+' nuvem / '+(c3dLocal.printer3dSales??'?')+' tela; configurações '+(c3dCloud.printer3dSettings?.cloud??'?')+' nuvem / '+(c3dLocal.printer3dSettings??'?')+' tela; filamento R$ '+(c3d.filamentPriceKg??'?')+'/kg. '+(c3d.lastError||''):'Recuperação 3D v95.17 não carregada; produtos e custos não foram conferidos.';
   checks.push(check('data:printer3d-cloud','Integridade dos dados',c3dStatus,'Produtos e preço de filamento 3D na nuvem',c3dDetail,c3dStatus==='pass'?'info':'error',{cloudVerified:!!c3d?.verified,remoteCounts:c3dCloud,localCounts:c3dLocal,settingsMismatch:!!c3d?.settingsMismatch}));
   const entryPath=String(typeof location!=='undefined'?(location.pathname||''):(window.location?.pathname||''));
-  const canonical=entryPath.toLowerCase().endsWith('/app-stable3.html');
+  const canonical=/\/(?:app-stable3|app-atual)\.html$/i.test(entryPath);
   checks.push(check('route:canonical-entry','Navegação',canonical?'pass':'fail','Entrada canônica atualizada',canonical?'Roteador atualizado':'Entrada não canônica ('+entryPath+'): abra ./abrir.html','error'));
   const ids=[...document.querySelectorAll('[id]')].map(x=>x.id).filter(Boolean),counts={};
   ids.forEach(x=>counts[x]=(counts[x]||0)+1);
