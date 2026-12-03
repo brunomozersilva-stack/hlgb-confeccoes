@@ -35,7 +35,7 @@ function root(){
 }
 function host(){
  const r=root();
- return r?.querySelector?.(HOST_SELECTOR)||document.querySelector(HOST_SELECTOR)||document.getElementById('hlgbSmartTest')?.parentElement||document.getElementById('hlgbSmartProblem')?.parentElement||null;
+ return document.getElementById('hlgbOfficialAuditorActions9382')||r?.querySelector?.(HOST_SELECTOR)||document.querySelector(HOST_SELECTOR)||document.getElementById('hlgbSmartTest')?.parentElement||document.getElementById('hlgbSmartProblem')?.parentElement||null;
 }
 function ensureStyle(){
  let st=document.getElementById(STYLE_ID);
@@ -60,7 +60,7 @@ function ensureActionObserver(){
  if(actionObserver&&actionObserverRoot===r){if(actionObserverHost!==h){actionObserverHost=h;state.hostRebinds++}enforceActions(h);return true}
  try{actionObserver?.disconnect?.()}catch(e){}actionObserverRoot=r;actionObserverHost=h;
  actionObserver=new MutationObserver(mutations=>{
-  const relevant=mutations.some(m=>m.type==='childList'&&(m.target===actionObserverHost||[...m.addedNodes,...m.removedNodes].some(n=>n.nodeType===1&&(n.id===BUTTON_ID||n.matches?.(HOST_SELECTOR)||n.querySelector?.(HOST_SELECTOR))))||(m.type==='attributes'&&m.target?.tagName==='BUTTON'&&m.target.parentElement===actionObserverHost));if(!relevant||observerQueued)return;
+  const h=host(),b=document.getElementById(BUTTON_ID);const structural=!!h&&(!b||b.parentElement!==h||h!==actionObserverHost);const relevant=structural||mutations.some(m=>m.type==='attributes'&&m.target?.tagName==='BUTTON'&&m.target.parentElement===actionObserverHost);if(!relevant||observerQueued)return;
   observerQueued=true;
   const run=()=>{
    observerQueued=false;
@@ -71,8 +71,8 @@ function ensureActionObserver(){
    if(currentHost&&(!currentButton||currentButton.parentElement!==currentHost)){state.buttonRestores++;ensureButton()}
    enforceActions(currentHost||actionObserverHost);
   };
-  // Yield to browser events; legacy observers must never form a microtask loop.
-  setTimeout(run,0)
+  // Restore a removed canonical control before the next browser event; defer styling only.
+  if(structural&&typeof queueMicrotask==='function')queueMicrotask(run);else setTimeout(run,0)
  });
  try{actionObserver.observe(r,{childList:true,subtree:true,attributes:true,attributeFilter:['style','hidden','class','aria-hidden']});state.observerBinds++;enforceActions(h);return true}catch(e){actionObserver=null;actionObserverHost=null;actionObserverRoot=null;return false}
 }
@@ -100,16 +100,17 @@ async function ensureRepair(){
  const p=new Promise(resolve=>{if(window.HLGB_AUDITOR_AUTOCORRECT_9448==='94.48')return resolve(true);let done=false;const finish=()=>{if(done)return;done=true;resolve(window.HLGB_AUDITOR_AUTOCORRECT_9448==='94.48'&&typeof window.hlgbAuditorAutoCorrect9448?.run==='function')};s.addEventListener('load',finish,{once:true});s.addEventListener('error',()=>{try{s.remove()}catch(_){}finish()},{once:true});setTimeout(finish,10000)});s.__hlgbPromise=p;return p;
 }
 function ensureButton(){
- const api=window.hlgbAuditorSingleAction9429,h=host();if(typeof api?.run!=='function'||!h)return false;
+ const api=window.hlgbAuditorSingleAction9429,h=host();if(!h||typeof api?.run!=='function'&&!document.getElementById('hlgbOfficialAuditorActions9382'))return false;
  let btn=document.getElementById(BUTTON_ID);if(!btn){btn=document.createElement('button');btn.id=BUTTON_ID;btn.type='button';btn.className='primary';state.created++}if(btn.parentElement!==h)h.prepend(btn);
  const label=state.running?'⚡ Auditando o que realmente precisa…':'🧪 Auditar e corrigir · gerar diagnóstico completo';if(btn.textContent!==label)btn.textContent=label;if(btn.disabled!==state.running)btn.disabled=state.running;showButton(btn);
- btn.onclick=async()=>{
+ btn.onclick=runOfficial;
+ hideLegacy();showButton(btn);ensureActionObserver();enforceActions(h);return true;
+}
+async function runOfficial(){
   if(state.running||window.__HLGB_AUTH_READY!==true)return;state.running=true;state.runs++;ensureButton();hideLegacy();ensureActionObserver();
   try{const loaded=await ensureRepair();if(loaded&&typeof window.hlgbAuditorAutoCorrect9448?.run==='function')await window.hlgbAuditorAutoCorrect9448.run({reason:'manual-button',download:true,render:true});else throw new Error(state.lastError||'Não foi possível preparar o autocorretor v94.48. Tente novamente.');}
   catch(e){state.errors++;state.lastError=sid(e?.message||e);console.error('[HLGB Auditor '+V+'] ação única autocorretora',e)}finally{state.running=false;setTimeout(()=>heal('after-run'),0)}
- };
- hideLegacy();showButton(btn);ensureActionObserver();enforceActions(h);return true;
-}
+ }
 function heal(reason='manual'){
  stamp();ensureStyle();hideLegacy();const ok=ensureButton();hideLegacy();ensureActionObserver();enforceActions();showButton(document.getElementById(BUTTON_ID));
  if(ok&&window.hlgbAuditorAutoCorrect9448?.state?.lastSummary&&!document.getElementById('hlgbAuditorResult')?.querySelector('#hlgbAuditorAutoCorrect9448Card'))window.hlgbAuditorAutoCorrect9448.render?.(window.hlgbAuditorAutoCorrect9448.state.lastSummary);
@@ -121,6 +122,6 @@ window.addEventListener?.('hlgb:auditor:open',()=>burst('auditor-open'));
 window.addEventListener?.('hlgb:authenticated',()=>burst('auth'));
 window.addEventListener?.('pageshow',()=>burst('pageshow'));
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>burst('dom-ready'),{once:true});else burst('boot');
-window.hlgbAuditorSingleUiReclaim9434A={version:V,state,heal,burst,ensureRepair,prepareRepairs,enforceActions,status:()=>({...state,buttonPresent:!!document.getElementById(BUTTON_ID),apiReady:typeof window.hlgbAuditorSingleAction9429?.run==='function',repairReady:window.HLGB_AUDITOR_AUTOCORRECT_9448==='94.48',repairDependenciesReady:window.hlgbLoginConfirmGate9407?.repairReadiness?.()?.ready===true,productionConcurrencyReady:window.hlgbProductionReconcile9439?.concurrencyPatch==='94.43-await-busy',learningAccountingReady:window.HLGB_AUDITOR_AUTOCORRECT_9444==='94.44',recordLearningScopeReady:window.HLGB_AUDITOR_AUTOCORRECT_9446==='94.46',fastConvergenceReady:window.HLGB_AUDITOR_AUTOCORRECT_9447==='94.47',residualProofReady:window.HLGB_PRODUCTION_RESIDUAL_9448==='94.84',observerActive:!!actionObserver,observerRootConnected:actionObserverRoot?.isConnected!==false,appVersion:sid(window.HLGB_RELEASE_VERSION),legacyRepairSrc:LEGACY_REPAIR_SRC})};
+window.hlgbAuditorSingleUiReclaim9434A={version:V,state,heal,burst,run:runOfficial,ensureRepair,prepareRepairs,enforceActions,status:()=>({...state,buttonPresent:!!document.getElementById(BUTTON_ID),apiReady:typeof window.hlgbAuditorSingleAction9429?.run==='function',repairReady:window.HLGB_AUDITOR_AUTOCORRECT_9448==='94.48',repairDependenciesReady:window.hlgbLoginConfirmGate9407?.repairReadiness?.()?.ready===true,productionConcurrencyReady:window.hlgbProductionReconcile9439?.concurrencyPatch==='94.43-await-busy',learningAccountingReady:window.HLGB_AUDITOR_AUTOCORRECT_9444==='94.44',recordLearningScopeReady:window.HLGB_AUDITOR_AUTOCORRECT_9446==='94.46',fastConvergenceReady:window.HLGB_AUDITOR_AUTOCORRECT_9447==='94.47',residualProofReady:window.HLGB_PRODUCTION_RESIDUAL_9448==='94.84',observerActive:!!actionObserver,observerRootConnected:actionObserverRoot?.isConnected!==false,appVersion:sid(window.HLGB_RELEASE_VERSION),legacyRepairSrc:LEGACY_REPAIR_SRC})};
 console.info('[HLGB] Auditor '+V+' interface de ação única restaurada · v94.48 com prova residual');
 })();

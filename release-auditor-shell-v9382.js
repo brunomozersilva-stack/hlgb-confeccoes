@@ -110,7 +110,8 @@ window.hlgbAuditorMultiuser={schema:MU_SCHEMA,capture:captureMultiuser,compare:c
 function currentBody(){
  return '<div class="sub">Auditoria automática e somente de leitura. A interface atual usa um único ponto de entrada e mantém os diagnósticos profundos por trás.</div>'+
  '<div class="panel" id="hlgbSmartStatus" style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><div>'+smartStatus()+'</div><span class="badge ok">Auditor '+V+'</span></div></div>'+
- '<div class="hlgb-auditor-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">'+
+ '<div id="hlgbOfficialAuditorActions9382" class="hlgb-auditor-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">'+
+ '<button id="hlgbAuditorUnifiedRun9434A" class="primary" type="button" onclick="window.hlgbAuditorSingleUiReclaim9434A?.run?.()">🧪 Auditar e corrigir · gerar diagnóstico completo</button>'+
  '<button id="hlgbMultiuserOpen" class="secondary" type="button" onclick="hlgbAuditorMultiuser.open()">👥 Validação multiusuário</button>'+
  '<button id="hlgbSmartTest" class="primary" type="button" onclick="hlgbAuditorSmartRun()">🧪 Testar sistema</button>'+
  '<button id="hlgbSmartProblem" class="secondary" type="button" onclick="hlgbAuditorSmartProblem()">🛠️ Registrar problema</button>'+
@@ -151,7 +152,7 @@ function openCurrent(){
  try{window.hlgbAuditorAuthority9374?.decorate?.()}catch(e){}
  try{window.hlgbAuditorBootAnalysis9381?.decorate?.()}catch(e){}
  [0,30,120,350,700].forEach(ms=>setTimeout(normalize,ms));
- setTimeout(()=>{try{window.hlgbAuditorSingleUiReclaim9434A?.heal?.('shell-open')}catch(e){console.warn('[HLGB Auditor] ação oficial',e)}},0)
+ try{window.hlgbAuditorSingleUiReclaim9434A?.heal?.('shell-open')}catch(e){console.warn('[HLGB Auditor] ação oficial',e)}
 }
 function install(){
  retireLegacyEntryCapture();
