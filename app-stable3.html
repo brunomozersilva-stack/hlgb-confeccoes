@@ -209,35 +209,40 @@ phase9844.patchReady=mono9844();
 // A failed optional notes script must not silently remove the entire receivables page.
 function recoverNotes9990(revision){
  const file='release-notes-receivables-v9564.js',id='hlgbNotesReceivables9564';
- let flight=false,attempts=0,observer=null;
+ let flight=false,attempts=0,observer=null,observedPage=null,scheduled=false,installing=false;
  const authorized=()=>{try{return window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('notas')===true}catch(_){return false}};
+ const status=(state,reason='')=>{window.HLGB_NOTES_RECOVERY_9998={state,reason,attempts,at:new Date().toISOString(),revision}};
  function check(manual=false){
-  const page=document.getElementById('notas');if(!page||!page.classList.contains('active')||!authorized())return;
+  const page=document.getElementById('notas');if(!page||!page.classList.contains('active')||!authorized()||installing)return;
   let hint=document.getElementById('hlgbNotesRecovery9990');
   const api=window.hlgbNotesReceivables9564;
+  const mounted=()=>!!page.querySelector('#'+id);
   if(api&&typeof api.install==='function'){
-   if(!page.querySelector('#'+id))try{api.install()}catch(e){console.warn('[HLGB] montagem de recebíveis',e)}
-   if(page.querySelector('#'+id)){hint?.remove();return}
+   if(!mounted()){installing=true;try{api.install()}catch(e){status('mount-failed',String(e?.message||e).slice(0,180));console.warn('[HLGB] montagem de recebíveis',e)}finally{installing=false}}
+   if(mounted()){hint?.remove();status('mounted');return}
   }
   if(!hint){hint=document.createElement('div');hint.id='hlgbNotesRecovery9990';hint.className='panel';hint.setAttribute('role','status');page.prepend(hint)}
   if(flight)return;
-  hint.replaceChildren();const message=document.createElement('span');message.textContent='Central de Notas e Recebimentos indisponível nesta sessão. Nenhum dado foi apagado. ';hint.appendChild(message);
-  const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Recuperar central';button.onclick=()=>check(true);hint.appendChild(button);
+  let message=hint.querySelector('span'),button=hint.querySelector('button');
+  if(!message){message=document.createElement('span');hint.appendChild(message)}
+  if(!button){button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Recuperar central';button.onclick=()=>check(true);hint.appendChild(button)}
+  message.textContent='Central de Notas e Recebimentos indisponível nesta sessão. Nenhum dado foi apagado. ';button.disabled=false;
+  status(api?'mount-failed':'module-missing');
   if(api||(!manual&&attempts>=1))return;
-  // Only retry the canonical module when it did not expose its API.
-  // A loaded module with an API is never evaluated a second time.
+  // Missing API is evidence by itself, even if Safari did not emit a script error.
   const failed=window.__HLGB_BOOT_FAILED_FILES_9477;
-  if(!manual&&(!Array.isArray(failed)||!failed.includes(file)))return;
-  flight=true;attempts++;button.disabled=true;message.textContent='Recuperando Central de Notas e Recebimentos… ';
+  flight=true;attempts++;button.disabled=true;message.textContent='Recuperando Central de Notas e Recebimentos… ';status('loading');
   const script=document.createElement('script');script.src='./'+file+'?fresh='+revision+'&retry9990='+Date.now();script.dataset.hlgbNotesRetry9990='1';
-  script.onload=()=>{flight=false;if(window.hlgbNotesReceivables9564&&Array.isArray(failed)){for(let i=failed.length-1;i>=0;i--)if(failed[i]===file)failed.splice(i,1)}check()};
-  script.onerror=()=>{flight=false;script.remove();check()};
+  let timer;const finish=()=>{clearTimeout(timer);flight=false;script.onload=script.onerror=null;if(window.hlgbNotesReceivables9564&&Array.isArray(failed)){for(let i=failed.length-1;i>=0;i--)if(failed[i]===file)failed.splice(i,1)}else script.remove();check()};
+  script.onload=finish;script.onerror=finish;timer=setTimeout(finish,18000);
   document.head.appendChild(script);
  }
- function watch(){const page=document.getElementById('notas');if(page&&!observer&&typeof MutationObserver==='function'){observer=new MutationObserver(()=>check());observer.observe(page,{attributes:true,attributeFilter:['class']})}check()}
+ function schedule(){if(scheduled)return;scheduled=true;setTimeout(()=>{scheduled=false;watch()},80)}
+ function watch(){const page=document.getElementById('notas');if(page&&page!==observedPage&&typeof MutationObserver==='function'){observer?.disconnect();observedPage=page;observer=new MutationObserver(records=>{if(records.some(r=>r.type==='attributes'&&r.target===page||r.type==='childList'&&r.target===page&&!page.querySelector('#'+id)))schedule()});observer.observe(page,{attributes:true,attributeFilter:['class'],childList:true})}check()}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watch,{once:true});else watch();
  window.addEventListener('hlgb:authenticated',watch);
- window.addEventListener('focus',()=>check());
+ window.addEventListener('focus',watch);
+ document.addEventListener('click',e=>{if(e.target?.closest?.('[onclick*="notas"]'))schedule()},true);
 }
 const notesRecovery9990='<script>('+recoverNotes9990.toString()+')('+JSON.stringify(assetKey9987)+');<\/script>';
 function runtimeBadge9994(){
