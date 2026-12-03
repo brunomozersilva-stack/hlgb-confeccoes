@@ -8,7 +8,7 @@ const base='<html><body><div id="loginScreen">Login</div><div id="appShell"></di
 async function run({register=()=>Promise.resolve({update:()=>Promise.resolve()}),fetchImpl=async()=>({ok:true,text:async()=>base}),flushTimers=false}={}){
  const timers=[];let written='',fetches=0;
  const body={innerHTML:''};
- const context={navigator:{serviceWorker:{register}},fetch:async(...args)=>{fetches++;return fetchImpl(...args)},document:{body,open(){},write(h){written=h},close(){}},window:{},console:{warn(){}},Date,AbortController,setTimeout(fn){timers.push(fn);return timers.length},clearTimeout(){}};
+ const context={navigator:{serviceWorker:{register}},fetch:async(...args)=>{if(String(args[0]).includes('hlgb-deployment-revision.txt'))return {ok:true,text:async()=> 'a'.repeat(40)};fetches++;return fetchImpl(...args)},document:{body,getElementById(){return null},querySelectorAll(){return []},open(){},write(h){written=h},close(){}},window:{},console:{warn(){}},Date,AbortController,setTimeout(fn){timers.push(fn);return timers.length},clearTimeout(){}};
  vm.runInNewContext(source,context);
  for(let i=0;i<40;i++)await Promise.resolve();
  // The production launcher makes three finite network attempts. Exercise the
