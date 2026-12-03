@@ -18,3 +18,5 @@ context.window.hlgbRecordSnapshots={hubFinanceEntries:new Map([['remote',{delete
 assert.equal(api.cashSummary(range).outTotal,1000);
 assert.equal(api.summarize([{category:'constructor',value:10}]).categories[0].total,10);
 assert.equal(api.detailGroups([{category:'Gasto pessoal',person:'__proto__',value:10}],'Gasto pessoal')[0].total,10);
+
+const dates=api.missingSettlementDates([{id:'a',flow:'Entrada',status:'Realizado',date:'2026-09-01',value:10},{id:'b',flow:'Saída',status:'Realizado',date:'2026-09-01',realizedAt:'2026-02-30',value:20},{id:'c',flow:'Entrada',status:'Realizado',realizedAt:'2026-09-01',value:30},{id:'d',flow:'Saída',status:'Previsto',value:40},{id:'e',flow:'Saída',status:'Realizado',deleted:true,value:50}]);assert.equal(dates.count,2);assert.equal(dates.income,10);assert.equal(dates.expense,20);assert.deepEqual(Array.from(dates.entries,x=>x.id),['a','b']);console.log('PASS missing effective dates are listed, never inferred');

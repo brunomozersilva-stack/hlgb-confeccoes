@@ -42,6 +42,25 @@ function settlementDate(entry){
   const parsed = new Date(date+'T12:00:00Z');
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10)===date ? date : '';
 }
+// Realized transactions without evidence of their actual date are not assigned to a period.
+function missingSettlementDates(source=rows()){
+ const entries=(Array.isArray(source)?source:[]).filter(e=>e&&e.status==='Realizado'&&['Entrada','Saída'].includes(e.flow)&&!sid(e.kind).startsWith('hub_settings')&&!e.deleted_at&&!e.deletedAt&&e.deleted!==true&&e._deleted!==true&&!settlementDate(e));
+ return {entries:entries.slice().sort((a,b)=>sid(b.date).localeCompare(sid(a.date))||sid(a.id).localeCompare(sid(b.id))),count:entries.length,income:entries.filter(e=>e.flow==='Entrada').reduce((n,e)=>n+q(e.value),0),expense:entries.filter(e=>e.flow==='Saída').reduce((n,e)=>n+q(e.value),0)};
+}
+let missingOffset=0,missingSearch='',missingScope='all';
+function renderMissingDates(source,range,basis){
+ const host=document.getElementById('hlgbHubMissingDates');if(!host)return;
+ if(basis!=='settlement'){host.hidden=true;return}host.hidden=false;
+ const all=missingSettlementDates(source),selected=missingScope==='period'&&range?missingSettlementDates(rangeRows(range,'entry',source)):all;
+ const count=host.querySelector('[data-missing-count]');if(count)count.textContent=all.count+' realizado(s) sem data válida em toda a base visível — excluídos da visão por data de realização.';
+ const results=host.querySelector('[data-missing-results]');if(!results)return;
+ const normalized=sid(missingSearch).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const filtered=selected.entries.filter(e=>sid([e.id,e.description,e.category,e.person,e.date,e.flow].join(' ')).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().includes(normalized));
+ missingOffset=Math.min(missingOffset,Math.max(0,Math.floor((filtered.length-1)/25)*25));
+ const lines=filtered.slice(missingOffset,missingOffset+25).map(e=>'<tr><td>'+escSafe(e.date||'Não registrada')+'</td><td>'+escSafe(e.flow)+'</td><td>'+escSafe(e.description||e.category||'Sem descrição')+'<div class="sub">ID '+escSafe(e.id??e.__hlgbId??'não registrado')+'</div></td><td>'+moneySafe(q(e.value))+'</td></tr>').join('');
+ results.innerHTML='<p class="sub">Escopo: '+selected.count+' registros · Entradas '+moneySafe(selected.income)+' · Saídas '+moneySafe(selected.expense)+'. Data do lançamento não comprova a realização.</p><p class="sub">'+filtered.length+' correspondência(s)</p><div style="overflow:auto"><table><thead><tr><th>Data do lançamento</th><th>Movimento</th><th>Lançamento</th><th>Valor</th></tr></thead><tbody>'+(lines||'<tr><td colspan="4">Nenhum registro neste filtro.</td></tr>')+'</tbody></table></div>';
+ const prev=host.querySelector('[data-missing-prev]'),next=host.querySelector('[data-missing-next]');if(prev)prev.disabled=missingOffset===0;if(next)next.disabled=missingOffset+25>=filtered.length;
+}
 function rangeRows(range, basis='entry', source=rows()){
   if(!range)return [];
   return source.filter(entry=>{
@@ -87,7 +106,10 @@ function ensurePanel(){
     '<div class="field" id="hlgbHubPeriodWeekWrap" style="display:none"><label>Semana</label><input id="hlgbHubPeriodWeek" type="week" value="'+week+'" onchange="hlgbHubPeriodRender()"></div>'+
     '<div class="field" id="hlgbHubPeriodMonthWrap"><label>Mês</label><input id="hlgbHubPeriodMonth" type="month" value="'+month+'" onchange="hlgbHubPeriodRender()"></div>'+
     '<div class="field" id="hlgbHubPeriodYearWrap" style="display:none"><label>Ano</label><input id="hlgbHubPeriodYear" type="number" min="2020" max="2100" value="'+year+'" onchange="hlgbHubPeriodRender()"></div>'+
-    '</div><div id="hlgbHubPeriodLabel" class="sub"></div><div id="hlgbHubPeriodCards" class="cards" style="margin-top:10px"></div><div id="hlgbHubPeriodPie" style="margin-top:14px"></div><div id="hlgbHubPeriodTable" style="margin-top:10px"></div><div id="hlgbHubPeriodDetail" style="margin-top:14px"></div>';
+    '</div><div id="hlgbHubPeriodLabel" class="sub"></div><details id="hlgbHubMissingDates" class="panel" hidden><summary>Conferir lançamentos sem data de realização</summary><p data-missing-count class="sub"></p><div class="toolbar"><label>Escopo <select id="hlgbHubMissingScope"><option value="all">Toda a base visível</option><option value="period">Lançados no período selecionado</option></select></label><label>Buscar <input id="hlgbHubMissingSearch" type="search" placeholder="Descrição, ID, categoria..."></label></div><div data-missing-results></div><div class="toolbar"><button type="button" data-missing-prev class="secondary">Anteriores</button><button type="button" data-missing-next class="secondary">Próximos</button></div></details><div id="hlgbHubPeriodCards" class="cards" style="margin-top:10px"></div><div id="hlgbHubPeriodPie" style="margin-top:14px"></div><div id="hlgbHubPeriodTable" style="margin-top:10px"></div><div id="hlgbHubPeriodDetail" style="margin-top:14px"></div>';
+  const missing=panel.querySelector('#hlgbHubMissingDates'),scope=missing.querySelector('#hlgbHubMissingScope'),searchBox=missing.querySelector('#hlgbHubMissingSearch');
+  const refreshMissing=()=>renderMissingDates(rows(),selectedRange(),document.getElementById('hlgbHubPeriodBasis')?.value||'entry');
+  scope.value=missingScope;searchBox.value=missingSearch;scope.onchange=()=>{missingScope=scope.value;missingOffset=0;refreshMissing()};searchBox.oninput=()=>{missingSearch=searchBox.value;missingOffset=0;refreshMissing()};missing.querySelector('[data-missing-prev]').onclick=()=>{missingOffset=Math.max(0,missingOffset-25);refreshMissing()};missing.querySelector('[data-missing-next]').onclick=()=>{missingOffset+=25;refreshMissing()};
   const search=document.getElementById('hubSearchPanel9248');if(search?.parentNode)search.parentNode.insertBefore(panel,search.nextSibling);else page.appendChild(panel);
   return panel;
 }
@@ -106,6 +128,7 @@ function render(){
     label.textContent+=' · Entradas e saídas com data de realização confirmada.';
     if(missing)label.textContent+=' Lançamentos realizados com data de lançamento neste período e sem data de realização válida: '+missing+'.';
   }
+  renderMissingDates(source,range,basis);
   const cards=document.getElementById('hlgbHubPeriodCards');
   if(cards)cards.innerHTML=
     '<div class="card"><small>Total de despesas</small><strong>'+moneySafe(s.total)+'</strong></div>'+
@@ -137,9 +160,11 @@ function renderDetail(category,range,list,totalExpenses){
   detail.innerHTML='<div class="panel" style="background:#fff8fb"><h3 style="margin-top:0">Onde foi gasto — '+escSafe(category)+'</h3><div class="sub">Do maior para o menor no período selecionado. Esta categoria representa '+((catTotal/Math.max(1,totalExpenses))*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'% das despesas.</div><div style="overflow:auto;margin-top:10px"><table><thead><tr><th>#</th><th>Subcategoria / destino</th><th>Lançamentos</th><th>Realizado</th><th>Previsto</th><th>Total</th><th>% da categoria</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div></div>';
 }
 window.hlgbHubPeriodModeChange=modeChange;window.hlgbHubPeriodRender=render;
-window.hlgbHubPeriodSummary={weekRange,monthRange,yearRange,rangeRows,expenseRows,incomeRows,summarize,detailLabel,detailGroups,cashSummary,render,renderDetail};
-const old=window.renderHubFinance;if(typeof old==='function'&&!old.__hlgbPeriodSummaryV2){const w=function(){const r=old.apply(this,arguments);setTimeout(render,0);return r};w.__hlgbPeriodSummaryV1=true;w.__hlgbPeriodSummaryV2=true;w.__original=old;window.renderHubFinance=w}
-function boot(){try{ensurePanel();modeChange()}catch(e){console.warn('[HLGB hub period]',e)}}
+window.hlgbHubPeriodSummary={weekRange,monthRange,yearRange,rangeRows,expenseRows,incomeRows,summarize,detailLabel,detailGroups,cashSummary,render,renderDetail,missingSettlementDates};
+let renderTimer=null;function scheduleRender(){const page=document.getElementById('hubFinanceiro');if(document.hidden||!page?.classList?.contains('active')||window.__HLGB_AUTH_READY!==true||renderTimer!==null)return;renderTimer=setTimeout(()=>{renderTimer=null;if(!document.hidden&&window.__HLGB_AUTH_READY===true&&document.getElementById('hubFinanceiro')?.classList?.contains('active'))render()},0)}
+const old=window.renderHubFinance;if(typeof old==='function'&&!old.__hlgbPeriodSummaryV2){const w=function(){const r=old.apply(this,arguments);scheduleRender();return r};w.__hlgbPeriodSummaryV1=true;w.__hlgbPeriodSummaryV2=true;w.__original=old;window.renderHubFinance=w}
+function boot(){try{scheduleRender()}catch(e){console.warn('[HLGB hub period]',e)}}
+window.addEventListener?.('hlgb:logout',()=>{if(renderTimer!==null)clearTimeout(renderTimer);renderTimer=null;missingOffset=0;missingSearch='';missingScope='all'});
 try{if(typeof hlgbAfterLogin==='function')hlgbAfterLogin(()=>setTimeout(boot,800),0)}catch(e){}
 setTimeout(boot,1400);
 window.HLGB_HUB_PERIOD_SUMMARY_GUARD=V;

@@ -18,7 +18,7 @@ function currentSession(x){
  return unresolved(x)&&seenMs(x)>=Math.max(SESSION_STARTED_AT-30000,Date.now()-15*60*1000);
 }
 function refsKey(x){return (Array.isArray(x?.recordRefs)?x.recordRefs:[]).map(r=>sid(r?.module||r?.label)+':'+sid(r?.id)).sort().join('|')}
-function logicalKey(x){const refs=refsKey(x),fp=sid(x?.fingerprint);return JSON.stringify([norm(x?.sourceType),norm(x?.title),refs,fp,refs&&fp?'':sid(x?.id)])}
+function logicalKey(x){const refs=refsKey(x),fp=sid(x?.fingerprint);return JSON.stringify([norm(x?.sourceType),norm(x?.title),refs,fp,norm(x?.status),refs&&fp?'':sid(x?.id)])}
 const categories9406={save:'Falha de salvamento','protected-conflict':'Conflito protegido','network-save':'Falha de conexão',javascript:'JavaScript',promise:'Falha assíncrona',other:'Outros / revisar'};
 function classify9406(x){const source=norm(x?.sourceType);return Object.prototype.hasOwnProperty.call(categories9406,source)?source:'other'}
 function classifyIssues9406(rows){const counts=Object.fromEntries(Object.keys(categories9406).map(k=>[k,{open:0,resolved:0,recent:0,occurrences:0}]));for(const x of rows){if(!x||typeof x!=='object')continue;const group=counts[classify9406(x)];if(!unresolved(x)){group.resolved++;continue}group.open++;if(currentSession(x))group.recent++;const n=Number(x.occurrences);group.occurrences+=Number.isSafeInteger(n)&&n>0?n:1}return counts}

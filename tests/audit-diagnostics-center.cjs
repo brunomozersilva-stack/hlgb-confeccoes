@@ -114,3 +114,5 @@ assert.equal(hard.kind,'save','non-network/non-protected save errors must remain
 assert.equal(hard.priority,'Crítica','real save failures must remain critical');
 
 console.log('PASS diagnostics center: loader, sanitizer, deterministic scan and integrity findings.');
+
+context.db.finance=[{id:'f',projectionInvoiceId:'i',clientId:'c',value:100,paid:100,remaining:0,status:'Pago'},{id:'g',projectionInvoiceId:'j',clientId:'c',value:100,paid:100,remaining:0,status:'Pago'}];context.window.hlgbRecordSnapshots={projectionInvoices:new Map([['i',{deleted_at:'2026-10-24',data:{id:'i',clientId:'c',value:100,paid:100,remaining:0,status:'Pago'}}],['j',{deleted_at:'2026-10-24',data:{id:'j',clientId:'c',value:100,status:'Pendente'}}]])};const fin=api.scanSystem().filter(x=>x.code==='finance-projection-orphan');assert.equal(fin.length,2);assert.equal(fin.find(x=>x.refs[0].id==='f').historicalMatched,true);assert.equal(fin.find(x=>x.refs[0].id==='f').severity,'Média');assert.equal(fin.find(x=>x.refs[0].id==='g').severity,'Alta');assert.equal(context.db.finance[0].paid,100);console.log('PASS paid archived note distinction without restoring or deleting');

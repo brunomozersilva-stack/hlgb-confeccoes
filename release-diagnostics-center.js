@@ -554,7 +554,10 @@ function scanSystem(){
       detail+=' Divergência histórica: nota arquivada constava como pendente e financeiro está marcado como pago.';
     }
     detail+=' Exige conferência humana; não restaurar/excluir automaticamente.';
-    out.push({severity:'Alta',code:'finance-projection-orphan',
+    const n=archived?.data,validMoney=v=>(typeof v==='number'||typeof v==='string'&&/^\d+(?:\.\d+)?$/.test(v))&&Number.isFinite(Number(v))&&Number(v)>=0;
+    const consistent=!!n&&norm(f.status)==='pago'&&norm(n.status)==='pago'&&sid(f.clientId)&&sid(f.clientId)===sid(n.clientId)&&[f.value,f.paid,f.remaining,n.value,n.paid,n.remaining].every(validMoney)&&Number(f.value)===Number(n.value)&&Number(f.paid)===Number(n.paid)&&Number(f.remaining)===0&&Number(n.remaining)===0&&Number(f.value)===Number(f.paid);
+    if(consistent)detail+=' Correspondência histórica comprovada na cópia disponível: cliente, valor, pagamento e saldo zerado. Não é título em aberto.';
+    out.push({severity:consistent?'Média':'Alta',code:'finance-projection-orphan',historicalMatched:!!consistent,
       title:archived?'Financeiro vinculado a nota excluída':'Financeiro sem projeção ativa correspondente',
       description:detail,page:'financeiro',
       refs:[{module:'finance',id:financeId},{module:'projectionInvoices',id:projectionId}]});
