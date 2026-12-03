@@ -92,13 +92,14 @@ let showAlreadyAssigned=false;
    Identical DOM output stays mounted; selection, focus and scroll survive. */
 let scheduled9940=false,epoch9940=0;
 const temporaryProjection9940=()=>!!(window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942);
+function queueVisible9940(){const page=document.getElementById('corte');return !document.hidden&&window.__HLGB_AUTH_READY===true&&(!page?.classList||page.classList.contains('active'))}
 function deferQueue9940(){
  if(scheduled9940)return;
  scheduled9940=true;const epoch=epoch9940;
  let retries=0;
  const resume=()=>{
   if(epoch!==epoch9940)return;
-  if(window.__HLGB_AUTH_READY!==true){scheduled9940=false;return}
+  if(!queueVisible9940()){scheduled9940=false;return}
   // An asynchronous filtered renderer can outlive the first microtask.
   // Coalesce requests and wait briefly for the canonical data to return.
   if(temporaryProjection9940()){
@@ -221,6 +222,7 @@ window.hlgb916UnassignedProduction=pendingProductionRows;
 const oldFilter=window.filterCutTracking9173;
 if(typeof oldFilter==='function'&&!oldFilter.__hlgbStepQueue9528){
  const wrapped=function(){
+  if(!queueVisible9940())return;
   // A fresh local projection on each interaction avoids restoring an obsolete queue.
   if((window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942)){deferQueue9940();return}
   window.__cutTrackRows9173=showAlreadyAssigned?trackingSources():waitingTrackingRows();
@@ -267,6 +269,7 @@ function updateTrackingTitle(){
 const oldRender=window.renderCutTracking9173;
 if(typeof oldRender==='function'&&!oldRender.__hlgbStepQueue9528){
  const wrapped=function(){
+  if(!queueVisible9940()){refreshOpenDestination9846();return}
   if((window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942)){deferQueue9940();return}
   const panel=document.getElementById('cutTracking9173'),search=document.getElementById('cutTrackSearch9173'),box=document.getElementById('cutTrackRows9173');
   if(panel&&search&&box&&typeof window.filterCutTracking9173==='function')return window.filterCutTracking9173();
@@ -287,6 +290,7 @@ if(typeof oldRender==='function'&&!oldRender.__hlgbStepQueue9528){
 const oldQueue=window.renderCutAssignmentQueue;
 if(typeof oldQueue==='function'&&!oldQueue.__hlgbStepQueue9528){
  const wrapped=function(){
+  if(!queueVisible9940()){refreshOpenDestination9846();return}
   if((window.__hlgbFilteredProductionRender9940||window.__hlgbFilteredOrdersRender9942)){deferQueue9940();return}
   const box=document.getElementById('cutAssignmentQueue'),cards=document.getElementById('cutAssignmentCards');
   const index=queueIndex9713(),pending=pendingProductionRows(index),key=signature9940(pending.map(p=>({p,c:index.cuts.get(sid(p.cutId)),o:index.orders.get(sid(p.orderId))})),false,'');
@@ -418,7 +422,7 @@ for(const name of ['renderProduction','renderProductionHub']){
 window.hlgbCutStepQueues9528={version:V,productionCut9954,addPostCutActions9954,trackingView9954,hasDestination,assigned,isAwaiting,
  pendingTrackingRow,trackingSources,waitingTrackingRows,pendingAssignedByCut,pendingProductionRows,updateTrackingTitle,
  status:()=>({...queueEvidence9709}),selectorStatus9713:()=>({...selectorEvidence9713}),decorateSelector9713,refreshOpenDestination9846,
- showAssigned:()=>showAlreadyAssigned,originalPending:oldPending,signature9940,samePaint9940,rememberPaint9943};
+ showAssigned:()=>showAlreadyAssigned,originalPending:oldPending,signature9940,samePaint9940,rememberPaint9943,queueVisible9940};
 try{if(typeof window.hlgbAfterLogin==='function')window.hlgbAfterLogin(()=>{
  try{window.renderCutAssignmentQueue?.();window.renderCutTracking9173?.()}catch(_){}
 },0)}catch(_){}
