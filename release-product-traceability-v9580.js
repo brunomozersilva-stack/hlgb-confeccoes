@@ -316,6 +316,27 @@ function mountHistorySearch9652(host){
  input.addEventListener('input',()=>{offset=0;selected='';results.replaceChildren();draw()});draw();
 }
 
+function patternFileName9979(name,hash){if(typeof name!=='string'||!/^[a-f0-9]{64}$/.test(hash))return null;const m=name.match(/^(.*)\.(dxf|pdf|zip)$/i);if(!m)return null;const stem=m[1].normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9_-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,90)||'molde';return hash+'__'+stem+'.'+m[2].toLowerCase()}
+function mountPatternArchive9979(host,productId){
+ const pid=String(productId||''),actor=()=>{try{return String(typeof cloudUser!=='undefined'?cloudUser?.id||'':'')}catch(_){return ''}},owner=actor();
+ const allowed=()=>host.isConnected&&state.historyProduct===pid&&!!owner&&actor()===owner&&window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('produtos')===true;
+ if(!/^[A-Za-z0-9_-]{1,128}$/.test(pid)||!allowed())return;
+ const writable=()=>allowed()&&typeof hlgbRecordCanWrite==='function'&&hlgbRecordCanWrite('products')===true;
+ const bucket='hlgb-product-patterns',limit=26214400,validName=s=>typeof s==='string'&&/^[a-f0-9]{64}__[A-Za-z0-9_-]{1,90}[.](dxf|pdf|zip)$/.test(s),mime={dxf:'application/octet-stream',pdf:'application/pdf',zip:'application/zip'};
+ const el=(tag,t,p)=>{const x=document.createElement(tag);x.textContent=t;p.appendChild(x);return x},panel=el('details','',host);panel.className='panel';el('summary','Moldes e arquivos Audaces do produto',panel);
+ el('p','Arquivos originais preservados por conteúdo e vinculados ao produto. Anexe DXF, PDF ou ZIP de até 25 MiB. Para formatos proprietários Audaces, guarde o original em ZIP. Este módulo arquiva versões; ainda não lê geometria ou calcula encaixes.',panel);
+ const input=el('input','',panel);input.type='file';input.accept='.dxf,.pdf,.zip';const save=el('button','Anexar versão',panel),refresh=el('button','Consultar arquivos',panel);save.type=refresh.type='button';const status=el('p','',panel),list=el('div','',panel);status.setAttribute('role','status');let busy=false,offset=0;
+ const say=t=>{if(allowed())status.textContent=t},path=n=>bucket+'/'+pid+'/'+n;
+ const digest=async bytes=>Array.from(new Uint8Array(await window.crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+ async function request(p,opts){if(!allowed()||typeof cloudEnsureFreshSession!=='function')throw Error('session');await cloudEnsureFreshSession(false);if(!allowed()||typeof cloudAccessToken!=='string'||!cloudAccessToken)throw Error('session');return fetch(HLGB_SUPABASE_URL+'/storage/v1/'+p,{...opts,cache:'no-store',headers:{apikey:HLGB_SUPABASE_KEY,Authorization:'Bearer '+cloudAccessToken,...opts.headers}})}
+ async function get(n){if(!validName(n))throw Error('name');const r=await request('object/authenticated/'+path(n),{method:'GET'});if(!allowed()||!r.ok)throw Error('read');const bytes=new Uint8Array(await r.arrayBuffer());if(!allowed()||!bytes.length||bytes.length>limit||await digest(bytes)!==n.split('__')[0])throw Error('hash');return bytes}
+ async function show(){const r=await request('object/list/'+bucket,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefix:pid,limit:21,offset,sortBy:{column:'created_at',order:'desc'}})});const rows=await r.json();if(!allowed()||!r.ok||!Array.isArray(rows)||rows.length>21||rows.some(x=>!validName(x.name)))throw Error('list');list.replaceChildren();for(const x of rows.slice(0,20)){const line=el('div','',list);el('span',x.name.slice(66)+' · SHA-256 '+x.name.slice(0,12)+'… · '+String(x.created_at||'').slice(0,10),line);const b=el('button','Baixar original verificado',line);b.type='button';b.onclick=async()=>{if(busy||!allowed())return;busy=true;controls();try{const bytes=await get(x.name);if(!allowed())return;const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'})),a=document.createElement('a');a.href=url;a.download=x.name.slice(66);a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);say('Arquivo original conferido por SHA-256.')}catch(_){say('Arquivo não confirmado.')}finally{busy=false;controls()}}}if(!rows.length)el('p','Nenhum arquivo nesta página.',list);for(const [t,d,yes] of [['Anteriores',-20,offset>0],['Mais arquivos',20,rows.length>20]])if(yes){const b=el('button',t,list);b.type='button';b.onclick=()=>{if(!busy){offset+=d;run(show)}}}}
+ function controls(){save.disabled=busy||!writable();input.disabled=busy||!writable();refresh.disabled=busy||!allowed()}
+ async function run(fn){if(busy||!allowed())return;busy=true;controls();try{await fn()}catch(_){say('Operação não confirmada. Confira conexão e permissões.')}finally{busy=false;controls()}}
+ refresh.onclick=()=>{offset=0;run(show)};
+ save.onclick=()=>run(async()=>{if(!writable())return;const file=input.files?.[0];if(!file||!file.size||file.size>limit)return say('Escolha arquivo DXF, PDF ou ZIP de até 25 MiB.');const bytes=new Uint8Array(await file.arrayBuffer());if(!writable()||bytes.length!==file.size)return;const hash=await digest(bytes),n=patternFileName9979(file.name,hash);if(!n)return say('Formato não aceito.');const ext=n.split('.').pop();if(ext==='pdf'&&String.fromCharCode(...bytes.slice(0,5))!=='%PDF-'||ext==='zip'&&(bytes[0]!==80||bytes[1]!==75))return say('Arquivo não corresponde ao formato declarado.');if(!writable())return;try{await request('object/'+path(n),{method:'POST',headers:{'Content-Type':mime[ext],'x-upsert':'false','cache-control':'0'},body:new Blob([bytes],{type:mime[ext]})})}catch(_){}const check=await get(n);if(!writable()||check.length!==bytes.length)return;say('Versão anexada e confirmada por SHA-256.');input.value='';offset=0;await show()});
+ controls();
+}
 function renderHistory(){
  const host=document.getElementById(PAGES.history+'Host');if(!host)return false;
  if(!state.historyProduct)state.historyProduct=sid(arr('products').find(p=>p?.id!=null)?.id||'');
@@ -336,6 +357,7 @@ function renderHistory(){
  '<p class="sub">Atenção: esta linha do tempo é reconstruída das informações operacionais atuais e dos novos eventos de checklist. Não substitui o histórico de revisões anteriores do banco.</p></details></div>';
  host.querySelector('#ptr80-product')?.addEventListener('change',e=>{state.historyProduct=e.target.value;renderHistory()});
  mountHistorySearch9652(host);
+ mountPatternArchive9979(host,state.historyProduct);
  state.historyRenders++;return {count:events.length,productId:state.historyProduct,name};
 }
 function orderOptions(pid){
