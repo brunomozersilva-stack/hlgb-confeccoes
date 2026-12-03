@@ -778,6 +778,66 @@ function mountGroupedForecast9975(host,clientId,actor,rows,active){
  }catch(_){say('Não confirmado. Consulte a conexão e preserve a tentativa original.')}finally{busy=false;if(active())controls()}};
  if(groupedForecastPending9975.has(key))say('Há vínculo não confirmado nesta sessão. Confira a operação original.');controls();
 }
+function receiptRequest9976(client,report,day,method,document,ref,forecast,existing,confirmed){
+ const fail=reason=>({ok:false,reason}),id=x=>String(x??'');
+ if(!client||confirmed!==true||!/^[-0-9a-f]{36}$/i.test(ref)||typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day)||!['PIX','Transferência','Dinheiro','Cheque','Outro'].includes(method)||typeof document!=='string'||document.trim().length<3||document.trim().length>200)return fail('input');
+ if(report?.state!=='allocated-notes-compared-only'||report.residualCents!==0||!Number.isSafeInteger(report.receivedCents)||report.receivedCents<=0||report.allocatedCents!==report.receivedCents||!Array.isArray(report.allocations)||!report.allocations.length||report.allocations.length>50)return fail('allocation');
+ let total=0;const selected=[];
+ for(const a of report.allocations){if(!id(a.noteId)||!id(a.titleId)||!Number.isSafeInteger(a.noteRevision)||a.noteRevision<1||!Number.isSafeInteger(a.titleRevision)||a.titleRevision<1||!Number.isSafeInteger(a.amountCents)||a.amountCents<=0||!Number.isSafeInteger(a.beforeCents)||a.beforeCents<a.amountCents||a.afterCents!==a.beforeCents-a.amountCents)return fail('allocation');total+=a.amountCents;selected.push({noteId:id(a.noteId),titleId:id(a.titleId),noteRevision:a.noteRevision,titleRevision:a.titleRevision,amountCents:a.amountCents})}
+ if(total!==report.receivedCents||new Set(selected.map(x=>x.noteId)).size!==selected.length||new Set(selected.map(x=>x.titleId)).size!==selected.length)return fail('allocation');
+ const valid=x=>x&&x.module==='hubFinanceEntries'&&x.deleted_at==null&&id(x.entity_id)===id(x.data?.id)&&Number.isSafeInteger(x.revision)&&x.revision>0;
+ if(forecast&&(!valid(forecast)||forecast.data.status!=='Previsto'||forecast.data.clientForecastGroupV9975?.request?.clientId!==client||!selected.every(x=>forecast.data.clientForecastGroupV9975?.noteIds?.includes(x.noteId))))return fail('forecast');
+ if(existing&&(!valid(existing)||existing.data.flow!=='Entrada'||existing.data.status!=='Realizado'||existing.data.realizedAt!==day||Math.round(Number(existing.data.value)*100)!==total||['sourceType','sourceId','projectionInvoiceId','clientId','clientForecastGroupV9975','clientGlobalReceiptV9976'].some(k=>existing.data[k]!=null&&id(existing.data[k]).trim())))return fail('existing');
+ return {ok:true,params:{p_client:client,p_ref:ref,p_day:day,p_method:method,p_amount:total,p_selected:selected,p_forecast:forecast?.entity_id??null,p_forecast_revision:forecast?.revision??null,p_existing:existing?.entity_id??null,p_existing_revision:existing?.revision??null,p_document:document.trim(),p_confirmed:true},hubId:existing?.entity_id??'client-receipt-'+ref};
+}
+const clientReceiptPending9976=new Map();
+function mountClientReceipt9976(host,client,actor,getPreview,active){
+ const key=actor+'|'+client,allowed=()=>active()&&cloudCheckAllowed9812()&&typeof hlgbRecordCanWrite==='function'&&['projectionInvoices','finance','hubFinanceEntries'].every(m=>hlgbRecordCanWrite(m)===true);
+ const el=(tag,txt,parent)=>{const n=document.createElement(tag);n.textContent=txt;parent.appendChild(n);return n};
+ const panel=el('details','',host);panel.id='ca9976-receipt';el('summary','Registrar recebimento consolidado',panel);
+ el('p','Após simular e conferir as notas, informe se há uma previsão agrupada ou uma entrada já realizada. Apenas registre pagamento que efetivamente ocorreu. O valor será distribuído pelas notas e haverá uma única entrada no Hub. Crédito excedente ainda não é aceito nesta operação.',panel);
+ const field=(label)=>{const l=el('label',label,panel),x=el('input','',l);x.maxLength=128;return x};
+ const choose=(label,options)=>{const l=el('label',label,panel),s=el('select','',l);for(const [v,t] of options){const o=el('option',t,s);o.value=v}return s};
+ const forecastMode=choose('Previsão',[['','Selecione'],['group','Previsão agrupada vinculada'],['none','Conferi: não existe previsão a baixar']]),forecast=field('ID da previsão agrupada');
+ const existingMode=choose('Entrada realizada',[['','Selecione'],['existing','Reutilizar entrada já registrada'],['new','Conferi: ainda não existe entrada realizada']]),existing=field('ID da entrada realizada');
+ const label=el('label','',panel),confirmed=el('input','',label);confirmed.type='checkbox';label.appendChild(document.createTextNode(' Confirmei o comprovante, a referência, a data e o valor; não existe outro lançamento ou previsão a conciliar.'));
+ const button=el('button','Registrar baixa consolidada',panel);button.type='button';const status=el('p','',panel);status.setAttribute('role','status');
+ let busy=false,done=false;
+ const say=t=>{if(active())status.textContent=t};
+ const controls=()=>{const p=clientReceiptPending9976.get(key);for(const x of [forecastMode,forecast,existingMode,existing,confirmed])x.disabled=busy||!!p||done;button.disabled=busy||!allowed()||done;button.textContent=p?'Conferir / repetir baixa original':'Registrar baixa consolidada'};
+ const readHub=async id=>{const a=await window.cloudRequest('hlgb_records?select=module,entity_id,data,revision,deleted_at&module=eq.hubFinanceEntries&entity_id=eq.'+encodeURIComponent(id)+'&deleted_at=is.null&limit=2',{method:'GET'});return Array.isArray(a)&&a.length===1?a[0]:null};
+ const pending=async()=>{const g=window.hlgbWalIdbGuard9536;if(!allowed()||typeof g?.probe!=='function'||await g.probe()!==true)return null;const p=pendingProtection9710();return p?[...p]:null};
+ function proof(row,p){const m=row?.data?.clientGlobalReceiptV9976,q=p.params,r=m?.request;return row?.entity_id===p.hubId&&row?.data?.flow==='Entrada'&&row?.data?.status==='Realizado'&&m?.reference===q.p_ref&&m?.actor===actor&&m?.hubId===p.hubId&&m?.amountCents===q.p_amount&&r?.clientId===client&&r?.date===q.p_day&&r?.method===q.p_method&&r?.document===q.p_document&&r?.forecast===q.p_forecast&&r?.existing===q.p_existing&&Array.isArray(r?.selected)&&r.selected.length===q.p_selected.length&&q.p_selected.every((a,i)=>Object.keys(a).every(k=>a[k]===r.selected[i]?.[k]));}
+ async function finish(p){
+  const q=p.params,ids=await pending();if(!ids||!allowed())return say('Sincronização indisponível. Não crie outra referência.');
+  const dirty=(m,k)=>k&&(ids.includes(m+'::'+k)||ids.includes(m+'|'+k));
+  if(dirty('hubFinanceEntries',q.p_forecast)||dirty('hubFinanceEntries',p.hubId)||q.p_selected.some(a=>dirty('projectionInvoices',a.noteId)||dirty('finance',a.titleId)))return say('Alteração local pendente. Confira antes de repetir.');
+  let h=await readHub(p.hubId);if(!allowed())return;
+  if(!proof(h,p)){try{await window.cloudRequest('rpc/hlgb_receive_client_consolidated',{method:'POST',body:JSON.stringify(q)})}catch(_){}if(!allowed())return;h=await readHub(p.hubId);}
+  if(!allowed())return;
+  if(!proof(h,p))return say('Baixa não confirmada. Preserve e confira a referência '+q.p_ref+'. Não registre outro recebimento.');
+  clientReceiptPending9976.delete(key);done=true;say('Recebimento confirmado na nuvem · '+brl(q.p_amount)+' · '+q.p_selected.length+' nota(s) · '+(q.p_existing?'entrada existente reutilizada':'uma entrada no Hub')+'. Feche e atualize as notas.');
+ }
+ button.onclick=async()=>{if(busy||done||!allowed())return;busy=true;controls();try{
+  let p=clientReceiptPending9976.get(key);
+  if(!p){
+   const snap=getPreview();if(!snap||!confirmed.checked||!forecastMode.value||!existingMode.value)return say('Simule o pagamento e confirme as duas situações do Hub.');
+   if(snap.preview.residualCents!==0)return say('Recebimento com crédito excedente exige operação específica; nenhuma baixa foi feita.');
+   const ref=window.crypto.randomUUID(),doc=host.querySelector('#ca9812-ref')?.value?.trim(),method=host.querySelector('#ca9812-method')?.value?.trim(),day=snap.date;
+   const report=await browserCloudCheck9812({preview:snap.preview,clientId:client,date:day,reference:ref,method,residualConference:true,residualReviewed:true});
+   if(!allowed()||getPreview()!==snap)return say('Prévia alterada. Simule novamente.');
+   const f=forecastMode.value==='group'?await readHub(forecast.value.trim()):null,h=existingMode.value==='existing'?await readHub(existing.value.trim()):null;
+   if(!allowed()||getPreview()!==snap)return say('Prévia alterada.');
+   if(forecastMode.value==='group'&&!f||existingMode.value==='existing'&&!h)return say('Lançamento não localizado. Confira o ID.');
+   p=receiptRequest9976(client,report,day,method,doc,ref,f,h,confirmed.checked);
+   if(!p.ok)return say('Baixa bloqueada: '+p.reason+'. Confira valor, referência e forma (PIX, Transferência, Dinheiro, Cheque ou Outro).');
+   if(!window.confirm('Registrar recebimento de '+brl(p.params.p_amount)+' em '+p.params.p_selected.length+' nota(s)? '+(h?'Reutilizar a entrada existente.':'Criar uma única entrada no Hub.')))return;
+   if(!allowed()||getPreview()!==snap)return;clientReceiptPending9976.set(key,p);
+  }
+  await finish(p);
+ }catch(_){say('Não confirmado. Preserve a referência da tentativa original.')}finally{busy=false;if(active())controls()}};
+ if(clientReceiptPending9976.has(key))say('Existe recebimento não confirmado nesta sessão. Confira a tentativa original.');controls();
+}
 function signedMoney9759(v){
  const s=sid(v).trim();if(!/^-?\d{1,10}(?:[,.]\d{1,2})?$/.test(s))return null;
  const n=Math.round(Number(s.replace(',','.'))*100);return Number.isSafeInteger(n)?n:null;
@@ -887,6 +947,7 @@ function openAccountPreview9759(id){
  };
  const signature=JSON.stringify(result.rows);
  let cloudPreview=null,cloudEpoch=0;const checkBtn=host.querySelector('#ca9812-check'),checkOut=host.querySelector('#ca9812-output');
+ mountClientReceipt9976(host,sid(id),statementActor,()=>cloudPreview,()=>btn.isConnected&&statementActor9912()===statementActor&&cloudCheckAllowed9812());
  const invalidateCloud=()=>{cloudPreview=null;cloudEpoch++;if(checkBtn)checkBtn.disabled=true;if(checkOut)checkOut.textContent='Simule novamente após alterar os dados.'};
  host.addEventListener('input',e=>{if(e.target?.matches?.('[id^="ca9759-"],[data-ca9759-note]'))invalidateCloud();else if(e.target?.matches?.('#ca9812-ref,#ca9812-method,#ca9812-residual')){cloudEpoch++;if(checkOut)checkOut.textContent='Conferir novamente após alterar referência ou forma de pagamento.';if(checkBtn)checkBtn.disabled=!cloudPreview||!cloudCheckAllowed9812()}});
  if(checkBtn)checkBtn.onclick=async()=>{
@@ -969,7 +1030,7 @@ function install(){
   wrapper.__hlgbReceivables9564=true;wrapper.__original=old;window.renderOrderNotes=wrapper;
  }
 }
-window.hlgbNotesReceivables9564={version:V,groupedForecastRequest9975,forecastCoverage9974,organizeDelivery9848,deliveryCoverage9848:()=>({...deliveryCoverage9848}),globalPaymentPreflight9775,globalCloudCheck9812,residualCloudConference9891,hubLegacyReview9814,forecastLinkReview9815,forecastLinkCloud9815,clientAccountStatement9773,exactPaidProof9771,clientAccountPreview9759,openAccountPreview9759,allNotes,projectionView,orderView,category,matchTab,calculate,filterAll,exportRows,paint,install,state,settledForArchive9710,archiveAllowed9710,pendingProtection9710,clientNotes9710,openClientNotes9710,organizeLegacyNotes9710,observeProjectionArchive9710,archiveStatus9710:()=>({...archiveEvidence9710}),readOnly:true};
+window.hlgbNotesReceivables9564={version:V,receiptRequest9976,groupedForecastRequest9975,forecastCoverage9974,organizeDelivery9848,deliveryCoverage9848:()=>({...deliveryCoverage9848}),globalPaymentPreflight9775,globalCloudCheck9812,residualCloudConference9891,hubLegacyReview9814,forecastLinkReview9815,forecastLinkCloud9815,clientAccountStatement9773,exactPaidProof9771,clientAccountPreview9759,openAccountPreview9759,allNotes,projectionView,orderView,category,matchTab,calculate,filterAll,exportRows,paint,install,state,settledForArchive9710,archiveAllowed9710,pendingProtection9710,clientNotes9710,openClientNotes9710,organizeLegacyNotes9710,observeProjectionArchive9710,archiveStatus9710:()=>({...archiveEvidence9710}),readOnly:true};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
 [350,1300,3200].forEach(ms=>setTimeout(install,ms));
 document.addEventListener('click',e=>{if(e.target?.closest?.('[onclick*="notas"]'))setTimeout(paint,40)},true);

@@ -78,7 +78,7 @@ function syncQueuedInBackground(id,payload){
   }catch(err){console.info('[HLGB hub integrity '+V+'] alteração salva localmente; sincronização seguirá pendente:',String(err?.message||err))}
  },0);
 }
-const accountLinked9817=x=>x?.clientForecastLinkV9815!=null||['client_note_forecast_v9815','client_global_receipt_v9815'].includes(x?.sourceType);
+const accountLinked9817=x=>x?.clientForecastGroupV9975!=null||x?.clientGlobalReceiptV9976!=null||x?.clientForecastLinkV9815!=null||['client_note_forecast_v9815','client_global_receipt_v9815'].includes(x?.sourceType);
 async function saveEntry(row,deleted=false){
  if(!row)throw new Error('Lançamento inválido.');const id=localId(row);if(id==='')throw new Error('Lançamento sem identificação.');
  if(accountLinked9817(row)||accountLinked9817(findEntry(id))||accountLinked9817(snap(id)?.data))throw Error('Vínculo financeiro protegido. Use o acerto específico; nenhuma alteração foi enviada.');
