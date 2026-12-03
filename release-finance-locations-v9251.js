@@ -82,12 +82,13 @@ function renderConfExpenses(){
 function paymentDate(p){return sid(p?.paymentDate||p?.paidAt||p?.realizedAt||'').slice(0,10)}
 function isPaidFactionPayment(p){return ['pago','paga','realizado','realizada'].includes(norm(p?.status))&&paymentDate(p)>=CUTOFF;}
 function factionPaymentValue(p){return q(p?.paidAmount)||q(p?.value)||q(p?.total)||q(p?.quantity)*q(p?.unitPrice);}
-function existingFactionHub(p){const id=sid(p?.id);return arr('hubFinanceEntries').some(e=>e&&sid(e.sourceId)===id&&norm(e.category).includes('facc'));}
+function existingFactionHub(p){const id=sid(p?.id),group=sid(p?.manualGroupId);return arr('hubFinanceEntries').some(e=>e&&!e.deleted&&!e.deletedAt&&!e.deleted_at&&!e._deleted&&!e.tombstone&&norm(e.category).includes('facc')&&(sid(e.sourceId)===id||p?.manual===true&&!!group&&e.sourceType==='faction_manual_payment'&&sid(e.sourceId)===group||Array.isArray(e.paymentIds)&&e.paymentIds.some(x=>sid(x)===id)));}
+function needsAutoFactionHub9973(p){return isPaidFactionPayment(p)&&!p.previouslyPaidV95104&&!p.weeklySettlementV9883&&!existingFactionHub(p);}
 async function syncPaidFactionPayments(){
  if(syncPaidFactionPayments.busy)return;syncPaidFactionPayments.busy=true;
  try{
-  const list=arr('factionPayments').filter(isPaidFactionPayment);
-  for(const p of list){if(existingFactionHub(p))continue;const value=factionPaymentValue(p);if(value<=0)continue;const date=paymentDate(p),name=sid(p.factionName||p.name||'Facção').trim()||'Facção',desc=sid(p.description||p.productName||'Pagamento de facção').trim();
+  const list=arr('factionPayments').filter(needsAutoFactionHub9973);
+  for(const p of list){if(!needsAutoFactionHub9973(p))continue;const value=factionPaymentValue(p);if(value<=0)continue;const date=paymentDate(p),name=sid(p.factionName||p.name||'Facção').trim()||'Facção',desc=sid(p.description||p.productName||'Pagamento de facção').trim();
    const row={id:'fpayhub-'+sid(p.id),flow:'Saída',description:'Pagamento de facção — '+name+(desc?' — '+desc:''),value,date,category:'Facções',subcategory:'Pagamento de facção',person:name,status:'Realizado',realizedAt:date,paymentMethod:sid(p.paymentMethod||''),acceptedMethods:p.paymentMethod?[sid(p.paymentMethod)]:[],note:'Lançado automaticamente ao finalizar pagamento de facção.',costCenterName:name,sourceType:'faction_payment_auto_v9251',sourceId:sid(p.id),createdAt:now(),updatedAt:now()};
    try{await saveRow('hubFinanceEntries',row)}catch(e){console.warn('[HLGB '+V+'] falha ao lançar pagamento de facção no Hub',p.id,e)}
   }
