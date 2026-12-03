@@ -52,6 +52,17 @@ async function setup(browser){
    assert.equal(await page.locator('script[data-hlgb-lazy-personnel9906="rh"]').count(),1);
    await page.evaluate(()=>{window.__HLGB_AUTH_READY=false;window.dispatchEvent(new Event('hlgb:logout'));});
 
+   // A new deployment must be visible without reloading the current page or touching pending data.
+   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await page.waitForFunction(()=>window.HLGB_RUNTIME_VERSION_CHECK_9995?.state==='current');
+   const laterRevision='c'.repeat(40),beforeUrl=page.url();
+   await page.route('**/hlgb-deployment-revision.txt*',route=>route.fulfill({status:200,contentType:'text/plain',body:laterRevision}));
+   await page.evaluate(()=>{const original=Date.now;Date.now=()=>original()+61000;window.dispatchEvent(new Event('focus'));Date.now=original});
+   await page.waitForFunction(()=>window.HLGB_RUNTIME_VERSION_CHECK_9995?.state==='update-available');
+   assert.equal(page.url(),beforeUrl,'no automatic navigation when new version is published');
+   assert.equal(await page.evaluate(()=>window.HLGB_RUNTIME_VERSION_CHECK_9995.loadedRevision),revision);
+   assert.equal(await page.evaluate(()=>window.HLGB_RUNTIME_VERSION_CHECK_9995.publishedRevision),laterRevision);
+   assert.equal(await page.locator('#hlgbRuntimeReleaseUpdate9995').isVisible(),true);
    assert.deepEqual(errors,[],'boot must not generate JavaScript page errors');
    await context.close();
   }
