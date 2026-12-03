@@ -97,7 +97,7 @@ function accountingReport9991(data,month,companyOf=()=> ''){
  for(const e of read('employees').filter(live)){const id=sid(e.id);if(id)employees.set(id,employees.has(id)?null:e)}
  function group(x){
   const id=sid(x.employeeId);if(!id)throw Error('Lançamento sem funcionário identificado. Confira antes de exportar.');
-  if(!groups.has(id)){const e=employees.get(id);groups.set(id,{id,name:sid(x.employeeName||e?.name||'Funcionário '+id),company:sid(x.companyName||companyOf(e)||''),advance:0,purchase:0,paidAdvance:0,pendingAdvance:0,pendingPurchase:0,advanceCount:0,purchaseCount:0,hasPayroll:false})}
+  if(!groups.has(id)){const e=employees.get(id);groups.set(id,{id,name:sid(x.employeeName||e?.name||'Funcionário '+id),company:sid(x.companyName||companyOf(e)||''),advance:0,purchase:0,paidAdvance:0,pendingAdvance:0,pendingPurchase:0,purchaseValue:0,advanceCount:0,purchaseCount:0,hasPayroll:false})}
   const g=groups.get(id);if(x.companyName)g.company=sid(x.companyName);if(x.employeeName)g.name=sid(x.employeeName);return g;
  }
  function unique(rows,label){const seen=new Set();for(const x of rows){const id=sid(x.id);if(!id||seen.has(id))throw Error(label+': registro sem ID ou duplicado. Confira antes de exportar.');seen.add(id)}return rows}
@@ -109,15 +109,15 @@ function accountingReport9991(data,month,companyOf=()=> ''){
   const g=group(x),v=cents(x.value);if(sid(x.status).toLowerCase()==='pago'){g.paidAdvance+=v;g.advanceCount++}else g.pendingAdvance+=v;
  }
  for(const x of unique(read('employeePurchases').filter(x=>live(x)&&x.payrollMonth===month),'Compras')){
-  const g=group(x);g.purchaseCount++;if(sid(x.status).toLowerCase()!=='quitado')g.pendingPurchase+=cents(x.remaining??x.finalValue);
+  const g=group(x);g.purchaseCount++;g.purchaseValue+=cents(x.finalValue);if(sid(x.status).toLowerCase()!=='quitado')g.pendingPurchase+=cents(x.remaining??x.finalValue);
  }
  const rows=[...groups.values()].filter(g=>g.advance||g.purchase||g.paidAdvance||g.pendingAdvance||g.pendingPurchase||g.purchaseCount).map(g=>({...g,total:g.advance+g.purchase,review:!g.hasPayroll?'Sem folha registrada':g.paidAdvance!==g.advance?'Vale pago e desconto da folha divergem':'',})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')||a.id.localeCompare(b.id));
  for(const g of rows){if(g.review)warnings.push(g.name+': '+g.review);if(g.pendingPurchase||g.pendingAdvance)warnings.push(g.name+': há valores pendentes, não incluídos no total da folha.')}
  return {month,rows,warnings};
 }
-const accountingHeaders9991=['Funcionário','Confecção','Vale na folha (R$)','Compra na folha (R$)','Total na folha (R$)','Vales pagos registrados (R$)','Vales aguardando pagamento (R$)','Compras com saldo pendente (R$)','Conferência'];
+const accountingHeaders9991=['Funcionário','Confecção','Vale na folha (R$)','Compra na folha (R$)','Total na folha (R$)','Vales pagos registrados (R$)','Vales aguardando pagamento (R$)','Compras registradas (R$)','Compras com saldo pendente (R$)','Conferência'];
 const accountingMoney9991=c=>(c/100).toFixed(2).replace('.',',');
-function accountingCells9991(g){return [g.name,g.company,accountingMoney9991(g.advance),accountingMoney9991(g.purchase),accountingMoney9991(g.total),accountingMoney9991(g.paidAdvance),accountingMoney9991(g.pendingAdvance),accountingMoney9991(g.pendingPurchase),g.review]}
+function accountingCells9991(g){return [g.name,g.company,accountingMoney9991(g.advance),accountingMoney9991(g.purchase),accountingMoney9991(g.total),accountingMoney9991(g.paidAdvance),accountingMoney9991(g.pendingAdvance),accountingMoney9991(g.purchaseValue),accountingMoney9991(g.pendingPurchase),g.review]}
 function accountingCsv9991(report){
  const cell=v=>{let t=sid(v);if(/^[=+\-@\t\r\n]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
  return '\uFEFF'+[['Competência',report.month],accountingHeaders9991,...report.rows.map(accountingCells9991)].map(row=>row.map(cell).join(';')).join('\r\n');
