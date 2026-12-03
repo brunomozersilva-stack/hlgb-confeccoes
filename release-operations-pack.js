@@ -342,10 +342,10 @@ window.openFactionReturns9985=async function(status='pending'){
   }
  }catch(e){if(host.isConnected)msg.textContent='Devoluções não conferidas: '+sid(e?.message||e)}
 };
-function openReturnDraft9985(){
+function openReturnDraft9985(seed=null){
  if(!returnWriteAllowed9985())return alert('Sem permissão para registrar devolução.');
  const owner=returnSession9985();if(returnDraft9985&&returnDraft9985.owner!==owner)returnDraft9985=null;
- if(!returnDraft9985){if(typeof crypto?.randomUUID!=='function')return alert('Identificação segura indisponível.');returnDraft9985={owner,id:crypto.randomUUID(),payload:null,busy:false}}
+ if(!returnDraft9985){if(typeof crypto?.randomUUID!=='function')return alert('Identificação segura indisponível.');returnDraft9985={owner,id:crypto.randomUUID(),payload:null,busy:false,seed}}
  const draft=returnDraft9985;
  openModal('Nova nota de devolução','<div id="hlgbReturnEditor9985"></div><button type="button" class="secondary modalSave">Fechar</button>',()=>closeModal());
  const host=document.getElementById('hlgbReturnEditor9985');if(!host)return;
@@ -355,7 +355,7 @@ function openReturnDraft9985(){
  const direction=field('Movimento','select');for(const [v,l] of [['','Selecione'],['carry','LEVAR para o destino'],['pickup','BUSCAR no destino']]){const o=returnElement9985('option',l,direction);o.value=v}
  const planned=field('Data prevista (opcional)');planned.type='date';const reason=field('Motivo / observações','textarea');reason.maxLength=1000;
  const history=returnElement9985('div',null,host);history.className='panel';const lines=returnElement9985('div',null,host);let lineCount=0;
- function addLine(i={}){if(lineCount>=100)return;const row=returnElement9985('div',null,lines);row.className='panel';row.dataset.returnLine9985='1';if(i.sourceId)row.__historyRef9997={source:i.source,sourceId:i.sourceId,productionId:i.productionId,productId:i.productId,orderId:i.orderId,planned:i.planned??null,delivered:i.delivered??null,missing:i.missing??null};const model=field('Modelo','input',row);model.className='return-model';model.maxLength=240;model.value=i.model||'';const color=field('Cor','input',row);color.className='return-color';color.maxLength=100;color.value=i.color||'';const size=field('Tamanho','input',row);size.className='return-size';size.maxLength=100;size.value=i.size||'';const order=field('Nº pedido (opcional)','input',row);order.className='return-order';order.maxLength=100;order.value=i.order||'';if(i.sourceId){model.readOnly=true;order.readOnly=true;returnElement9985('p','Enviadas/previstas: '+(i.planned??'não informado')+' · Entregues/produzidas: '+(i.delivered??'não informado')+' · Faltantes: '+(i.missing??'não informado'),row).className='sub'}const qty=field('Quantidade','input',row);qty.className='return-qty';qty.type='number';qty.min='1';qty.max='9999999';qty.step='1';qty.value=i.quantity||'';lineCount++;returnButton9985('Retirar item',()=>{if(lineCount>0){row.remove();lineCount--}},row)}
+ function addLine(i={}){if(lineCount>=100)return;const row=returnElement9985('div',null,lines);row.className='panel';row.dataset.returnLine9985='1';if(i.sourceId)row.__historyRef9997={source:i.source,sourceId:i.sourceId,productionId:i.productionId,productId:i.productId,orderId:i.orderId,planned:i.planned??null,delivered:i.delivered??null,missing:i.missing??null};const model=field('Modelo','input',row);model.className='return-model';model.maxLength=240;model.value=i.model||'';const color=field('Cor','input',row);color.className='return-color';color.maxLength=100;color.value=i.color||'';const size=field('Tamanho','input',row);size.className='return-size';size.maxLength=100;size.value=i.size||'';const order=field('Nº pedido (opcional)','input',row);order.className='return-order';order.maxLength=100;order.value=i.order||'';if(i.sourceId){model.readOnly=true;order.readOnly=true;returnElement9985('p',i.source==='defectReturns'?'Defeitos registrados: '+(i.planned??'não informado')+' · Corrigidas: '+(i.delivered??'não informado')+' · Pendentes: '+(i.missing??'não informado'):'Enviadas/previstas: '+(i.planned??'não informado')+' · Entregues/produzidas: '+(i.delivered??'não informado')+' · Faltantes: '+(i.missing??'não informado'),row).className='sub'}const qty=field('Quantidade','input',row);qty.className='return-qty';qty.type='number';qty.min='1';qty.max='9999999';qty.step='1';qty.value=i.quantity||'';lineCount++;returnButton9985('Retirar item',()=>{if(lineCount>0){row.remove();lineCount--}},row)}
  const add=returnButton9985('+ Item manual (sem histórico)',()=>addLine(),host);
  function drawHistory(){history.replaceChildren();const loc=locations.find(x=>sid(x.id)===faction.value);if(!loc){returnElement9985('p','Selecione uma facção ou confecção para consultar os modelos.',history);return}
   const api=window.HLGBProductHistory9652;
@@ -374,13 +374,14 @@ function openReturnDraft9985(){
  }
  let previousLocation='';faction.onchange=()=>{if([...lines.children].some(r=>r.querySelector('.return-model')?.value)&&!confirm('Trocar destino e limpar os itens selecionados?')){faction.value=previousLocation;return}previousLocation=faction.value;lines.replaceChildren();lineCount=0;drawHistory();};
 const msg=returnElement9985('p','A devolução será confirmada na nuvem antes de imprimir ou aparecer na rota.',host);msg.setAttribute('role','status');
- const frozen=draft.payload;if(frozen){faction.value=frozen.p_faction_id;direction.value=frozen.p_direction;planned.value=frozen.p_planned_date||'';reason.value=frozen.p_reason;frozen.p_items.forEach(addLine)}else{drawHistory()}previousLocation=faction.value;
+ const frozen=draft.payload;if(frozen){faction.value=frozen.p_faction_id;direction.value=frozen.p_direction;planned.value=frozen.p_planned_date||'';reason.value=frozen.p_reason;frozen.p_items.forEach(addLine)}else if(draft.seed){faction.value=draft.seed.locationId;direction.value=draft.seed.direction;reason.value=draft.seed.reason;drawHistory();addLine(draft.seed.item)}else{drawHistory()}previousLocation=faction.value;
  function lock(){host.querySelectorAll('input,select,textarea,button').forEach(x=>{if(x!==save)x.disabled=true})}
  const save=returnButton9985(frozen?'Conferir / reenviar mesma nota':'Salvar devolução',async()=>{
   if(draft.busy||returnDraft9985!==draft||owner!==returnSession9985()||!returnWriteAllowed9985())return;
   try{
    if(!draft.payload){
     const items=[...lines.querySelectorAll('[data-return-line9985]')].map(row=>({model:row.querySelector('.return-model').value.trim(),color:row.querySelector('.return-color').value.trim(),size:row.querySelector('.return-size').value.trim(),order:row.querySelector('.return-order').value.trim(),quantity:Number(row.querySelector('.return-qty').value),...(row.__historyRef9997||{})}));
+    if(items.some(i=>i.source==='defectReturns'&&(!Number.isSafeInteger(i.missing)||i.quantity>i.missing)))throw Error('Quantidade de retrabalho superior ao saldo registrado. Confira o defeito antes de emitir.');
     if(!faction.value||!['carry','pickup'].includes(direction.value)||!reason.value.trim()||!items.length||items.some(i=>!i.model||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>9999999))throw Error('Informe facção ou confecção, movimento, motivo, modelo e quantidade inteira positiva.');
     draft.payload={p_id:draft.id,p_faction_id:faction.value,p_direction:direction.value,p_items:items,p_reason:reason.value.trim(),p_planned_date:planned.value||null};lock();
    }
@@ -393,6 +394,24 @@ const msg=returnElement9985('p','A devolução será confirmada na nuvem antes d
   }catch(e){if(host.isConnected){msg.textContent='Não confirmado: '+sid(e?.message||e)+(draft.payload?' · A mesma identidade será usada na nova tentativa.':'');save.textContent=draft.payload?'Conferir / reenviar mesma nota':'Salvar devolução'}}finally{draft.busy=false;if(save.isConnected)save.disabled=false}
  },host,true);if(frozen)lock();
 }
+window.openDefectReturnNote9985=async function(id,direction){
+ if(!returnWriteAllowed9985()||!['carry','pickup'].includes(direction)||typeof canOpenPage!=='function'||canOpenPage('devolucoesDefeitos')!==true)return alert('Sem permissão para emitir nota de retrabalho.');
+ const owner=returnSession9985();if(returnDraft9985?.owner===owner){alert('Existe uma nota em edição. Conclua ou confira essa nota antes de iniciar outra.');openReturnDraft9985();return}
+ const defect=(db.defectReturns||[]).filter(r=>sid(r.id)===sid(id));
+ if(defect.length!==1)return alert('Registro de defeito não identificado de forma única.');
+ const locations=routeLocations(),loc=locations.find(l=>(l.type==='Facção'?'F':l.type==='Confecção'?'L':'')+':'+sid(l.id)===sid(defect[0].locationKey));
+ if(!loc||locations.filter(l=>sid(l.id)===sid(loc.id)).length!==1)return alert('Destino indisponível ou ambíguo; confira o cadastro.');
+ const seed=window.HLGBProductHistory9652?.defectReturnDraft(db,id,loc,{allowed:true});
+ if(seed?.state!=='ready')return alert('Não há saldo de retrabalho e vínculo comprovados para emitir esta nota.');
+ try{
+  const rows=await readReturnNotes9985(loc.id,'all');if(owner!==returnSession9985())return;
+  const prior=rows.filter(r=>r.status!=='cancelled'&&r.direction===direction&&r.items.some(i=>i.source==='defectReturns'&&sid(i.sourceId)===sid(id)));
+  if(prior.some(r=>r.status==='pending')){alert('Já existe nota pendente de '+returnNoteType9985(direction)+' para este defeito: '+prior.filter(r=>r.status==='pending').map(r=>r.note_number).join(', ')+'. Confira a nota existente.');window.openFactionReturns9985();return}
+  if(prior.length&&!confirm('Já existem notas concluídas para este movimento: '+prior.map(r=>r.note_number).join(', ')+'. Emitir nova nota somente para peças ainda pendentes?'))return;
+  if(returnDraft9985?.owner===owner){alert('Outra nota foi aberta durante a consulta.');return}
+  openReturnDraft9985({...seed,direction});
+ }catch(e){if(owner===returnSession9985())alert('Não foi possível conferir notas anteriores. Nenhuma nota foi criada. '+sid(e?.message||e))}
+};
 window.addEventListener?.('hlgb:logout',()=>{returnListGeneration9985++;returnDraft9985=null});
 function clearRouteReturns9985(stop,removeLines){
  const host=stop?.querySelector('.ops-route-returns9985');if(!host)return;

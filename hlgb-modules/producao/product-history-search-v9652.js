@@ -165,5 +165,19 @@
   rows.sort((a,b)=>a.model.localeCompare(b.model,'pt-BR')||b.date.localeCompare(a.date)||a.key.localeCompare(b.key));
   return {state:'local-observation',rows,issues:unique(issues)};
  }
- return {search,timeline:(db,pid,opts)=>timelineInternal(db,pid,opts),remittances,scopeLegacy,destinationLots};
+ // Prepare a physical return draft from a recorded defect, without writing either record.
+ function defectReturnDraft(db,id,loc,opts={}){
+  if(opts.allowed!==true)return {state:'forbidden'};
+  const key=sid(id),rows=list(db?.defectReturns).filter(r=>live(r)&&sid(r.id)===key);
+  if(!key||rows.length!==1)return {state:'review',reason:'defect-identity'};
+  const r=rows[0],type=loc?.type==='Facção'?'F':loc?.type==='Confecção'?'L':'';
+  if(!type||!sid(loc.id)||sid(r.locationKey)!==type+':'+sid(loc.id))return {state:'review',reason:'destination-identity'};
+  const q=v=>v!==null&&v!==undefined&&v!==''&&Number.isSafeInteger(Number(v))&&Number(v)>=0?Number(v):null;
+  const qty=q(r.qty),corrected=q(r.correctedQty),pid=sid(r.productId),oid=sid(r.orderId);
+  if(norm(r.action)!=='enviar para refazer'||norm(r.status)==='finalizado'||qty===null||corrected===null||corrected>=qty||!pid||!oid)return {state:'review',reason:'no-confirmed-pending-rework'};
+  const products=uniqueRecords(db.products).filter(p=>sid(p.id)===pid),orders=uniqueRecords(db.orders).filter(o=>sid(o.id)===oid);
+  if(products.length!==1||orders.length!==1||!sid(products[0].name))return {state:'review',reason:'product-or-order-identity'};
+  return {state:'ready',locationId:sid(loc.id),reason:'Retrabalho — '+(sid(r.reason)||'defeito registrado')+' (registro '+key+')',item:{source:'defectReturns',sourceId:key,productId:pid,orderId:oid,model:sid(products[0].name),order:sid(orders[0].orderNumber||orders[0].number||oid),color:sid(r.color),size:sid(r.size),quantity:qty-corrected,planned:qty,delivered:corrected,missing:qty-corrected}};
+ }
+ return {search,timeline:(db,pid,opts)=>timelineInternal(db,pid,opts),remittances,scopeLegacy,destinationLots,defectReturnDraft};
 })());
