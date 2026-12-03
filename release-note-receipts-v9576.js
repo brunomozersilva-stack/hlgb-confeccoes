@@ -38,6 +38,17 @@ function download(rec){
  link.href=url;link.download=pdf.name||'comprovante.pdf';document.body.appendChild(link);link.click();link.remove();
  setTimeout(()=>URL.revokeObjectURL(url),12000);
 }
+function preview(rec){
+ if(window.__HLGB_AUTH_READY!==true)throw Error('Sessão autenticada necessária.');
+ const pdf=rec?.file;if(!pdf?.base64)throw Error('PDF não localizado.');
+ const binary=atob(pdf.base64),bytes=new Uint8Array(binary.length);for(let i=0;i<bytes.length;i++)bytes[i]=binary.charCodeAt(i);
+ if([37,80,68,70,45].some((v,i)=>bytes[i]!==v))throw Error('PDF inválido.');
+ const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),tab=window.open(url,'_blank');
+ if(!tab){URL.revokeObjectURL(url);throw Error('Permita abrir o PDF em nova aba ou use Baixar PDF.')}
+ // The native PDF viewer provides zoom and print. Keep URL alive until viewer loads.
+ setTimeout(()=>URL.revokeObjectURL(url),300000);
+ return true;
+}
 async function readRemote(id){
  if(typeof window.cloudRequest!=='function')throw Error('Consulta autenticada da nuvem indisponível.');
  const path='hlgb_records?select=entity_id,data,deleted_at&module=eq.'+MODULE+'&entity_id=eq.'+encodeURIComponent(sid(id))+'&limit=1';
@@ -123,7 +134,8 @@ function show(noteId,host){
  if(ref)ref.insertAdjacentElement('beforebegin',sec);else host.appendChild(sec);
  const feedback=sec.querySelector('#np76-message'),listNode=sec.querySelector('#np76-list');
  const paint=items=>{
-  listNode.innerHTML=items.length?items.map(r=>'<div style="display:flex;gap:8px;align-items:center;margin:5px 0"><span>'+esc(r.file?.name||'Comprovante')+' · '+esc(fmt(r.at))+'</span><button type="button" class="secondary" data-note-pdf="'+esc(r.id)+'">Baixar PDF</button></div>').join(''):'Nenhum PDF vinculado a esta nota.';
+  listNode.innerHTML=items.length?items.map(r=>'<div style="display:flex;gap:8px;align-items:center;margin:5px 0"><span>'+esc(r.file?.name||'Comprovante')+' · '+esc(fmt(r.at))+'</span><button type="button" class="primary" data-preview-pdf="'+esc(r.id)+'">Visualizar / ampliar PDF</button> <button type="button" class="secondary" data-note-pdf="'+esc(r.id)+'">Baixar PDF</button></div>').join(''):'Nenhum PDF vinculado a esta nota.';
+  listNode.querySelectorAll('[data-preview-pdf]').forEach(btn=>btn.addEventListener('click',()=>{try{const item=(cache.get(key(noteId))||[]).find(x=>sid(x.id)===sid(btn.dataset.previewPdf));if(item)preview(item)}catch(e){feedback.textContent='⚠ '+sid(e?.message||e)}}));
   listNode.querySelectorAll('[data-note-pdf]').forEach(btn=>btn.addEventListener('click',()=>{
    const item=(cache.get(key(noteId))||[]).find(x=>sid(x.id)===sid(btn.dataset.notePdf));if(item)download(item);
   }));
@@ -140,6 +152,6 @@ function show(noteId,host){
  });
  state.lastNote=sid(noteId);return true;
 }
-window.hlgbNoteReceipts9576={version:V,save,readFile,readRemote,list,show,download,isSaving:noteId=>busy.has(key(noteId)),status:()=>({...state,loading:busy.size})};
+window.hlgbNoteReceipts9576={version:V,save,readFile,readRemote,list,show,download,preview,isSaving:noteId=>busy.has(key(noteId)),status:()=>({...state,loading:busy.size})};
 console.info('[HLGB] v'+V+' comprovantes PDF de notas isolados e confirmados no servidor');
 })();
