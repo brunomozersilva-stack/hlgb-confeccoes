@@ -23,18 +23,26 @@ function install(){
   const initialHubAccess=kind==='faccao'&&can('hubFinanceiro');host.dataset.hubAccess=String(initialHubAccess);
   const active=()=>host.isConnected&&scopeOK(kind)&&host.dataset.actor===actor()&&area.classList.contains('active')&&(kind!=='faccao'||can('hubFinanceiro')===initialHubAccess);
   el('h3','Histórico individual de acertos',host);el('p','Consulta local. Para clientes, a data é de emissão da nota, não necessariamente do recebimento. Não é confirmação bancária nem total oficial.',host);
-  const controls=el('div','',host);controls.className='toolbar';controls.style.cssText='display:flex;flex-wrap:wrap;gap:8px;min-width:0';
+  const controls=el('div','',host);controls.className='toolbar';controls.style.cssText='display:flex;flex-wrap:wrap;gap:10px;min-width:0;align-items:end;padding:12px;background:var(--rose2,#faf7f9);border-radius:12px';
   const field=(label,tag,type)=>{const wrap=el('label',label,controls);wrap.style.cssText='display:flex;flex-direction:column;min-width:0;max-width:100%';const e=el(tag,'',wrap);e.setAttribute('aria-label',label);if(type)e.type=type;e.style.cssText='min-width:0;max-width:100%;box-sizing:border-box';return e};
   const q=field('Pessoa, modelo ou identificação','input','search'),from=field('De','input','date'),to=field('Até','input','date');
   const owner=field('Pessoa cadastrada','select'),status=field('Situação do acerto','select'),mode=field('Visualização do histórico','select'),eventType=kind!=='funcionario'?field('Tipo de evento','select'):null;
   const options=(input,rows)=>{const prior=input.value;input.replaceChildren();for(const [v,t] of rows){const o=el('option',t,input);o.value=v}input.value=rows.some(r=>r[0]===prior)?prior:rows[0][0]};
   options(owner,[['','Todas']]);options(status,[['all','Todos'],['open','Em aberto'],['paid','Liquidados sem crédito'],['compensated','Liquidados com crédito'],['review','A revisar']]);
-  options(mode,[['groups','Resumo por pessoa e data'],['owners','Total por pessoa no período'],['rows','Acerto individual'],...(kind==='cliente'?[['events','Recebimentos e devoluções por data']]:kind==='faccao'?[['events','Pagamentos e abatimentos por data']]:[])]);if(eventType){options(eventType,[['all','Todos os eventos'],...Object.entries(kind==='faccao'?factionEventLabels:eventLabels)]);eventType.disabled=true;}
+  options(mode,[['owners','Total por pessoa no período'],['groups','Resumo por pessoa e data'],['rows','Acerto individual'],...(kind==='cliente'?[['events','Recebimentos e devoluções por data']]:kind==='faccao'?[['events','Pagamentos e abatimentos por data']]:[])]);if(eventType){options(eventType,[['all','Todos os eventos'],...Object.entries(kind==='faccao'?factionEventLabels:eventLabels)]);eventType.disabled=true;}
   const button=(label,parent,fn)=>{const b=el('button',label,parent);b.type='button';b.className='secondary';b.style.cssText='max-width:100%;white-space:normal';b.onclick=fn;return b};
-  const output=el('div','',host);output.dataset.historyOutput='1';output.setAttribute('aria-live','polite');let offset=0;
+  const output=el('div','',host);output.dataset.historyOutput='1';output.setAttribute('aria-live','polite');output.style.cssText='display:grid;gap:10px;margin-top:14px';let offset=0,searchTimer=null;q.placeholder='Digite nome, modelo ou referência…';
   const filter=()=>({query:q.value,ownerId:owner.value,from:from.value,to:to.value,status:status.value,eventMode:kind!=='funcionario'&&mode.value==='events',eventType:eventType?.value||'all',limit:30,offset});
   const read=extra=>api.read(deps,kind,{...filter(),...extra});
   const format=r=>'Lançado/observado: '+money(r.totalCents)+' · Pago informado: '+money(r.paidCents)+' · Crédito: '+money(r.creditCents)+' · Saldo: '+money(r.balanceCents);
+  function metrics(parent,r){
+   const grid=el('div','',parent);grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin:10px 0';grid.setAttribute('aria-label',format(r));
+   for(const [label,key] of [['Lançado / observado','totalCents'],['Pago informado','paidCents'],['Crédito','creditCents'],['Saldo','balanceCents']]){
+    const cell=el('div','',grid);cell.style.cssText='border:1px solid var(--line,#ddd);border-radius:9px;padding:10px;min-width:0;background:var(--bg,#fff)';
+    const caption=el('small',label,cell);caption.style.cssText='display:block;color:var(--muted,#666);margin-bottom:5px';
+    const value=el('strong',money(r[key]),cell);value.style.cssText='display:block;font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere';
+   }
+  }
   function draw(){
    output.replaceChildren();if(!active())return;
    const events=kind!=='funcionario'&&mode.value==='events';status.disabled=events;if(eventType)eventType.disabled=!events;
@@ -43,8 +51,8 @@ function install(){
    const key=mode.value,rows=key==='groups'?x.groups:key==='owners'?x.ownerGroups:x.rows,total=key==='groups'?x.groupTotal:key==='owners'?x.ownerTotal:x.total;
    if(offset>=total&&offset>0){offset=Math.max(0,Math.floor((total-1)/30)*30);return draw()}
    el('p',total+' '+(key==='groups'?'grupo(s)':key==='owners'?'pessoa(s)':'acerto(s)')+' nos registros locais autorizados.',output);
-   if(x.totals){el('h4','Totais do filtro completo (todas as páginas)',output);el('p',format(x.totals),output);el('p',x.totals.count+' registros com valores conferíveis na consulta · '+x.totals.reviewCount+' saldos inconsistentes.',output)}
-   for(const row of rows){const item=el('article','',output);item.className='panel';el('h4',(row.name||'Sem nome')+' · ID '+row.ownerId+(row.date?' · '+row.date:''),item);el('p',format(row),item);
+   if(x.totals){el('h4','Totais do filtro completo (todas as páginas)',output);metrics(output,x.totals);el('p',x.totals.count+' registros com valores conferíveis na consulta · '+x.totals.reviewCount+' saldos inconsistentes.',output)}
+   for(const row of rows){const item=el('article','',output);item.className='panel';item.style.cssText='margin:0;padding:14px;border-radius:12px';el('h4',(row.name||'Sem nome')+(row.date?' · '+row.date:''),item);metrics(item,row);
     if(key!=='rows'){el('p',row.count+' acerto(s)'+(row.dateBasis?' · '+(dateLabels[row.dateBasis]||row.dateBasis):''),item);button('Ver acertos desta pessoa',item,()=>{owner.value=row.ownerId;if(key==='groups'&&row.date){from.value=row.date;to.value=row.date}mode.value='rows';offset=0;draw()});continue}
     el('p','Origem '+row.id+' · '+(dateLabels[row.dateBasis]||'Data observada')+' · '+row.status+(row.document?' · Comprovante registrado':''),item);
     if(row.number)el('p','Nota '+row.number+' · Vencimento '+(row.due||'Não informado')+' · '+(row.source||'Nota'),item);
@@ -60,7 +68,7 @@ function install(){
     if(kind==='faccao'&&row.id.startsWith('group:')&&typeof root.hlgbFactionManual9566?.downloadSummaryPdfV9590==='function')button('Baixar PDF detalhado do acerto original',item,()=>launch('factionPdf'));
     if(kind==='cliente'&&row.id.startsWith('note:projection:')){if(typeof root.hlgbViewNote9411==='function')button('Consultar nota original',item,()=>launch('noteView'));if(typeof root.hlgbDownloadNotePdf9411==='function')button('Baixar PDF da nota original',item,()=>launch('notePdf'))}
     if(kind==='cliente'&&row.id.startsWith('note:order:')&&typeof root.viewOrderDetails==='function')button('Consultar pedido original',item,()=>launch('orderView'));
-    const detail=el('details','',item);el('summary','Referências e detalhes do acerto',detail);el('p','Linhas '+row.lines.join(', '),detail);
+    const detail=el('details','',item);el('summary','Referências e detalhes do acerto',detail);el('p','Pessoa ID '+row.ownerId+' · Linhas '+row.lines.join(', '),detail);
     for(const l of row.details||[]){el('h4',l.description+' · ID '+l.id,detail);el('p','Quantidade '+(l.quantity??'Não informada')+' · Valor unitário '+money(l.unitPriceCents)+' · Serviço '+money(l.serviceCents)+' · Pago '+money(l.paidCents)+' · Travetada descontada '+money(l.travetaCents)+' · Abatimento no acerto '+money(l.discountCents),detail);if(l.note)el('p','Observação: '+l.note,detail)}
    }
    if(x.issues.length)el('p',x.issues.length+' lacuna(s) ou inconsistência(s) excluídas/sinalizadas na fonte. Revisar na origem. Os valores não são um total conciliado.',output);
@@ -80,7 +88,7 @@ function install(){
    if(offset)button('Anterior',output,()=>{offset=Math.max(0,offset-30);draw()});if(offset+30<x.eventTotal)button('Próximo',output,()=>{offset+=30;draw()});
   }
   button('Consultar histórico',controls,()=>{offset=0;draw()});
-  for(const input of [owner,status,mode,from,to,eventType].filter(Boolean))input.onchange=()=>{offset=0;draw()};q.addEventListener('change',()=>{offset=0;draw()});
+  for(const input of [owner,status,mode,from,to,eventType].filter(Boolean))input.onchange=()=>{offset=0;draw()};q.addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{if(active()){offset=0;draw()}},220)});q.addEventListener('change',()=>{clearTimeout(searchTimer);offset=0;draw()});
   button('Exportar histórico filtrado (CSV)',controls,()=>{
    if(!active())return;const x=read({export:true,offset:0});if(!active())return;
    try{const csv=kind!=='funcionario'&&mode.value==='events'?api.eventCsv(x,kind):api.csv(x,kind);if(!active())return;const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));const a=document.createElement('a');a.href=url;a.download='HLGB-historico-'+kind+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000)}
