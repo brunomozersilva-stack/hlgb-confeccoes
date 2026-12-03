@@ -50,7 +50,7 @@
   for(const e of effective){
    if(!clean(e))continue;
    const originKey=originOf(e);if(effectiveIds.get(id(e.id))>1||originKey&&effectiveOrigins.get(originKey)>1){issues.push({reason:'duplicate-id-or-origin'});continue}
-   if(e.status==='Encerrado'&&e.clientForecastGroupV9975&&Number(e.value)===0)continue;
+   if(e.status==='Encerrado'&&(e.clientForecastGroupV9975||e.voidedReceiptV9981===true)&&Number(e.value)===0)continue;
    const k=id(e.id),cat=typeof e.category==='string'?e.category.trim():'',value=cents(e.value),realized=e.status==='Realizado',planned=e.status==='Previsto',day=realized?date(typeof e.realizedAt==='string'?e.realizedAt.slice(0,10):null):date(e.date),type=id(e.sourceType),src=id(e.sourceId);
    if(!k||!cat||value===null||!day||(!realized&&!planned)||!['Entrada','Saída'].includes(e.flow)||Boolean(type)!==Boolean(src)||e.pendingSync===true||e.walPending===true||e.unverified===true||(realized&&day>asOf)){
     issues.push({id:k||null,reason:'invalid-or-unverified'});continue
