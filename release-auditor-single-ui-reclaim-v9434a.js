@@ -30,28 +30,29 @@ function stamp(){
 }
 function root(){
  const s=document.getElementById('hlgbSmartStatus');
- return s?.closest?.('[role="dialog"],.modal,.modal-content,.modalCard,.modal-card,.dialog')||s?.parentElement?.parentElement||document.querySelector('.hlgb-auditor-actions')?.parentElement||null;
+ return s?.closest?.('[role="dialog"],.modal,.modal-content,.modalCard,.modal-card,.dialog')||s?.parentElement?.parentElement||null;
 }
 function host(){
  const r=root();
- return r?.querySelector?.('.hlgb-auditor-actions')||document.querySelector('.hlgb-auditor-actions')||document.getElementById('hlgbSmartTest')?.parentElement||document.getElementById('hlgbSmartProblem')?.parentElement||null;
+ return r?.querySelector?.('.hlgb-auditor-actions')||null;
 }
 function ensureStyle(){
  let st=document.getElementById(STYLE_ID);
  if(!st){st=document.createElement('style');st.id=STYLE_ID;(document.head||document.documentElement).appendChild(st)}
- st.textContent=[
-  '.hlgb-auditor-actions>button:not(#'+BUTTON_ID+'){display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important}',
+ const css=[
+  '#modalContent:has(#hlgbSmartStatus) .hlgb-auditor-actions:not(.hlgb-health-download-controls)>button:not(#'+BUTTON_ID+'){display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important}',
   ...LEGACY_IDS.map(id=>'#'+id+'{display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important}'),
   ...TOOL_IDS.map(id=>'#'+id+'{display:none!important;visibility:hidden!important}'),
   ...REDUNDANT_REPORT_IDS.map(id=>'#modalContent #'+id+'{display:none!important;visibility:hidden!important;pointer-events:none!important}'),
   '#'+BUTTON_ID+'{display:inline-flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;align-items:center!important}'
  ].join('');
+ if(st.textContent!==css)st.textContent=css;
  return st;
 }
 function setImportant(el,name,value){try{if(el.style.getPropertyValue(name)!==value||el.style.getPropertyPriority(name)!=='important')el.style.setProperty(name,value,'important')}catch(e){}}
 function hideElement(el){if(!el||el.id===BUTTON_ID)return;try{if(!el.hidden)el.hidden=true;if(el.getAttribute('aria-hidden')!=='true')el.setAttribute('aria-hidden','true');setImportant(el,'display','none');setImportant(el,'visibility','hidden');setImportant(el,'opacity','0');setImportant(el,'pointer-events','none')}catch(e){}}
 function showButton(btn){if(!btn)return;try{if(btn.hidden)btn.hidden=false;if(btn.hasAttribute('aria-hidden'))btn.removeAttribute('aria-hidden');setImportant(btn,'display','inline-flex');setImportant(btn,'visibility','visible');setImportant(btn,'opacity','1');setImportant(btn,'pointer-events','auto');setImportant(btn,'align-items','center')}catch(e){}}
-function hideLegacy(){document.querySelectorAll('.hlgb-auditor-actions > button').forEach(hideElement);for(const id of LEGACY_IDS)hideElement(document.getElementById(id));for(const id of TOOL_IDS){const el=document.getElementById(id);if(el){try{if(!el.hidden)el.hidden=true;if(el.getAttribute('aria-hidden')!=='true')el.setAttribute('aria-hidden','true');setImportant(el,'display','none');setImportant(el,'visibility','hidden')}catch(e){}}}}
+function hideLegacy(){host()?.querySelectorAll(':scope > button').forEach(hideElement);for(const id of LEGACY_IDS)hideElement(document.getElementById(id));for(const id of TOOL_IDS){const el=document.getElementById(id);if(el){try{if(!el.hidden)el.hidden=true;if(el.getAttribute('aria-hidden')!=='true')el.setAttribute('aria-hidden','true');setImportant(el,'display','none');setImportant(el,'visibility','hidden')}catch(e){}}}}
 function enforceActions(h=host()){if(!h)return false;try{h.querySelectorAll(':scope > button').forEach(el=>el.id===BUTTON_ID?showButton(el):hideElement(el))}catch(e){document.querySelectorAll('.hlgb-auditor-actions > button').forEach(el=>el.id===BUTTON_ID?showButton(el):hideElement(el))}return true}
 function ensureActionObserver(){
  const h=host(),r=root()||h;if(!h||!r||typeof MutationObserver!=='function')return false;
@@ -99,7 +100,7 @@ async function ensureRepair(){
 function ensureButton(){
  const api=window.hlgbAuditorSingleAction9429,h=host();if(typeof api?.run!=='function'||!h)return false;
  let btn=document.getElementById(BUTTON_ID);if(!btn){btn=document.createElement('button');btn.id=BUTTON_ID;btn.type='button';btn.className='primary';state.created++}if(btn.parentElement!==h)h.prepend(btn);
- btn.textContent=state.running?'⚡ Auditando o que realmente precisa…':'🧪 Auditar e corrigir · gerar diagnóstico completo';btn.disabled=state.running;showButton(btn);
+ const label=state.running?'⚡ Auditando o que realmente precisa…':'🧪 Auditar e corrigir · gerar diagnóstico completo';if(btn.textContent!==label)btn.textContent=label;if(btn.disabled!==state.running)btn.disabled=state.running;showButton(btn);
  btn.onclick=async()=>{
   if(state.running||window.__HLGB_AUTH_READY!==true)return;state.running=true;state.runs++;ensureButton();hideLegacy();ensureActionObserver();
   try{const loaded=await ensureRepair();if(loaded&&typeof window.hlgbAuditorAutoCorrect9448?.run==='function')await window.hlgbAuditorAutoCorrect9448.run({reason:'manual-button',download:true,render:true});else throw new Error(state.lastError||'Não foi possível preparar o autocorretor v94.48. Tente novamente.');}
@@ -109,7 +110,7 @@ function ensureButton(){
 }
 function heal(reason='manual'){
  stamp();ensureStyle();hideLegacy();const ok=ensureButton();hideLegacy();ensureActionObserver();enforceActions();showButton(document.getElementById(BUTTON_ID));
- if(window.hlgbAuditorAutoCorrect9448?.state?.lastSummary)window.hlgbAuditorAutoCorrect9448.render?.(window.hlgbAuditorAutoCorrect9448.state.lastSummary);
+ if(ok&&window.hlgbAuditorAutoCorrect9448?.state?.lastSummary&&!document.getElementById('hlgbAuditorResult')?.querySelector('#hlgbAuditorAutoCorrect9448'))window.hlgbAuditorAutoCorrect9448.render?.(window.hlgbAuditorAutoCorrect9448.state.lastSummary);
  state.heals++;state.lastAt=new Date().toISOString();state.lastReason=reason;return ok;
 }
 function burst(reason){[0,40,120,300,700,1400,3000,7000,15000].forEach(ms=>setTimeout(()=>heal(reason+'-'+ms),ms));if(window.__HLGB_AUTH_READY===true)setTimeout(()=>ensureRepair().catch(()=>{}),20)}
