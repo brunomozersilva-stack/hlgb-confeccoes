@@ -162,6 +162,63 @@ async function routeReplayAllowed9966(op){
 async function run(reason='manual',force=false){if(state.busy||navigator.onLine===false||!loggedIn()||(!force&&editing()))return false;state.busy=true;const results=[];try{const items=Object.entries(await combinedEntries());if(!items.length)return true;state.runs++;state.lastRunAt=new Date().toISOString();state.lastError='';const duplicateRoutes=duplicateRouteReplayKeys9966(items);for(const [key,op] of items){if(duplicateRoutes.has(key)){results.push({key,ok:false,blocked:true,reason:'route-duplicate-intent-review'});continue}if(!op?.module||op?.id==null){results.push({key,ok:false,reason:'entrada-invalida'});continue}results.push(await replayOne(key,op))}const left=await combinedEntries();const remainingKeys=Object.keys(left);
  state.lastResult={reason,at:new Date().toISOString(),results,remaining:remainingKeys.length,remainingKeys:remainingKeys.slice(0,30)};
  state.postReplayFullSyncSuppressed++;return state.lastResult.remaining===0&&results.every(r=>r.ok===true)}catch(e){state.lastError=sid(e?.message||e);return false}finally{state.busy=false;state.currentKey='';state.currentSince=''}}
+// Explicitly recover one previously entered payment. No general WAL replay, no merge,
+ // no new payment ID or invented date. CAS rejects concurrent server edits.
+const equal10000=(a,b)=>JSON.stringify(exactData(a))===JSON.stringify(exactData(b));
+function paymentIntent10000(op){
+ const b=op?.baseData,d=op?.data;
+ if(op?.module!=='projectionInvoices'||op.deleted===true||!op.opId||!b||!d||sid(b.id)!==sid(op.id)||sid(d.id)!==sid(op.id))return null;
+ const permitted=new Set(['paid','remaining','status','paymentHistory','acertoCreditTotalV9565','updatedAt']);
+ if([...new Set([...Object.keys(b),...Object.keys(d)])].some(k=>!permitted.has(k)&&!equal10000(b[k],d[k])))return null;
+ const prev=Array.isArray(b.paymentHistory)?b.paymentHistory:[],next=Array.isArray(d.paymentHistory)?d.paymentHistory:[];
+ if(next.length!==prev.length+1||!equal10000(prev,next.slice(0,-1)))return null;
+ const p=next[next.length-1],c=v=>Math.round(Number(v)*100);
+ const total=c(b.value),before=c(b.paid??0),after=c(d.paid),remaining=c(d.remaining),amount=c(p?.value);
+ if(![total,before,after,remaining,amount].every(Number.isSafeInteger)||amount<=0||before<0||after!==before+amount||remaining<0||c(b.remaining)-amount!==remaining||after>total||!sid(p?.id)||prev.some(x=>sid(x.id)===sid(p.id))||!/^\d{4}-\d{2}-\d{2}$/.test(sid(p.date))||!Number.isFinite(Date.parse(p.date+'T12:00:00'))||!sid(p.method))return null;
+ const credit=c(d.acertoCreditTotalV9565??0),oldCredit=c(b.acertoCreditTotalV9565??0);
+ if(credit!==oldCredit||credit<0||after+credit+remaining!==total||d.status!==(remaining>1?'Parcial':credit>0?'Compensado por devolução':'Pago'))return null;
+ return {id:sid(p.id),value:amount/100,date:sid(p.date),method:sid(p.method)};
+}
+async function paymentRemote10000(id){
+ const q='hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at&module=eq.projectionInvoices&entity_id=eq.'+encodeURIComponent(sid(id))+'&limit=2';
+ const a=await window.cloudRequest(q,{method:'GET'}),r=Array.isArray(a)&&a.length===1?a[0]:null;
+ if(!r||r.module!=='projectionInvoices'||sid(r.entity_id)!==sid(id)||r.deleted_at!==null||sid(r.data?.id)!==sid(id)||!Number.isSafeInteger(Number(r.revision))||Number(r.revision)<1)throw Error('Nota remota não confirmada.');
+ return r;
+}
+async function paymentPending10000(id,commitToken){
+ if(window.__HLGB_AUTH_READY!==true||typeof window.canOpenPage!=='function'||window.canOpenPage('notas')!==true||typeof window.cloudRequest!=='function')throw Error('Sessão autorizada necessária.');
+ const key='projectionInvoices|'+sid(id);
+ if(state.busy||savesInFlight.has(key))throw Error('Sincronização em andamento. Nenhuma nova operação enviada.');
+ state.busy=true;
+ try{
+  const entries=await combinedEntries(),op=entries[key];
+  if(!op)return {state:'absent'};
+  const p=paymentIntent10000(op);
+  if(!p||!await markAttempt(key,op))return {state:'review',reason:'A pendência não é um recebimento único e verificável. Preservada.'};
+  let remote=await paymentRemote10000(id);
+  const satisfied=equal10000(remote.data,op.data),unchanged=equal10000(remote.data,op.baseData)&&String(remote.updated_at||'')===String(op.baseUpdatedAt||'');
+  if(!satisfied&&!unchanged)return {state:'review',reason:'A nota mudou no servidor. Nenhum valor foi alterado.',fields:[...new Set([...Object.keys(remote.data),...Object.keys(op.baseData)])].filter(k=>!equal10000(remote.data[k],op.baseData[k])).slice(0,20)};
+  const token=JSON.stringify([sid(op.opId),exactData(op.data),exactData(op.baseData),sid(op.baseUpdatedAt)]);
+  if(!commitToken)return {state:'ready',payment:p,token,alreadySaved:satisfied};
+  if(token!==commitToken||!await markAttempt(key,op))return {state:'review',reason:'A pendência mudou. Confira novamente.'};
+  if(!satisfied){
+   if(typeof window.hlgbRecordRpcSave!=='function'||typeof window.hlgbRecordCanWrite!=='function'||!window.hlgbRecordCanWrite('projectionInvoices'))throw Error('Gravação autorizada indisponível.');
+   let result;try{result=await saveWithTimeout(window.hlgbRecordRpcSave,['projectionInvoices',sid(id),clone(op.data),Number(remote.revision),false],key)}catch(e){state.lastError=sid(e?.message||e)}
+   remote=await paymentRemote10000(id);
+   if(!equal10000(remote.data,op.data))return {state:'review',reason:result?.applied===false?'Conflito com outra sessão. Pendência preservada.':'Envio sem confirmação exata. Pendência preservada.'};
+  }
+  // Store exact operation and remote revision as evidence before removing only matching copies.
+  if(!await markAttempt(key,op))return {state:'review',reason:'A nota está na nuvem, mas a pendência local mudou. Preservada.'};
+  const archiveKey='hlgb_durable_wal_archive_v1',archive=JSON.parse(localStorage.getItem(archiveKey)||'[]');
+  if(!Array.isArray(archive))throw Error('Arquivo de evidências local indisponível.');
+  archive.push({...clone(op),reconciledAt:new Date().toISOString(),serverUpdatedAt:remote.updated_at,serverRevision:remote.revision,verifiedBy:'exact-record-readback',applied:true});
+  localStorage.setItem(archiveKey,JSON.stringify(archive.slice(-250)));
+  if(!await confirmRemove(key,op))return {state:'review',reason:'Recebimento confirmado, mas a fila local mudou. Não repita o pagamento.'};
+  await window.hlgbWalIdbGuard9536?.probe?.();
+  try{window.hlgbApplyRecordRow?.(remote)}catch(_){}
+  return {state:'confirmed',payment:p,record:remote.data};
+ }finally{state.busy=false}
+}
 function stamp(){try{const cur=parseFloat(String(window.HLGB_RELEASE_VERSION||'0'))||0;if(cur<94.38){window.HLGB_RELEASE_VERSION=V;const el=document.querySelector('#appShell .logo small');if(el)el.textContent='v'+V}}catch(e){}}
 let intervalId=null;
 function bridgeActive(){return !!window.hlgbWalReplayBridge9332}
@@ -179,7 +236,7 @@ function boot(){
 }
 function tryBoot(){if(state.booted)return true;if(loggedIn())return boot();return false}
 function payrollMonthGuardReady(){return !!window.HLGB_PAYROLL_MONTH_WAL_9334}
-window.hlgbWalConfirmedReplay9333={version:V,state,run,boot,tryBoot,routeReplayAllowed9966,pending:()=>Object.keys(readWal().entries||{}).length,timeoutMs:SAVE_TIMEOUT_MS,payrollMonthGuardReady};
+window.hlgbWalConfirmedReplay9333={version:V,state,run,boot,tryBoot,routeReplayAllowed9966,paymentIntent10000,paymentPending10000,pending:()=>Object.keys(readWal().entries||{}).length,timeoutMs:SAVE_TIMEOUT_MS,payrollMonthGuardReady};
 if(!delegatedScheduler){
  window.addEventListener('online',()=>{tryBoot();run('online',true).catch(()=>{})});
  window.addEventListener('focus',()=>{tryBoot();run('focus',false).catch(()=>{})});
