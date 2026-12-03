@@ -15669,6 +15669,8 @@ function hlgb942HubState(text,kind='ok'){
 
 async function hlgb942FullCloudRefresh(reason='manual',force=false){
   hlgb942EnsureModules();
+  // A autoridade atual já trata login, foco e visibilidade. Não duplicar a carga ampla.
+  if(['boot','focus','visible'].includes(reason)&&typeof window.hlgbSyncRecovery9301?.incrementalSync==='function'&&typeof window.hlgbSyncRecovery9301?.fullSync==='function')return false;
   const now=Date.now();
   if(hlgb942Refreshing)return false;
   if(!force&&now-hlgb942LastFullRefresh<12000)return true;
