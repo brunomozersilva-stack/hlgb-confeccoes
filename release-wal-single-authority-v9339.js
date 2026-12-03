@@ -25,8 +25,9 @@ function sameProductionReplacement(remote,pending){
  const critical=['op','product','client','color','size','planned','done','stage','productionLocationId','factionId','date','assignmentSource'];
  return critical.every(k=>sameScalar(remote?.[k],pending?.[k]));
 }
-function readWal(){try{const w=JSON.parse(localStorage.getItem(WAL_KEY)||'null');return w&&typeof w==='object'?w:null}catch(e){return null}}
+function readWal(strict=false){try{const raw=localStorage.getItem(WAL_KEY);if(raw===null)return {version:1,entries:{}};const w=JSON.parse(raw);if(!w||typeof w!=='object'||!w.entries||typeof w.entries!=='object'||Array.isArray(w.entries))throw Error('WAL local inválida');return w}catch(e){if(strict)throw e;return null}}
 function writeWal(w){try{const entries=w?.entries&&typeof w.entries==='object'?w.entries:{};w.entries=entries;if(Object.keys(entries).length)localStorage.setItem(WAL_KEY,JSON.stringify(w));else localStorage.removeItem(WAL_KEY);return true}catch(e){return false}}
+function actor(){try{return sid(typeof cloudUser!=='undefined'?cloudUser?.id:window.cloudUser?.id??'')}catch(_){return ''}}
 function loggedIn(){try{const l=document.getElementById('loginScreen'),a=document.getElementById('appShell');if(!a)return false;if(l&&getComputedStyle(l).display!=='none')return false;return true}catch(e){return false}}
 function idbAll(){return new Promise(resolve=>{
  const fail=()=>resolve(null);
@@ -42,7 +43,7 @@ function idbAll(){return new Promise(resolve=>{
  }catch(e){try{d.close()}catch(_){}fail()}}
 })}
 function newerWal(a,b){const ta=Date.parse(a?.updatedAt||a?.createdAt||'')||0,tb=Date.parse(b?.updatedAt||b?.createdAt||'')||0;return tb>ta?b:a}
-async function mergedWalEntries(){const w=readWal(),out={...(w?.entries||{})},rows=await idbAll();if(!Array.isArray(rows))throw Error('Leitura IndexedDB indisponível; WAL preservada');for(const e of rows){const key=sid(e?.key);if(!key)continue;out[key]=out[key]?newerWal(out[key],e):e}return out}
+async function mergedWalEntries(){const w=readWal(true),out={...(w?.entries||{})},rows=await idbAll();if(!Array.isArray(rows))throw Error('Leitura IndexedDB indisponível; WAL preservada');for(const e of rows){const key=sid(e?.key);if(!key)throw Error('Operação IndexedDB sem identidade');out[key]=out[key]?newerWal(out[key],e):e}return out}
 /* v94.86: prove full WAL identity again INSIDE the IDB readwrite transaction.
    A matching opId by itself is insufficient if a fresh edit replaced its payload. */
 function exactData(v){
@@ -56,9 +57,10 @@ function sameOperation(current,expected,key){
   sid(current.module)===sid(expected.module)&&sid(current.id)===sid(expected.id)&&
   sid(current.opId)===sid(expected.opId)&&
   (current.deleted===true)===(expected.deleted===true)&&
-  JSON.stringify(exactData(current.data))===JSON.stringify(exactData(expected.data))
+  JSON.stringify(exactData(current.data))===JSON.stringify(exactData(expected.data))&&
+  JSON.stringify(exactData(current.baseData??null))===JSON.stringify(exactData(expected.baseData??null))&&sid(current.baseUpdatedAt)===sid(expected.baseUpdatedAt)
 }
-function idbDeleteSame(key,expected){
+function idbDeleteSame(key,expected,stillAuthorized=()=>true){
  return new Promise(resolve=>{
   if(typeof indexedDB==='undefined'){resolve(false);return}
   let req;try{req=indexedDB.open(DB_NAME)}catch(_){resolve(false);return}
@@ -71,7 +73,7 @@ function idbDeleteSame(key,expected){
     const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE),get=store.get(key);
     let deleted=false;
     get.onsuccess=()=>{
-     if(sameOperation(get.result,expected,key)){store.delete(key);deleted=true}
+     if(stillAuthorized()&&sameOperation(get.result,expected,key)){store.delete(key);deleted=true}
     };
     tx.oncomplete=()=>{db.close();resolve(deleted)};
     tx.onerror=tx.onabort=()=>{db.close();resolve(false)}
@@ -79,10 +81,12 @@ function idbDeleteSame(key,expected){
   }
  })
 }
-async function confirmRemove(key,expected){
+async function confirmRemove(key,expected,stillAuthorized=()=>true){
+ if(!stillAuthorized())return false;
  if(!expected?.opId||!expected?.module||expected.id==null)return false;
- const wal=readWal(),local=wal?.entries?.[key]||null;
+ let wal;try{wal=readWal(true)}catch(_){return false}const local=wal?.entries?.[key]||null;
  const rows=await idbAll();if(!Array.isArray(rows))return false;
+ if(!stillAuthorized())return false;
  const idb=rows.find(x=>sid(x?.key)===sid(key))||null;
  // Existing but divergent copies mean two different intentions: preserve both.
  if(local&&!sameOperation(local,expected,key))return false;
@@ -90,12 +94,14 @@ async function confirmRemove(key,expected){
  if(!local&&!idb)return false;
  let didDelete=false;
  if(idb){
-  if(!await idbDeleteSame(key,expected))return false;
+  if(!await idbDeleteSame(key,expected,stillAuthorized))return false;
   didDelete=true;
  }
  // Re-read localStorage to avoid deleting a later write that arrived during IDB work.
- const fresh=readWal();
+ if(!stillAuthorized())return false;
+ let fresh;try{fresh=readWal(true)}catch(_){return false}
  const cur=fresh?.entries?.[key]||null;
+ if(cur&&!sameOperation(cur,expected,key))return false;
  if(cur&&sameOperation(cur,expected,key)){
   delete fresh.entries[key];
   if(writeWal(fresh))didDelete=true;
@@ -114,7 +120,8 @@ async function equivalentProductionRow(op){
  const matches=out.filter(row=>sid(row.entity_id)!==sid(op.id)&&sameProductionReplacement(row.data,op.data));return matches.length===1?matches[0]:null;
 }
 async function pruneConfirmed(force=false,max=8){
- if(scanBusy||navigator.onLine===false||!loggedIn())return {removed:0,skipped:true};
+ if(scanBusy||navigator.onLine===false||!loggedIn()||window.__HLGB_AUTH_READY!==true)return {removed:0,skipped:true};
+ const owner=actor(),stillAuthorized=()=>window.__HLGB_AUTH_READY===true&&loggedIn()&&actor()===owner&&navigator.onLine!==false;
  const now=Date.now();if(!force&&now-lastScanAt<SCAN_MIN_MS)return {removed:0,throttled:true};
  // Acquire the scan lock before the first await. Fail closed on unavailable storage.
  scanBusy=true;lastScanAt=now;const removed=[],equivalent=[],kept=[],errors=[],unproven=[];
@@ -123,14 +130,14 @@ async function pruneConfirmed(force=false,max=8){
   const items=Object.entries(entries).slice(0,Math.max(1,max));
   if(!items.length){lastConfirmedPruneAt=new Date().toISOString();lastScanResult={removed:0,checked:0};return clone(lastScanResult)}
   for(const [key,op] of items){
-   if(!op?.module||op?.id==null){kept.push(key);continue}
+   if(!stillAuthorized()||!op?.module||op?.id==null){kept.push(key);continue}
    try{
     const row=await cloudRow(op.module,op.id);
     let same=op.deleted===true?!!(row&&row.deleted_at):!!(row&&!row.deleted_at&&sameMeaning(row.data,op.data));
     let replacement=null;
     if(!same&&!row&&sid(op.module)==='production'&&op.deleted!==true){replacement=await equivalentProductionRow(op);same=!!replacement}
     if(same&&sid(op.module)==='routePlans'&&sid(row?.data?.opId||row?.data?.operationId)!==sid(op.opId)){unproven.push({key,reason:'route-content-match-without-remote-operation-receipt'});kept.push(key);continue}
-    if(same&&await confirmRemove(key,op)){removed.push(key);if(replacement){equivalent.push({key,replacementId:sid(replacement.entity_id)});equivalentProductionPruned++}}else kept.push(key);
+    if(same&&stillAuthorized()&&await confirmRemove(key,op,stillAuthorized)){removed.push(key);if(replacement){equivalent.push({key,replacementId:sid(replacement.entity_id)});equivalentProductionPruned++}}else kept.push(key);
    }catch(e){errors.push({key,error:sid(e?.message||e)});kept.push(key)}
   }
   confirmedPruned+=removed.length;lastConfirmedPruneAt=new Date().toISOString();lastScanResult={removed:removed.length,keys:removed,equivalent,checked:items.length,kept,unproven,errors};
@@ -143,18 +150,19 @@ async function pruneConfirmed(force=false,max=8){
 async function pruneConfirmedFor(targets){
  if(window.__HLGB_AUTH_READY!==true||scanBusy||window.hlgbWalConfirmedReplay9333?.state?.busy||navigator.onLine===false||!loggedIn())return {removed:0,skipped:true};
  if(!Array.isArray(targets)||!targets.length||targets.length>501||targets.some(x=>!x||!['factionPayments','hubFinanceEntries'].includes(x.module)||!sid(x.id).trim()))throw Error('Identidades de pagamento inválidas');
+ const owner=actor(),stillAuthorized=()=>window.__HLGB_AUTH_READY===true&&loggedIn()&&actor()===owner&&navigator.onLine!==false&&!window.hlgbWalConfirmedReplay9333?.state?.busy;
  const wanted=new Set(targets.map(x=>x.module+'|'+sid(x.id))),removed=[],kept=[],errors=[];
  scanBusy=true;
  try{
   const items=Object.entries(await mergedWalEntries()).filter(([key])=>wanted.has(key));
   for(const [key,op] of items){
-   if(window.__HLGB_AUTH_READY!==true||window.hlgbWalConfirmedReplay9333?.state?.busy){kept.push(key);continue}
+   if(!stillAuthorized()){kept.push(key);continue}
    if(!op||op.deleted===true||sid(op.key)!==key||op.module+'|'+sid(op.id)!==key||!op.opId||!op.data){kept.push(key);continue}
    try{
     const row=await cloudRow(op.module,op.id);
     // Exact payload match, except the same metadata already ignored by the
     // existing authority. Verify row identity and never release a tombstone.
-    if(window.__HLGB_AUTH_READY===true&&!window.hlgbWalConfirmedReplay9333?.state?.busy&&row&&!row.deleted_at&&sid(row.module)===sid(op.module)&&sid(row.entity_id)===sid(op.id)&&sameMeaning(row.data,op.data)&&await confirmRemove(key,op))removed.push(key);
+    if(stillAuthorized()&&row&&!row.deleted_at&&sid(row.module)===sid(op.module)&&sid(row.entity_id)===sid(op.id)&&sameMeaning(row.data,op.data)&&await confirmRemove(key,op,stillAuthorized))removed.push(key);
     else kept.push(key);
    }catch(e){errors.push({key,error:sid(e?.message||e)});kept.push(key)}
   }

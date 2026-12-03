@@ -11,7 +11,7 @@ const localStorage={getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>sto
 const pending={id:1793032272043,cutId:1793031962977,orderId:1793031962976,productId:1788434159326,op:'PED-1793031962976',product:'Conjunto Gigi',client:'Dell',color:'',size:'',planned:372,done:0,stage:'Aguardando atribuição',productionLocationId:null,factionId:null,date:'2026-10-26',assignmentSource:true,cutProductKey:'1793031962977:1788434159326',cutEffectiveQtyV9240:true};
 const remote={...pending,id:1793032752538,cutEffectiveQtyV9246:true,cutQuantityLinkedV9246:true};
 
-const window={HLGB_RELEASE_VERSION:'93.48',addEventListener(){},hlgb955FlushSilent:async()=>true,hlgbWalConfirmedReplay9333:{version:'93.38',state:{busy:false},run:async()=>true},cloudRequest:async q=>{
+const window={__HLGB_AUTH_READY:true,cloudUser:{id:'actor-a'},HLGB_RELEASE_VERSION:'93.48',addEventListener(){},hlgb955FlushSilent:async()=>true,hlgbWalConfirmedReplay9333:{version:'93.38',state:{busy:false},run:async()=>true},cloudRequest:async q=>{
   if(q.includes('entity_id=eq.1793032272043'))return [];
   if(q.includes('data->>cutProductKey=eq.'))return [{module:'production',entity_id:'1793032752538',data:remote,deleted_at:null,revision:5,updated_at:'2026-10-26T16:26:22Z'}];
   return [];
@@ -62,5 +62,16 @@ store.set('hlgb_durable_wal_v1',JSON.stringify({version:1,entries:{'production|1
   const target=await api.pruneConfirmedFor([{module:'factionPayments',id:'p1'},{module:'factionPayments',id:'p2'}]);
   assert.equal(target.removed,1);assert.equal(queries,2);assert.deepEqual(Object.keys(JSON.parse(store.get('hlgb_durable_wal_v1')).entries).sort(),[b.key,other.key].sort());
   window.__HLGB_AUTH_READY=false;assert.equal((await api.pruneConfirmedFor([{module:'factionPayments',id:'p2'}])).skipped,true);assert.equal(queries,2);
+  window.__HLGB_AUTH_READY=true;
+  const original={...a,baseData:{id:'p1',value:10},baseUpdatedAt:'2026-11-01'};
+  store.set('hlgb_durable_wal_v1',JSON.stringify({entries:{[a.key]:original}}));
+  window.cloudRequest=async()=>{const changed={...original,baseData:{id:'p1',value:20}};store.set('hlgb_durable_wal_v1',JSON.stringify({entries:{[a.key]:changed}}));return [{module:'factionPayments',entity_id:'p1',deleted_at:null,revision:2,data:payment}]};
+  assert.equal((await api.pruneConfirmedFor([{module:'factionPayments',id:'p1'}])).removed,0);
+  assert.equal(JSON.parse(store.get('hlgb_durable_wal_v1')).entries[a.key].baseData.value,20);
+  window.cloudRequest=async()=>{window.cloudUser={id:'actor-b'};return [{module:'factionPayments',entity_id:'p1',deleted_at:null,revision:2,data:payment}]};
+  assert.equal((await api.pruneConfirmedFor([{module:'factionPayments',id:'p1'}])).removed,0);
+  assert(store.has('hlgb_durable_wal_v1'));
+  store.set('hlgb_durable_wal_v1','{broken');let unexpectedReads=0;window.cloudRequest=async()=>{unexpectedReads++;return []};
+  assert.equal((await api.pruneConfirmed(true,8)).removed,0);assert.equal(unexpectedReads,0);assert.equal(store.get('hlgb_durable_wal_v1'),'{broken');
   console.log('OK wal equivalent production and targeted payment proof regression');
 })().catch(err=>{console.error(err);process.exitCode=1});
