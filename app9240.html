@@ -11673,7 +11673,7 @@ function hlgbPendingOpCanReplay917(module,op){
   return true;
 }
 async function hlgbRecordPendingAuthoritativeRows917(){
-  const pending=hlgbRecordPendingRead(),out=[],seen=new Set();
+  const pending=hlgbRecordPendingRead(),out=[],seen=new Set(),paths=[];
   if(!pending?.modules)return out;
   for(const [module,ops] of Object.entries(pending.modules)){
     if(!HLGB_RECORD_MODULES.includes(module)||!Array.isArray(ops))continue;
@@ -11681,10 +11681,21 @@ async function hlgbRecordPendingAuthoritativeRows917(){
       if(!op||op.id==null||op.deleted===true)continue;
       const id=String(op.id),key=module+"::"+id;if(seen.has(key))continue;seen.add(key);
       const path=`hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at,updated_by&module=eq.${encodeURIComponent(module)}&entity_id=eq.${encodeURIComponent(id)}&limit=1`;
+      paths.push(path);
+    }
+  }
+  // Leituras exatas independentes, em lotes limitados. Mantém RLS, ordem e
+  // falha fechada: nenhuma resposta parcial é entregue ao carregador.
+  const concurrency=4;
+  for(let offset=0;offset<paths.length;offset+=concurrency){
+    const batch=await Promise.allSettled(paths.slice(offset,offset+concurrency).map(async path=>{
       const rows=await cloudRequest(path,{method:"GET"});
       if(!Array.isArray(rows))throw new Error("Não foi possível validar uma alteração pendente na nuvem.");
-      if(rows[0])out.push(rows[0]);
-    }
+      return rows[0]||null;
+    }));
+    const failed=batch.find(x=>x.status==="rejected");
+    if(failed)throw failed.reason;
+    for(const item of batch)if(item.value)out.push(item.value);
   }
   return out;
 }
