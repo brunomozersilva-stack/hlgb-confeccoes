@@ -190,3 +190,26 @@ test('while an input is focused, pull still occurs but redraw is deferred',async
  assert.ok(call.includes('defer-render'),'Focused input must prevent screen jumping');
  assert.ok(!call.includes('render'));
 });
+
+
+test('full bundle indexes rows once and hydrates only records needed by the merge',async()=>{
+ const ctx=runtime();let maps=0,hydrated=0;
+ const originalMap=ctx.hlgbRecordLocalMap,originalValue=ctx.hlgbRecordRowValue;
+ ctx.hlgbRecordLocalMap=m=>{maps++;return originalMap(m)};
+ ctx.hlgbRecordRowValue=(row,module)=>{hydrated++;return originalValue(row,module)};
+ ctx.db.orders=[{id:'pending',name:'local draft'},{id:'local-only',name:'new'}];
+ ctx.__storage.set('hlgb_records_pending_v91',JSON.stringify({modules:{orders:[{id:'pending',data:ctx.db.orders[0]}]}}));
+ const rows=[record('products','p',1,{id:'p'}),record('orders','pending',2,{id:'pending',name:'remote'}),
+  record('orders','new',1,{id:'new'}),{...record('orders','deleted',3,{id:'deleted'}),deleted_at:'2026-11-12T00:00:00Z'}];
+ ctx.hlgbRecordLoadDirect=async()=>({modules:['orders','products'],rows,server_time:''});
+ const result=await ctx.hlgbRecordLoadBundle({preserveLocal:true});
+ assert.equal(maps,2,'one local map per readable module');
+ assert.equal(hydrated,2,'do not clone pending remote data or tombstones for UI');
+ assert.deepEqual(Array.from(ctx.db.orders,x=>x.id),['pending','local-only','new']);
+ assert.equal(ctx.db.orders[0].name,'local draft');
+ assert.equal(ctx.hlgbRecordSnapshots.orders.get('pending').data.name,'remote');
+ assert.equal(ctx.hlgbRecordSnapshots.orders.get('deleted').deleted_at,'2026-11-12T00:00:00Z');
+ assert.equal(result.rows.length,4);
+ assert.equal(ctx.db.products[0].id,'p');
+ assert.ok(ctx.__storage.has('hlgb_records_pending_v91'));
+});
