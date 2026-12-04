@@ -18887,14 +18887,14 @@ function missingAction9198(id){
   alert('A função de peças faltantes ainda não carregou. Atualize a página e tente novamente.');
 }
 window.hlgbRegisterFactionMissing9198=missingAction9198;
+function exactFactionAction9198(tr,action){const ids=new Set();for(const b of tr.querySelectorAll('button[onclick]')){const m=String(b.getAttribute('onclick')||'').match(/^\s*(editFaction|registerFactionDelivery935)\((\d+)\)\s*;?\s*$/);if(m&&m[1]===action)ids.add(m[2])}if(ids.size!==1)return null;const id=[...ids][0],matches=(db.factions||[]).filter(f=>String(f.id)===id);return matches.length===1?matches[0]:null}
 function addMissingButtonsToMain9198(){
   const box=document.getElementById('factionTable');if(!box||document.hidden||window.__HLGB_AUTH_READY!==true||!box.closest('.page.active')||!canOpenPage(box.closest('.page').id))return;
-  const rows=[...box.querySelectorAll('tr')].filter(tr=>tr.querySelector('td')),factions=(db.factions||[]);
-  rows.forEach((tr,i)=>{
+  if(typeof window.hlgbRepairMainFactionTable10004==='function')return window.hlgbRepairMainFactionTable10004();
+  const rows=[...box.querySelectorAll('tr')].filter(tr=>tr.querySelector('td'));
+  rows.forEach(tr=>{
     if(tr.querySelector('.hlgb9198-faction-missing'))return;
-    let id=null,edit=[...tr.querySelectorAll('button')].find(b=>/editFaction\(\d+\)/.test(String(b.getAttribute('onclick')||'')));
-    if(edit){let m=String(edit.getAttribute('onclick')||'').match(/editFaction\((\d+)\)/);if(m)id=m[1]}
-    if(!id&&factions[i])id=factions[i].id;if(!id)return;
+    const f=exactFactionAction9198(tr,'editFaction');if(!f)return;const id=f.id;
     const cell=tr.lastElementChild;if(!cell)return;
     const b=document.createElement('button');b.type='button';b.className='secondary hlgb9198-faction-missing';b.textContent='⚠️ Registrar falta';b.onclick=()=>missingAction9198(id);cell.insertBefore(b,cell.firstChild);cell.insertBefore(document.createTextNode(' '),b.nextSibling);
   });
@@ -18907,9 +18907,9 @@ function factionDeliveryOrder9198(){
 }
 function addMissingButtonsToDelivery9198(){
   const box=document.getElementById('factionDeliveryTable935');if(!box||document.hidden||window.__HLGB_AUTH_READY!==true||!box.closest('.page.active')||!canOpenPage(box.closest('.page').id))return;
-  const rows=[...box.querySelectorAll('tr')].filter(tr=>tr.querySelector('td')),arr=factionDeliveryOrder9198();
-  rows.forEach((tr,i)=>{
-    const f=arr[i];if(!f||tr.querySelector('.hlgb9198-delivery-missing'))return;
+  const rows=[...box.querySelectorAll('tr')].filter(tr=>tr.querySelector('td'));
+  rows.forEach(tr=>{
+    const f=exactFactionAction9198(tr,'registerFactionDelivery935');if(!f||tr.querySelector('.hlgb9198-delivery-missing'))return;
     const available=Math.max(0,q9198(f.sent)-q9198(f.done)-q9198(f.defects)-q9198(f.waste)),cell=tr.lastElementChild;if(!cell)return;
     const b=document.createElement('button');b.type='button';b.className='secondary hlgb9198-delivery-missing';b.textContent='⚠️ Registrar falta';b.style.marginLeft='5px';b.disabled=available<=0;b.title=available>0?'Registrar peças que não voltaram da facção':'Não há saldo livre para registrar falta';b.onclick=()=>missingAction9198(f.id);cell.appendChild(b);
   });

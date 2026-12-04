@@ -36,15 +36,9 @@ function exactMissing(id){
   return fn(String(f.id));
 }
 function idFromRow(tr){
-  if(!tr)return null;
-  const marked=tr.querySelector('[data-faction-id]');if(marked?.dataset?.factionId&&getFaction(marked.dataset.factionId))return marked.dataset.factionId;
-  for(const b of tr.querySelectorAll('button[onclick]')){
-    const s=String(b.getAttribute('onclick')||'');
-    let m=s.match(/registerFactionDelivery935\((\d+)\)/);if(m&&getFaction(m[1]))return m[1];
-    m=s.match(/editFaction\((\d+)\)/);if(m&&getFaction(m[1]))return m[1];
-    m=s.match(/hlgbRegisterFactionMissing(?:9197|9198)\((\d+)\)/);if(m&&getFaction(m[1]))return m[1];
-  }
-  return null;
+ if(!tr)return null;
+ const ids=new Set();for(const b of tr.querySelectorAll('button[onclick]')){const m=String(b.getAttribute('onclick')||'').match(/^\s*(?:registerFactionDelivery935|editFaction)\((\d+)\)\s*;?\s*$/);if(m)ids.add(m[1])}
+ if(ids.size!==1)return null;const id=[...ids][0];return getFaction(id)?id:null;
 }
 function repairMainFactionTable(){
   const root=document.getElementById('factionTable');if(!root)return;
@@ -64,6 +58,7 @@ function repairMainFactionTable(){
     cell.insertBefore(b,cell.firstChild);cell.insertBefore(document.createTextNode(' '),b.nextSibling);
   });
 }
+window.hlgbRepairMainFactionTable10004=repairMainFactionTable;
 function renderFactionDeliveryExact(){
   const el=document.getElementById('factionDeliveryTable935');if(!el)return;
   const list=arr('factions').filter(f=>q(f.sent)>0).slice().sort((a,b)=>{
