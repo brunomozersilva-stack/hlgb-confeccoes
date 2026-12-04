@@ -213,3 +213,32 @@ test('full bundle indexes rows once and hydrates only records needed by the merg
  assert.equal(ctx.db.products[0].id,'p');
  assert.ok(ctx.__storage.has('hlgb_records_pending_v91'));
 });
+
+test('pending authoritative reads use at most four parallel GETs, preserve order and reject partial batches',async()=>{
+ const ctx=runtime();
+ vm.runInContext(grab('async function hlgbRecordPendingAuthoritativeRows917(){','async function hlgbRecordLoadDirect('),ctx);
+ ctx.__storage.set('hlgb_records_pending_v91',JSON.stringify({modules:{
+  orders:[...Array.from({length:9},(_,i)=>({id:String(i)})),{id:'0'},{id:'deleted-local',deleted:true}],
+  finance:[{id:'a,b'},{id:'missing'}],unknown:[{id:'excluded'}]
+ }}));
+ let running=0,peak=0,reads=[];
+ ctx.cloudRequest=async(path,options)=>{
+  assert.equal(options.method,'GET');reads.push(path);running++;peak=Math.max(peak,running);
+  await Promise.resolve();running--;
+  const id=decodeURIComponent(path.match(/entity_id=eq\.([^&]+)/)[1]);
+  return id==='missing'?[]:[{entity_id:id,deleted_at:id==='0'?'2026-11-12':null}];
+ };
+ const rows=await ctx.hlgbRecordPendingAuthoritativeRows917();
+ assert.equal(peak,4);assert.equal(reads.length,11);
+ assert.deepEqual(Array.from(rows,x=>x.entity_id),['0','1','2','3','4','5','6','7','8','a,b']);
+ assert.equal(rows[0].deleted_at,'2026-11-12');
+ assert.ok(reads.some(x=>x.includes('entity_id=eq.a%2Cb')));
+ let attempted=0,settled=0;
+ ctx.cloudRequest=async path=>{attempted++;await Promise.resolve();settled++;if(path.includes('entity_id=eq.1&'))throw Error('Network failure');return []};
+ await assert.rejects(()=>ctx.hlgbRecordPendingAuthoritativeRows917(),/Network failure/);
+ assert.equal(attempted,4);assert.equal(settled,4);
+ assert.ok(ctx.__storage.has('hlgb_records_pending_v91'));
+ ctx.__storage.delete('hlgb_records_pending_v91');
+ assert.equal((await ctx.hlgbRecordPendingAuthoritativeRows917()).length,0);
+ assert.equal(attempted,4);
+});
