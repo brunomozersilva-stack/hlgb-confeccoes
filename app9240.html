@@ -11770,21 +11770,27 @@ async function hlgbRecordLoadBundle({preserveLocal=false,since=null}={}){
   const rows=Array.isArray(bundle.rows)?bundle.rows:[];
   readable.forEach(m=>hlgbRecordReadable.add(String(m)));
   if(!since){
+    // Indexa o pacote uma vez; a ordem original dentro de cada módulo é preservada.
+    const rowsByModule=new Map();
+    for(const row of rows){
+      const key=String(row?.module||"");
+      if(!rowsByModule.has(key))rowsByModule.set(key,[]);
+      rowsByModule.get(key).push(row);
+    }
     for(const module of readable){
-      const moduleRows=rows.filter(r=>String(r?.module||"")===String(module));
+      const moduleRows=rowsByModule.get(String(module))||[];
       const pending9535=hlgbRecordPendingIdentitySet9535();
       const currentLocal=hlgbRecordLocalMap(module);
       const protectLocal9535=[...currentLocal.keys()].some(id=>pending9535.has(String(module)+"::"+String(id)));
       hlgbRecordSnapshotRows(module,moduleRows);
-      const remoteActive=moduleRows.filter(r=>!r.deleted_at).map(r=>hlgbRecordRowValue(r,module));
       if(!preserveLocal&&!protectLocal9535){
-        db[module]=remoteActive;
+        db[module]=moduleRows.filter(r=>!r.deleted_at).map(r=>hlgbRecordRowValue(r,module));
       }else{
         // HLGB v91.28 AUTHORITATIVE RECORD MERGE
         // Old versions could keep the legacy/local list (for example 44 products),
         // advance the cloud cursor to the newest timestamp and therefore never add
         // the missing records. Merge the full server snapshot before advancing.
-        const local=hlgbRecordLocalMap(module);
+        const local=currentLocal;
         const pendingNow=hlgbRecordPendingRead();
         const pendingOps=Array.isArray(pendingNow?.modules?.[module])?pendingNow.modules[module]:[];
         const pendingIds=new Set(pendingOps.filter(op=>op&&op.deleted!==true).map(op=>String(op.id)));
