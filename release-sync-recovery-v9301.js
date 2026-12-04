@@ -88,6 +88,22 @@ function redrawCurrent(){
  const fn=window[map[p]];if(typeof fn==='function'){try{fn();return true}catch(e){console.warn('[HLGB sync '+V+'] redraw',p,e)}}
  return false;
 }
+// Usa a mesma proteção de formulário da leitura incremental. A sincronização
+// continua imediatamente; somente a atualização visual é encaminhada ao guard.
+function redrawAfterFullSync(){
+ if(document.visibilityState==='hidden'||!loggedIn())return false;
+ if(userEditing()){
+  try{
+   if(typeof window.hlgbRenderIncomingRecord==='function'){
+    window.hlgbRenderIncomingRecord('');return false;
+   }
+   // No runtime legado, o focusout consome este sinal; não redesenhar a ficha.
+   if(typeof cloudRemoteUpdatePending!=='undefined')cloudRemoteUpdatePending=true;
+  }catch(e){console.warn('[HLGB sync '+V+'] defer full redraw',e)}
+  return false;
+ }
+ return redrawCurrent();
+}
 async function ensureSession(){
  if(!navigator.onLine)return false;
  const f=sessionFn();if(typeof f==='function'){try{await Promise.race([Promise.resolve(f(false)),wait(10000)])}catch(e){console.warn('[HLGB sync '+V+'] sessão',e)}}
@@ -160,7 +176,7 @@ async function fullSync(reason='manual',force=false){
    lastCloudVerify=Date.now();rememberAutomaticVerification(out,requestToken);
    const cursor=resetCursorFromSnapshots();
    restartRealtimeIfNeeded(realtimeState()!=='SUBSCRIBED');
-   redrawCurrent();
+   redrawAfterFullSync();
    lastFull=Date.now();lastIncremental=lastFull;
    const p=pendingCounts();
    lastResult={ok:pendingConfirmed(p),kind:'full',reason,at:new Date().toISOString(),cursor,rows:Array.isArray(out?.rows)?out.rows.length:null,flush,pending:p,realtime:realtimeState(),needPrime};
