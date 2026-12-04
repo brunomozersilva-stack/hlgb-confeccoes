@@ -34,7 +34,7 @@ function scanSyntax(){
   .filter(p=>/\.(?:js|cjs|mjs)$/.test(p)&&!/(^|\/)(?:node_modules|vendor|dist|build)\//.test(p)).sort();
  const errors=[];let bytes=0;
  for(const path of files){
-  if(!existsSync(path))continue;
+  if(!existsSync(path)){errors.push({file:path,reason:'Arquivo rastreado ausente'});continue;}
   bytes+=statSync(path).size;
   const p=spawnSync(process.execPath,['--check',path],{cwd:root,encoding:'utf8',timeout:9000,maxBuffer:1048576});
   if(p.status!==0||p.error)errors.push({file:path,reason:errMessage(p)});
@@ -56,7 +56,7 @@ async function github(path){
  }finally{clearTimeout(tm)}
 }
 async function remote(){
- const state={status:'not_checked',publishedSha:null,publishedMatchesCommit:null,failedCI:[],completedCI:0};
+ const state={status:'not_checked',publishedSha:null,publishedMatchesCommit:null,failedCI:[],completedCI:0,approvedCI:0,cancelledCI:0,inconclusiveCI:0,pendingCI:0,observedCI:0,ciWindowTruncated:null,allRequiredChecksVerified:false};
  // PRs run against a temporary merge SHA; they are not published yet.
  // Do not announce a false deploy mismatch before merge.
  if(process.env.GITHUB_EVENT_NAME==='pull_request'){
@@ -65,20 +65,34 @@ async function remote(){
  }
  try{
   const [a,b]=await Promise.all([
-   github('/repos/'+repo+'/actions/runs?event=dynamic&per_page=20'),
-   github('/repos/'+repo+'/actions/runs?branch=main&per_page=100')
+   github('/repos/'+repo+'/actions/runs?branch=main&event=dynamic&per_page=100'),
+   github('/repos/'+repo+'/actions/runs?branch=main&head_sha='+encodeURIComponent(sha)+'&per_page=100')
   ]);
-  const published=(a.workflow_runs||[]).find(x=>x.name==='pages build and deployment'&&x.conclusion==='success');
+  if(!Array.isArray(a.workflow_runs)||!Array.isArray(b.workflow_runs))throw Error('Resposta GitHub incompleta');
+  const published=a.workflow_runs.filter(x=>x.head_branch==='main'&&x.name==='pages build and deployment'&&x.status==='completed'&&x.conclusion==='success')
+   .sort((x,y)=>String(y.created_at||'').localeCompare(String(x.created_at||'')))[0];
   state.publishedSha=published?.head_sha||null;
-  state.publishedMatchesCommit=!!published&&state.publishedSha===sha;
-  const runs=(b.workflow_runs||[]).filter(x=>x.head_sha===sha&&x.status==='completed'
-   &&x.name!=='HLGB Hourly Health Monitor v95.38');
-  state.completedCI=runs.length;
-  state.failedCI=runs.filter(x=>x.conclusion==='failure')
-   .map(x=>({name:x.name,url:x.html_url})).slice(0,20);
+  state.publishedMatchesCommit=published?state.publishedSha===sha:null;
+  const byId=new Map();
+  for(const x of b.workflow_runs){
+   if(x.head_sha!==sha||x.head_branch!=='main'||!Number.isSafeInteger(x.id)||x.name==='HLGB Hourly Health Monitor v95.38'||x.name==='pages build and deployment')continue;
+   const previous=byId.get(x.id);
+   if(!previous||Number(x.run_attempt||1)>Number(previous.run_attempt||1)||Number(x.run_attempt||1)===Number(previous.run_attempt||1)&&String(x.updated_at||'')>String(previous.updated_at||''))byId.set(x.id,x);
+  }
+  const runs=[...byId.values()],completed=runs.filter(x=>x.status==='completed'),failed=completed.filter(x=>x.conclusion==='failure');
+  state.observedCI=runs.length;
+  state.completedCI=completed.length;
+  state.approvedCI=completed.filter(x=>x.conclusion==='success').length;
+  state.cancelledCI=completed.filter(x=>x.conclusion==='cancelled').length;
+  state.inconclusiveCI=completed.length-state.approvedCI-state.cancelledCI-failed.length;
+  state.pendingCI=runs.length-completed.length;
+  state.ciWindowTruncated=!Number.isSafeInteger(b.total_count)||b.total_count>b.workflow_runs.length;
+  state.failedCI=failed.map(x=>({name:x.name,url:x.html_url})).slice(0,20);
   state.status='checked';
-  if(!state.publishedMatchesCommit)findings.push({severity:'warning',category:'deploy',name:'Published SHA differs from main'});
-  if(state.failedCI.length)findings.push({severity:'warning',category:'ci',name:'Failing CI checks for this commit',count:state.failedCI.length});
+  if(state.publishedMatchesCommit!==true)findings.push({severity:'warning',category:'deploy',name:state.publishedMatchesCommit===null?'Published SHA not verified':'Published SHA differs from monitored commit'});
+  if(failed.length)findings.push({severity:'warning',category:'ci',name:'Failing CI checks for this commit',count:failed.length});
+  if(state.cancelledCI||state.inconclusiveCI||state.pendingCI)findings.push({severity:'warning',category:'ci',name:'CI executions without approval',count:state.cancelledCI+state.inconclusiveCI+state.pendingCI});
+  if(!runs.length||state.ciWindowTruncated)findings.push({severity:'warning',category:'ci',name:'CI coverage incomplete or unknown'});
  }catch(e){state.status='unknown';state.error=clean(e.message);findings.push({
   severity:'warning',category:'github',name:'Cannot verify deployed SHA and CI',detail:state.error});}
  return state;
@@ -93,6 +107,7 @@ function markdown(report){
  'Código: **'+report.codeStatus+'**',
  'Publicação: **'+(report.remote.publishedMatchesCommit===true?'Mesmo commit':report.remote.publishedMatchesCommit===false?'Commit diferente':'Não comprovada')+'**',
  'Safari ↔ Chrome reais: **NÃO TESTADO POR ESTE MONITOR**','',
+ 'CI consultado: '+(report.remote.status==='checked'?(report.remote.approvedCI+' aprovados / '+report.remote.cancelledCI+' cancelados / '+report.remote.inconclusiveCI+' inconclusivos / '+report.remote.pendingCI+' em andamento; cobertura de todos os checks obrigatórios não comprovada'):'não comprovado'),' ',
  '## Verificações','| Verificação | Resultado | Detalhe |','|---|---|---|',
  ...report.checks.map(row),'','## Alertas',
  ...(report.findings.length?report.findings.map(f=>'- **'+f.severity+'** '+f.name+(f.detail?' — '+f.detail:'')+(f.count?' ('+f.count+')':'')):['_Nenhum nas verificações executadas._']),
@@ -108,7 +123,7 @@ scanSyntax();
 for(const p of ['tests/safari-chrome-sync-v9535.cjs','tests/orders-cloud-visibility-v9537.cjs',
  'tests/wal-replay-idb-confirmation-v9469.cjs']){
  if(existsSync(p))check(p,['--test',p],45000);
- else findings.push({severity:'warning',category:'missing',name:'Missing test file',detail:p});
+ else {checks.push({name:p,ok:false,detail:'Arquivo de teste obrigatório ausente',durationMs:0});findings.push({severity:'error',category:'missing',name:'Missing test file',detail:p});}
 }
 const signals=await remote();
 const result={
