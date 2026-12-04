@@ -69,12 +69,35 @@ function installBootstrapSingleFlight9927(){
  wrapped.__hlgbBootstrapSingleFlight9927=true;wrapped.__original=f;
  window.hlgbEnsureRecordsOnlineAfterLogin=wrapped;return true;
 }
+/* Coalesce only identical, overlapping pre-interface core loads. A completed
+   promise is never cached; different preservation modes and sessions stay separate. */
+const coreFlightsBoot=new Map();
+const coreBootStats={joined:0,started:0};
+function installCoreBootstrapSingleFlight(){
+ const f=window.hlgbLoadNormalizedCore;
+ if(typeof f!=='function'||chainHasMarker(f,'__hlgbCoreBootstrapSingleFlight'))return false;
+ const wrapped=function(opts){
+  const identity=bootstrapIdentity9927();
+  if(authReady()||!identity||arguments.length>1||opts!=null&&(typeof opts!=='object'||Array.isArray(opts)||Object.keys(opts).some(k=>k!=='preserveLocal')))return f.apply(this,arguments);
+  const mode=!!opts?.preserveLocal,key=mode?'preserve':'replace';
+  const active=coreFlightsBoot.get(key);
+  if(active&&active.owner===identity.owner&&active.token===identity.token&&active.source===f){coreBootStats.joined++;return active.promise}
+  const flight={...identity,source:f,promise:null},self=this,args=arguments;
+  coreBootStats.started++;
+  // Call the existing authority without changing its load/merge options.
+  flight.promise=Promise.resolve().then(()=>f.apply(self,args)).finally(()=>{if(coreFlightsBoot.get(key)===flight)coreFlightsBoot.delete(key)});
+  coreFlightsBoot.set(key,flight);return flight.promise;
+ };
+ wrapped.__hlgbCoreBootstrapSingleFlight=true;wrapped.__original=f;
+ window.hlgbLoadNormalizedCore=wrapped;return true;
+}
 function installEarlyBootGuards(){
  /* Leituras de registros são permitidas durante cloudRestoreStoredAuth -> cloudRefreshSession -> cloudLoad.
     __HLGB_AUTH_READY só é marcado depois que esses dados foram carregados e a interface pode ser exibida.
     Portanto, bloquear hlgbLoadNormalizedCore/hlgbRecordLoadBundle aqui quebraria a restauração e o login manual. */
  installEarlyGuard('syncFinalizedCutsToProduction','cut-sync');
  installBootstrapSingleFlight9927();
+ installCoreBootstrapSingleFlight();
  return true;
 }
 function maintainEarlyBootGuard(){
@@ -145,7 +168,7 @@ function installSaveGuard(){
 }
 function status(){
  const cutViewBlocked=Number(window.__HLGB_PREAUTH_CUT_BLOCKED_9397||0);
- return {version:V,patch:PATCH,authority:authority.size,guarded,lastRefresh,lastRepair,lastIds,online:navigator.onLine,earlyBoot:{installs:earlyGuardInstalls,blockedPreAuthLoads,blockedPreAuthCutSync:cutViewBlocked+blockedPreAuthCutSync,lastInstall:lastEarlyGuard,loadCoreGuarded:false,loadBundleGuarded:false,cutSyncGuarded:chainHasMarker(window.syncFinalizedCutsToProduction,'__hlgb9306EarlyBoot'),sessionRestoreLoadsAllowed:true,watchActive:!!earlyGuardWatchTimer,watchTicks:earlyGuardWatchTicks,watchStartedAt:earlyGuardWatchStartedAt},cloudPolicy:{authorityMinMs:AUTHORITY_MIN_MS,lastAuthorityAttempt,skippedPrimaryBusy,skippedThrottle,refreshing}}
+ return {version:V,patch:PATCH,authority:authority.size,guarded,lastRefresh,lastRepair,lastIds,online:navigator.onLine,earlyBoot:{installs:earlyGuardInstalls,blockedPreAuthLoads,blockedPreAuthCutSync:cutViewBlocked+blockedPreAuthCutSync,lastInstall:lastEarlyGuard,loadCoreGuarded:false,coreSingleFlight:chainHasMarker(window.hlgbLoadNormalizedCore,'__hlgbCoreBootstrapSingleFlight'),coreSingleFlightStats:{...coreBootStats},loadBundleGuarded:false,cutSyncGuarded:chainHasMarker(window.syncFinalizedCutsToProduction,'__hlgb9306EarlyBoot'),sessionRestoreLoadsAllowed:true,watchActive:!!earlyGuardWatchTimer,watchTicks:earlyGuardWatchTicks,watchStartedAt:earlyGuardWatchStartedAt},cloudPolicy:{authorityMinMs:AUTHORITY_MIN_MS,lastAuthorityAttempt,skippedPrimaryBusy,skippedThrottle,refreshing}}
 }
 function scheduleAuthority(reason,delay=2500,force=false){setTimeout(()=>refreshAuthority(reason,force).catch(()=>{}),delay)}
 async function boot(){
