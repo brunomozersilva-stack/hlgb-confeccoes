@@ -242,3 +242,31 @@ test('pending authoritative reads use at most four parallel GETs, preserve order
  assert.equal((await ctx.hlgbRecordPendingAuthoritativeRows917()).length,0);
  assert.equal(attempted,4);
 });
+
+test('full recovery continues cloud reads without replacing an active form',async()=>{
+ const {ctx,call}=syncRecoveryRuntime(true);
+ await ctx.hlgbSyncRecovery9301.fullSync('manual',true);
+ assert.ok(call.some(x=>x.load),'full read must still happen');
+ assert.ok(call.includes('defer-render'),'full refresh must use existing incoming render guard');
+ assert.ok(!call.includes('render'));
+ assert.equal(ctx.hlgbSyncRecovery9301.status().lastResult.kind,'full');
+});
+test('a form focused during a full cloud read is also protected',async()=>{
+ const {ctx,call}=syncRecoveryRuntime(false);
+ const original=ctx.hlgbRecordLoadBundle;
+ ctx.hlgbRecordLoadBundle=async opts=>{
+  const out=await original(opts);
+  ctx.document.activeElement={tagName:'TEXTAREA',id:'draft',closest:()=>ctx.document.getElementById('appShell')};
+  return out;
+ };
+ await ctx.hlgbSyncRecovery9301.fullSync('login',true);
+ assert.ok(call.includes('defer-render'));
+ assert.ok(!call.includes('render'));
+});
+test('full recovery still redraws the active page when no form is being edited',async()=>{
+ const {ctx,call}=syncRecoveryRuntime(false);
+ await ctx.hlgbSyncRecovery9301.fullSync('manual',true);
+ assert.ok(call.some(x=>x.load));
+ assert.ok(call.includes('render'));
+ assert.ok(!call.includes('defer-render'));
+});
