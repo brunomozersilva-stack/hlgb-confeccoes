@@ -34,8 +34,9 @@ test('boot loads integrity guard exactly once and before other optional modules'
  assert(loader.trim().startsWith(name),'guard must run before any other optional module');
 });
 test('inline emergency protection also works when optional JS fails to load',()=>{
- const match=router.match(/const hlgbInlineSafety9597=("(?:\\.|[^"\\])*");const inj=/);
- assert(match,'inline fallback must run before optional script fetches');
+ const match=router.match(/const hlgbInlineSafety9597=("(?:\\.|[^"\\])*");/);
+ assert(match,'inline fallback must be defined');
+ assert.match(router,/const inj=hlgbInlineSafety9597\+dossierConfig9893\+personnelConfig9906\+appendFiles\.map\(notesScript9999\)/,'inline protection executes before optional scripts');
  const tag=JSON.parse(match[1]);
  assert.match(tag,/^<script>/);
  const js=tag.slice('<script>'.length,-'</script>'.length);

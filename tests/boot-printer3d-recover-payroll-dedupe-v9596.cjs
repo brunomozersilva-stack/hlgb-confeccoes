@@ -50,15 +50,15 @@ test('idempotent when both 3D APIs already present',()=>{
  assert.equal(x.scripts.length,0);
 });
 test('loader conditionally avoids a second payroll guard script',()=>{
- const start=loader.indexOf('const payrollGuardInBase=');
- const end=loader.indexOf('const bootCompleted=',start);
+ const start=loader.indexOf('const payrollGuardInBase='),end=loader.indexOf('function lazyPersonnel9906(',start);
  assert(start>0&&end>start,'dedupe must be in canonical HTML router');
  const snippet=loader.slice(start,end);
  const files=['release-payroll-reliable-save-guard-v9344.js','release-printer3d-module-recovery-v9596.js'];
  function evalIt(h){
-  const res=vm.runInNewContext('(function(){const ts=1;const assetKey9987='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';const files='+JSON.stringify(files)+';const h='+JSON.stringify(h)+';'+snippet+';return {payrollGuardInBase,appendFiles,inj}})()');
-  return res;
+  const res=new Function('h','files',snippet+';return {payrollGuardInBase,appendFiles}')(h,files);
+  return {...res,inj:res.appendFiles.join(' ')};
  }
+ assert.match(loader,/const inj=hlgbInlineSafety9597\+dossierConfig9893\+personnelConfig9906\+appendFiles\.map\(notesScript9999\)/);
  const base='<script src="./release-payroll-reliable-save-guard-v9344.js?fresh=old"></script>';
  const duplicate=evalIt(base);
  assert.equal(duplicate.payrollGuardInBase,true);

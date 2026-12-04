@@ -4199,7 +4199,7 @@ if(id==="estoque")renderStock();
 if(id==="inventarioBens")renderAssets();
 if(id==="funcionarios")renderEmployees();
 if(id==="exFuncionarios")renderFormerEmployees();
-if(id==="folhaPagamento")renderPayroll();if(id==="producao")renderProductionHub();
+if(id==="folhaPagamento"){renderPayroll();renderEmployeeAdvances();renderTerminations();}if(id==="producao")renderProductionHub();
 auditAction("Acessou tela",id);
 ensurePageSyncButtons();
 }
@@ -4615,7 +4615,7 @@ function hlgbLowMemoryRenderNowV9240(){
   case 'compras': R('renderPurchases');break;
   case 'funcionarios': R('renderEmployees');break;
   case 'exFuncionarios': R('renderFormerEmployees');break;
-  case 'folhaPagamento': R('renderPayroll');break;
+  case 'folhaPagamento': R('renderPayroll');R('renderEmployeeAdvances');R('renderTerminations');break;
   case 'faltas': R('renderMissingPieces');break;
   case 'devolucoesDefeitos': R('renderDefectReturns');break;
   case 'inventarioBens': R('renderAssets');break;
@@ -12935,7 +12935,7 @@ function renderDefectReturns(){if(document.hidden||!document.getElementById("dev
 
 // Integra novos módulos ao carregamento geral sem quebrar versões anteriores.
 const _v8946RenderAll=renderAll;
-renderAll=function(){_v8946RenderAll();ensureV8946Data();renderEmployeeAdvances();renderAssets();renderStock();renderTerminations();renderDefectReturns();updateOwnerSecurityVisibility();};
+renderAll=function(){ensureV8946Data();_v8946RenderAll();updateOwnerSecurityVisibility();};
 
 
 
@@ -14104,7 +14104,7 @@ function hubFinanceManualSync(){alert("O botão de sincronização está prepara
   function boot930(){ensure930();
     if(!document.getElementById('pecasProntas')){let prod=document.getElementById('producao'),sec=document.createElement('section');sec.id='pecasProntas';sec.className='page';sec.innerHTML=`<h1>✅ Peças prontas por confecção</h1><div class="sub">Livro diário independente da produção. Cada lançamento soma a produção da confecção sem criar nota, pedido ou movimentação de estoque.</div><div class="panel"><div class="toolbar" style="align-items:flex-end"><button class="primary" onclick="newFinishedPieces()">+ Lançar peças prontas</button><div class="field"><label>Data</label><input id="finishedPiecesDate" type="date" onchange="renderFinishedPieces()"></div><div class="field"><label>Confecção</label><select id="finishedPiecesLocation" onchange="renderFinishedPieces()"><option value="">Todas</option></select></div><div class="field"><label>Produto</label><input id="finishedPiecesSearch" placeholder="Buscar modelo" oninput="renderFinishedPieces()"></div></div></div><div id="finishedPiecesCards" class="cards"></div><div class="panel"><h2>Produção lançada no dia</h2><div id="finishedPiecesTable"></div></div>`;prod?.after(sec);let navBtn=[...document.querySelectorAll('.nav-group-title')].find(b=>n930(b.textContent).includes('producao'))?.parentElement?.querySelector('.nav-submenu');if(navBtn){let b=document.createElement('button');b.setAttribute('onclick',"page('pecasProntas',this)");b.textContent='Peças prontas';navBtn.insertBefore(b,navBtn.children[1]||null)}}
     let dc=document.getElementById('dailyCutDate')?.closest('.toolbar');if(dc&&!document.getElementById('dailyCutPlanner930')){let b=document.createElement('button');b.id='dailyCutPlanner930';b.type='button';b.className='primary';b.textContent='+ Programar corte';b.onclick=openDailyCutPlanner;dc.appendChild(b);let sub=dc.querySelector('.sub');if(sub)sub.textContent='Programação manual por data e cortador. Um corte só muda de dia quando você alterar a data.'}
-    vacationThirdField930();try{renderEmployeeAdvances()}catch(e){}try{renderOrderNotes()}catch(e){}try{renderCutAssignmentQueue()}catch(e){}
+    vacationThirdField930();if(window.__HLGB_AUTH_READY===true&&!document.hidden){const active=document.querySelector('.page.active')?.id;try{if(active==='folhaPagamento')renderEmployeeAdvances();if(active==='notas')renderOrderNotes();if(active==='corte')renderCutAssignmentQueue()}catch(e){console.warn('[HLGB] atualização da página ativa',e)}}
   }
   setTimeout(boot930,900);window.addEventListener('focus',()=>setTimeout(()=>{try{if(document.querySelector('.page.active')?.id==='pecasProntas')renderFinishedPieces()}catch(e){}},100));
 })();

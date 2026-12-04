@@ -53,7 +53,7 @@ const file={name:'pix_11.pdf',size:pdfBytes.length,arrayBuffer:async()=>pdfBytes
  assert.equal(remote.get('receipts:'+stored.id).file.name,'pix_11.pdf');
  assert.equal((await pdf.list('n1')).length,1);
  assert.equal(db.projectionInvoices[0].receiptPdfV9566,undefined,'PDF must not enlarge canonical note');
- await assert.rejects(()=>pdf.save('n1',{name:'fake.pdf',size:6,arrayBuffer:async()=>Uint8Array.from([1,2,3,4,5,6]).buffer},'1'),/PDF válido/);
+ await assert.rejects(()=>pdf.save('n1',{name:'fake.pdf',size:6,arrayBuffer:async()=>Uint8Array.from([1,2,3,4,5,6]).buffer},'1'),/PDF ou JPEG válido/);
  await assert.rejects(()=>pdf.save('n1',file,'no-receipt'),/não consta/);
  assert.equal(pdf.status().lastReadback.length>0,true);
  w.__HLGB_AUTH_READY=false;
