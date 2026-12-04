@@ -78,7 +78,7 @@ function installCoreBootstrapSingleFlight(){
  if(typeof f!=='function'||chainHasMarker(f,'__hlgbCoreBootstrapSingleFlight'))return false;
  const wrapped=function(opts){
   const identity=bootstrapIdentity9927();
-  if(authReady()||!identity||arguments.length>1||opts!=null&&(typeof opts!=='object'||Array.isArray(opts)||Object.keys(opts).some(k=>k!=='preserveLocal')))return f.apply(this,arguments);
+  if(authReady()||!identity||arguments.length>1||opts===null||opts!==undefined&&(typeof opts!=='object'||Array.isArray(opts)||Object.getPrototypeOf(opts)!==Object.prototype||Object.keys(opts).some(k=>k!=='preserveLocal')||Object.getOwnPropertyDescriptor(opts,'preserveLocal')?.get))return f.apply(this,arguments);
   const mode=!!opts?.preserveLocal,key=mode?'preserve':'replace';
   const active=coreFlightsBoot.get(key);
   if(active&&active.owner===identity.owner&&active.token===identity.token&&active.source===f){coreBootStats.joined++;return active.promise}
