@@ -4589,8 +4589,10 @@ function hlgbLowMemorySafeV9240(name,...args){
 }
 let hlgbLowMemoryTimerV9240=null;
 function hlgbLowMemoryRenderNowV9240(){
+ if(document.hidden||window.__HLGB_AUTH_READY!==true)return false;
  const page=document.querySelector('.page.active');
- const id=page?.id||'dashboard';
+ if(!page||!canOpenPage(page.id))return false;
+ const id=page.id;
  const sep=document.getElementById('separationOrder');
  const keepSep=String(window.__hlgbOpenSeparation9240||sep?.value||'');
  const R=(name,...args)=>hlgbLowMemorySafeV9240(name,...args);
@@ -14436,12 +14438,13 @@ function hubFinanceManualSync(){alert("O botão de sincronização está prepara
   }
 
   function renderReady934(){
-    let el=document.getElementById('readyCutsTable');if(!el)return;
+    let el=document.getElementById('readyCutsTable');if(!el||document.hidden||window.__HLGB_AUTH_READY!==true||!document.getElementById('corte')?.classList.contains('active'))return;
     let rows=unassigned934(),qty=rows.reduce((a,p)=>a+(+p.planned||0),0),value=rows.reduce((a,p)=>{let pr=(db.products||[]).find(x=>+x.id===+p.productId);return a+(+p.planned||0)*(+pr?.price||0)},0);
     let cards=document.getElementById('cutSummaryCards');if(cards){
       let card=[...cards.querySelectorAll('.card')].find(c=>String(c.querySelector('small')?.textContent||'').trim()==='Cortes prontos para produzir');
       if(card){let s=card.querySelector('strong');if(s)s.textContent=qty.toLocaleString('pt-BR')+' peças';let div=[...card.querySelectorAll('div')].find(x=>x!==s);if(div)div.textContent=money(value)}
     }
+    if(el.closest('.panel')?.style.display==='none')return;
     if(!rows.length){el.innerHTML='<div class="empty">Nenhum corte finalizado aguardando atribuição. O que já entrou em produção não aparece mais aqui.</div>';return}
     el.innerHTML=table(['Pedido','Cliente','Modelo','Peças aguardando','Valor','Corte','Cortador','Finalizado','Situação','Prioridade','Ações'],rows.map(p=>{
       let c=(db.cuts||[]).find(x=>+x.id===+p.cutId),o=(db.orders||[]).find(x=>+x.id===+p.orderId),pr=(db.products||[]).find(x=>+x.id===+p.productId),ct=(db.cutters||[]).find(x=>+x.id===+c?.cutterId),model=pr?.name||p.product||c?.product||'Produto',pieces=+p.planned||0;
@@ -17293,19 +17296,27 @@ function renderPlanningResults9176(){
   let rows=planningRows9176().filter(r=>norm9176([r.item.name,r.product?.code,r.product?.reference,r.o.client,displayOrderNumber(r.o),r.o.id,r.stage,r.place].join(' ')).includes(q)).slice(0,150);
   box.innerHTML=rows.length?table(['Pedido','Produto','Cliente','Quantidade','Etapa atual','Local / facção','Previsão'],rows.map(r=>[`<b>#${esc(displayOrderNumber(r.o)||r.o.id)}</b>`,esc(r.item.name),esc(r.item.clientName||r.o.client||'-'),`${qty9176(r.item.qty).toLocaleString('pt-BR')} pç`,`<span class="badge ok stage9176">${esc(r.stage)}</span>`,esc(r.place||'-'),r.date?fmtDate(r.date):'-'])):'<div class="empty">Nenhum produto encontrado no planejamento.</div>';
 }
+function visible9176(id){return window.__HLGB_AUTH_READY===true&&!document.hidden&&document.getElementById(id)?.classList.contains('active')&&canOpenPage(id)}
 function ensurePlanningSearch9176(){
+  if(!visible9176('capacidadeProducao'))return;
   let root=document.getElementById('capacity940Root');if(!root)return;let panel=document.getElementById('planningSearchPanel9176');if(!panel){panel=document.createElement('div');panel.id='planningSearchPanel9176';panel.className='panel';let top=document.getElementById('capTotals9167');if(top)top.insertAdjacentElement('afterend',panel);else root.prepend(panel)}
+  if(panel.querySelector('#planningSearch9176')&&panel.querySelector('#planningResults9176')){renderPlanningResults9176();return}
   panel.innerHTML=`<div class="planning-search9176"><div><h2 style="margin:0 0 4px">🔎 Localizar produto</h2><div class="sub">Busca em todos os pedidos e mostra a etapa atual, mesmo fora da semana selecionada.</div></div><div class="field"><label>Produto, cliente ou nº do pedido</label><input id="planningSearch9176" value="${esc(planningQuery9176)}" placeholder="Ex.: Camisola Liliane" oninput="searchWeeklyPlanning9176()"></div></div><div id="planningResults9176" class="planning-result9176"></div>`;renderPlanningResults9176();
 }
 let factionQuery9176='';
 window.filterFactionChecklists9176=function(){factionQuery9176=document.getElementById('factionChecklistSearch9176')?.value||'';renderFactionChecklists9176()};
 function renderFactionChecklists9176(){
+  if(!visible9176('faccoes'))return;
+  if(typeof window.renderFactionChecklists9198==='function')return window.renderFactionChecklists9198();
   let box=document.getElementById('factionChecklistTable9176');if(!box)return;let q=norm9176(factionQuery9176),rows=(db.materialChecklists||[]).filter(c=>c.destinationType==='F'&&(!q||norm9176([c.destinationName,c.productName,c.status,c.serviceName].join(' ')).includes(q))).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
   box.innerHTML=`<div class="field faction-check-filter9176"><label>Buscar facção ou modelo</label><input id="factionChecklistSearch9176" value="${esc(factionQuery9176)}" placeholder="Ex.: Larissa ou Camisola" oninput="filterFactionChecklists9176()"></div>`+(rows.length?table(['Data','Facção','Modelo','Peças','Conferência','Status','Ações'],rows.map(c=>[c.createdAt?fmtDate(String(c.createdAt).slice(0,10)):'-',esc(c.destinationName||'-'),esc(c.productName||'-'),qty9176(c.qty).toLocaleString('pt-BR'),`${(c.materials||[]).filter(x=>x.checked).length}/${(c.materials||[]).length}`,`<span class="badge ${c.status==='Conferido'?'ok':'warn'}">${esc(c.status||'Pendente')}</span>`,`<button type="button" class="primary" onclick="openMaterialChecklist(${+c.id})">Conferir</button> <button type="button" class="secondary" onclick="printMaterialChecklist(${+c.id})">🖨️ Imprimir folha</button>`])):'<div class="empty">Ainda não há checklist de facção. Ele é criado quando um corte é enviado para uma facção.</div>');
 }
 const oldCapacity9176=window.renderCapacityPlanning;if(typeof oldCapacity9176==='function')window.renderCapacityPlanning=function(){let r=oldCapacity9176.apply(this,arguments);setTimeout(ensurePlanningSearch9176,60);return r};
 const oldFactions9176=window.renderFactions;if(typeof oldFactions9176==='function')window.renderFactions=function(){let r=oldFactions9176.apply(this,arguments);setTimeout(renderFactionChecklists9176,0);return r};
-const oldIncoming9176=window.hlgbRenderIncomingRecord;window.hlgbRenderIncomingRecord=function(module){let r=oldIncoming9176?oldIncoming9176.apply(this,arguments):undefined;if(['orders','products','cuts','separations','production','factions','productionLocations','factionMasters'].includes(module))setTimeout(()=>{ensurePlanningSearch9176();renderFactionChecklists9176()},40);return r};
+let refresh9176=null;
+function scheduleVisible9176(){if(refresh9176!==null||!visible9176('capacidadeProducao')&&!visible9176('faccoes'))return;refresh9176=setTimeout(()=>{refresh9176=null;if(document.querySelector('#modal.show'))return;if(visible9176('capacidadeProducao'))ensurePlanningSearch9176();if(visible9176('faccoes'))renderFactionChecklists9176()},80)}
+window.addEventListener('hlgb:logout',()=>{if(refresh9176!==null)clearTimeout(refresh9176);refresh9176=null;planningQuery9176='';factionQuery9176=''});
+const oldIncoming9176=window.hlgbRenderIncomingRecord;window.hlgbRenderIncomingRecord=function(module){let r=oldIncoming9176?oldIncoming9176.apply(this,arguments):undefined;if(['orders','products','cuts','separations','production','factions','productionLocations','factionMasters'].includes(module))scheduleVisible9176();return r};
 function boot9176(){let logo=document.querySelector('#appShell .logo small');if(logo)logo.textContent=window.hlgbReleaseLabel();if(document.querySelector('.page.active')?.id==='capacidadeProducao')ensurePlanningSearch9176();renderFactionChecklists9176()}
 hlgbAfterLogin(()=>{if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(boot9176,700),{once:true});else setTimeout(boot9176,700);},0);
 })();
@@ -18770,6 +18781,7 @@ window.toggleClosedFactionChecklists9198=function(){
   renderFactionChecklists9198();
 };
 function renderFactionChecklists9198(){
+  if(document.hidden||window.__HLGB_AUTH_READY!==true||!document.getElementById('faccoes')?.classList.contains('active')||!canOpenPage('faccoes'))return;
   const box=document.getElementById('factionChecklistTable9176');if(!box)return;
   // Controles persistentes: nunca substituir o próprio input a cada tecla.
   // O conteúdo da tabela é o único elemento reconstruído durante a busca.
@@ -18876,7 +18888,7 @@ function missingAction9198(id){
 }
 window.hlgbRegisterFactionMissing9198=missingAction9198;
 function addMissingButtonsToMain9198(){
-  const box=document.getElementById('factionTable');if(!box)return;
+  const box=document.getElementById('factionTable');if(!box||document.hidden||window.__HLGB_AUTH_READY!==true||!box.closest('.page.active')||!canOpenPage(box.closest('.page').id))return;
   const rows=[...box.querySelectorAll('tr')].filter(tr=>tr.querySelector('td')),factions=(db.factions||[]);
   rows.forEach((tr,i)=>{
     if(tr.querySelector('.hlgb9198-faction-missing'))return;
@@ -18894,7 +18906,7 @@ function factionDeliveryOrder9198(){
   });
 }
 function addMissingButtonsToDelivery9198(){
-  const box=document.getElementById('factionDeliveryTable935');if(!box)return;
+  const box=document.getElementById('factionDeliveryTable935');if(!box||document.hidden||window.__HLGB_AUTH_READY!==true||!box.closest('.page.active')||!canOpenPage(box.closest('.page').id))return;
   const rows=[...box.querySelectorAll('tr')].filter(tr=>tr.querySelector('td')),arr=factionDeliveryOrder9198();
   rows.forEach((tr,i)=>{
     const f=arr[i];if(!f||tr.querySelector('.hlgb9198-delivery-missing'))return;
@@ -18928,10 +18940,13 @@ if(typeof oldRegisterDelivery9198==='function')window.registerFactionDelivery935
   return r;
 };
 
+let factionRefresh9198=null;
+function scheduleFactionRefresh9198(){if(factionRefresh9198!==null||document.hidden||window.__HLGB_AUTH_READY!==true||!document.getElementById('faccoes')?.classList.contains('active'))return;factionRefresh9198=setTimeout(()=>{factionRefresh9198=null;if(document.querySelector('#modal.show'))return;try{renderFactionChecklists9198();addMissingButtonsToMain9198();addMissingButtonsToDelivery9198()}catch(e){}},130)}
+window.addEventListener('hlgb:logout',()=>{if(factionRefresh9198!==null)clearTimeout(factionRefresh9198);factionRefresh9198=null});
 const oldIncoming9198=window.hlgbRenderIncomingRecord;
 if(typeof oldIncoming9198==='function')window.hlgbRenderIncomingRecord=function(module){
   const r=oldIncoming9198.apply(this,arguments);
-  if(['materialChecklists','factions','production','orders','cuts','products','materials'].includes(module))setTimeout(()=>{try{renderFactionChecklists9198();addMissingButtonsToMain9198();addMissingButtonsToDelivery9198()}catch(e){}},130);
+  if(['materialChecklists','factions','production','orders','cuts','products','materials'].includes(module))scheduleFactionRefresh9198();
   return r;
 };
 function boot9198(){
