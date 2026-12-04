@@ -166,6 +166,18 @@
   return {state:'local-observation',rows,issues:unique(issues)};
  }
  // Prepare a physical return draft from a recorded defect, without writing either record.
+ // Suggest only when a unique destination is supported by exact production identity.
+ function defectDestination(db,orderId,productId,opts={}){
+  if(opts.allowed!==true)return {state:'forbidden',key:''};
+  const oid=sid(orderId),pid=sid(productId);
+  if(!oid||!pid||!Array.isArray(db?.production))return {state:'review',key:''};
+  const orders=uniqueRecords(db.orders).filter(o=>sid(o.id)===oid);
+  if(orders.length!==1||!orderGrade(orders[0]).some(g=>sid(g.productId)===pid))return {state:'review',key:''};
+  const candidates=uniqueRecords(db.production).filter(p=>sid(p.orderId)===oid&&sid(p.productId||p.product_id)===pid&&!['cancelado','cancelada','consolidado'].includes(norm(p.stage||p.status)));
+  const keys=unique(candidates.map(p=>sid(p.factionId)?'F:'+sid(p.factionId):sid(p.productionLocationId)?'L:'+sid(p.productionLocationId):''));
+  if(!candidates.length||keys.length!==1||candidates.some(p=>!sid(p.factionId)&&!sid(p.productionLocationId)))return {state:'review',key:''};
+  return {state:'suggested',key:keys[0]};
+ }
  function defectReturnDraft(db,id,loc,opts={}){
   if(opts.allowed!==true)return {state:'forbidden'};
   const key=sid(id),rows=list(db?.defectReturns).filter(r=>live(r)&&sid(r.id)===key);
@@ -218,5 +230,5 @@ function qualityActivity(db,opts={}){
  totals.rate=!totals.incomplete&&totals.produced>0?100*totals.defects/totals.produced:null;
  return {state:'local-observation',rows,totals,defectRows,issues:[...issues],completeCloud:false};
 }
- return {search,timeline:(db,pid,opts)=>timelineInternal(db,pid,opts),remittances,scopeLegacy,destinationLots,defectReturnDraft,qualityActivity};
+ return {search,timeline:(db,pid,opts)=>timelineInternal(db,pid,opts),remittances,scopeLegacy,destinationLots,defectDestination,defectReturnDraft,qualityActivity};
 })());
