@@ -1,0 +1,20 @@
+HLGB — Auditor noturno (código)
+Gerado: 2026-12-05T02:42:55.600Z
+Commit: 36588a56fd2de1a669a3afc10389bbc6c01f5087
+Resultado: OK
+Testes: 125 | Aprovados: 125 | Falhas: 0
+Duração: 3252 ms
+
+Falhas: nenhuma
+
+Mais lentos:
+- audit-queue-cut-regression.cjs: 52 ms
+- audit-save-transport-v9320.cjs: 52 ms
+- audit-cyrlene-penelope-cut-v9559.cjs: 49 ms
+- audit-launcher-recovery.cjs: 48 ms
+- audit-cut-model-grade-adjust-regression.cjs: 46 ms
+- audit-cut-organization-regression.cjs: 45 ms
+- audit-assistant-query-regression.cjs: 40 ms
+- audit-nightly-failure-detail-regression.cjs: 37 ms
+- audit-note-selection-behavior-regression.cjs: 37 ms
+- audit-assistant-intent-router-v2.cjs: 36 ms

@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "kind": "hlgb-nightly-code-audit",
+  "generatedAt": "2026-12-05T02:42:55.600Z",
+  "startedAt": "2026-12-05T02:42:52.348Z",
+  "source": "github-actions",
+  "repository": "brunomozersilva-stack/hlgb-confeccoes",
+  "commit": "36588a56fd2de1a669a3afc10389bbc6c01f5087",
+  "runId": "47469134642",
+  "runNumber": "2956",
+  "summary": {
+    "status": "ok",
+    "tests": 125,
+    "passed": 125,
+    "failed": 0,
+    "durationMs": 3252
+  },
+  "failures": [],
+  "slowest": [
+    {
+      "test": "audit-queue-cut-regression.cjs",
+      "status": "passed",
+      "durationMs": 52
+    },
+    {
+      "test": "audit-save-transport-v9320.cjs",
+      "status": "passed",
+      "durationMs": 52
+    },
+    {
+      "test": "audit-cyrlene-penelope-cut-v9559.cjs",
+      "status": "passed",
+      "durationMs": 49
+    },
+    {
+      "test": "audit-launcher-recovery.cjs",
+      "status": "passed",
+      "durationMs": 48
+    },
+    {
+      "test": "audit-cut-model-grade-adjust-regression.cjs",
+      "status": "passed",
+      "durationMs": 46
+    },
+    {
+      "test": "audit-cut-organization-regression.cjs",
+      "status": "passed",
+      "durationMs": 45
+    },
+    {
+      "test": "audit-assistant-query-regression.cjs",
+      "status": "passed",
+      "durationMs": 40
+    },
+    {
+      "test": "audit-nightly-failure-detail-regression.cjs",
+      "status": "passed",
+      "durationMs": 37
+    },
+    {
+      "test": "audit-note-selection-behavior-regression.cjs",
+      "status": "passed",
+      "durationMs": 37
+    },
+    {
+      "test": "audit-assistant-intent-router-v2.cjs",
+      "status": "passed",
+      "durationMs": 36
+    }
+  ]
+}
