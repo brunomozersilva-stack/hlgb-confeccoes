@@ -285,6 +285,13 @@ function scheduleFull(reason,delay=80,force=true){
  else scheduledFull={reason,force:!!force};
  resumeScheduledFull(delay);
 }
+// Entrada única para recuperações solicitadas por módulos de gravação.
+// A aceitação indica somente agendamento, nunca confirmação na nuvem.
+function requestRecovery(reason='module',delay=80){
+ if(!loggedIn()||!token())return false;
+ scheduleFull('recovery-'+sid(reason).slice(0,80),delay,true);
+ return true;
+}
 function scheduleCatchup(reason,delay=180){
  if(scheduledFull){catchupCoveredByFull++;resumeScheduledFull();return}
  clearTimeout(retryTimer);retryTimer=setTimeout(()=>{
@@ -308,7 +315,7 @@ function stamp(){try{const cur=Number(window.HLGB_RELEASE_VERSION)||0;if(cur<93.
 function installOverrides(){
  window.hlgb942FullCloudRefresh=(reason='manual',force=false)=>fullSync('v9348-'+reason,!!force);
  try{hlgbPullNormalizedCoreChanges=(force=false)=>incrementalSync(!!force)}catch(e){window.hlgbPullNormalizedCoreChanges=(force=false)=>incrementalSync(!!force)}
- window.hlgbSyncRecovery9301={version:V,run:()=>fullSync('manual',true),fullSync,incrementalSync,ordersPageCatchup,flushOutgoing,status:()=>snapshotState(),quarantine:quarantineHistory,restartRealtime:()=>restartRealtimeIfNeeded(true),pending:pendingCounts};
+ window.hlgbSyncRecovery9301={version:V,run:()=>fullSync('manual',true),fullSync,incrementalSync,ordersPageCatchup,flushOutgoing,requestRecovery,status:()=>snapshotState(),quarantine:quarantineHistory,restartRealtime:()=>restartRealtimeIfNeeded(true),pending:pendingCounts};
  window.HLGB_SYNC_RECOVERY_9301=V;window.HLGB_SYNC_AUTHORITY='realtime-primary-cloud-verified-after-confirmation';
 }
 function boot(){
