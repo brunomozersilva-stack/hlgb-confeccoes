@@ -272,8 +272,10 @@ function resumeScheduledFull(delay=0){
  scheduledFullTimer=setTimeout(()=>{
   scheduledFullTimer=null;
   if(busy||!scheduledFull)return;
+  if(!loggedIn()){scheduledFull=null;return}
+  // Uma aba suspensa não confirma a carga. Retoma no próximo foco/online.
+  if(!navigator.onLine||document.visibilityState==='hidden')return;
   const task=scheduledFull;scheduledFull=null;
-  if(!loggedIn()||!navigator.onLine||document.visibilityState==='hidden')return;
   fullSync(task.reason,task.force).catch(()=>{});
  },delay);
 }
@@ -284,7 +286,7 @@ function scheduleFull(reason,delay=80,force=true){
  resumeScheduledFull(delay);
 }
 function scheduleCatchup(reason,delay=180){
- if(scheduledFull){catchupCoveredByFull++;return}
+ if(scheduledFull){catchupCoveredByFull++;resumeScheduledFull();return}
  clearTimeout(retryTimer);retryTimer=setTimeout(()=>{
   retryTimer=null;
   if(scheduledFull){catchupCoveredByFull++;return}
