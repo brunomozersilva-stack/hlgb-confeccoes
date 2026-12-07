@@ -15,6 +15,15 @@ const engine=process.env.HLGB_BROWSER==='webkit'?webkit:chromium;
   assert.match(await page.locator('#hubFinanceEntriesTable').innerText(),/Consulta — altere na Folha/);
   assert.equal(await page.evaluate(()=>window.db.hubFinanceEntries[0].value),39637.93,'historic cloud entry not overwritten');
   assert.equal(await page.evaluate(()=>window.__syncWrites),0,'no legacy write');
+  await page.waitForFunction(()=>document.getElementById('hubSearchPanel9248'));
+  await page.locator('#hubSearchName9248').fill('Folha paga');
+  const shortcut=page.getByRole('button',{name:'Abrir Folha da competência'}).first();await shortcut.waitFor();
+  await page.evaluate(()=>window.__allowPayroll=false);
+  await shortcut.click();assert.equal(await page.locator('#payrollMonth').inputValue(),'','revoked permission cannot navigate');
+  await page.evaluate(()=>{window.__allowPayroll=true;window.hlgbRenderHubSearch9248()});
+  await shortcut.click();assert.equal(await page.locator('#payrollMonth').inputValue(),'2026-11');
+  assert(await page.locator('#folhaPagamento').evaluate(e=>e.classList.contains('active')));
+  assert.equal(await page.evaluate(()=>window.__syncWrites),0);
   assert.deepEqual(errors,[],'no browser script errors');
   console.log('PASS v95.15 '+engine.name()+': historical week unchanged, new payment in correct week, financial records untouched');
  }finally{await browser.close()}

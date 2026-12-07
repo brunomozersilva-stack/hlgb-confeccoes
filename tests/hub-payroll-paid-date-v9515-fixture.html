@@ -1,7 +1,7 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HLGB Hub — teste isolado</title></head>
-<body><label>Semana <input type="date" id="hubFinanceWeek" value="2026-11-05"></label><div id="hubFinanceEntriesTable"></div>
+<body><label>Semana <input type="date" id="hubFinanceWeek" value="2026-11-05"></label><div id="hubFinanceiro" class="page active"><div id="hubFinanceEntriesTable"></div></div><div id="folhaPagamento" class="page"><input id="payrollMonth" type="month"></div><nav id="nav"><button data-page="folhaPagamento">Folha</button></nav>
 <script>
-window.__mutations=0;window.__syncWrites=0;
+window.__mutations=0;window.__syncWrites=0;window.__HLGB_AUTH_READY=true;window.__allowPayroll=true;window.canOpenPage=id=>id==='folhaPagamento'&&window.__allowPayroll;window.page=id=>{if(!window.canOpenPage(id))return;document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===id))};window.selectPayrollMonth=m=>{document.getElementById('payrollMonth').value=m};
 window.db={
  hubFinanceEntries:[
  {id:'payroll-month-2026-11',sourceType:'payroll_month',sourceId:'2026-11',date:'2026-11-05',flow:'Saída',status:'Realizado',category:'Funcionários',value:39637.93},
@@ -20,4 +20,4 @@ window.renderHubFinance=()=>{const isCurrent=document.getElementById('hubFinance
  window.__total=Math.round(rows.reduce((x,e)=>x+Number(e.value||0),0)*100)/100;
  box.innerHTML='<table><tbody>'+rows.map(e=>'<tr><td>'+e.description+'</td><td>'+e.value+'</td><td><button onclick="window.__mutations++">Editar</button></td></tr>').join('')+'</tbody></table>';
 };
-</script><script src="../release-hub-payroll-paid-date-v9515.js"></script><script>window.renderHubFinance();document.getElementById('hubFinanceWeek').onchange=window.renderHubFinance;</script></body></html>
+</script><script src="../release-hub-payroll-paid-date-v9515.js"></script><script src="../release-hub-search.js"></script><script>window.renderHubFinance();document.getElementById('hubFinanceWeek').onchange=window.renderHubFinance;</script></body></html>
