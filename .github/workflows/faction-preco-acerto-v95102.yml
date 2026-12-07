@@ -17,6 +17,17 @@ on:
       - 'tests/faction-preco-acerto-unificado-v95102.cjs'
       - 'tests/faction-preco-acerto-v95102-browser.cjs'
       - '.github/workflows/faction-preco-acerto-v95102.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'release-faction-acerto-consolidated-v95102.js'
+      - 'release-faction-payee-settlement-v95104.js'
+      - 'hlgb-modules/financeiro/settlement-history-v9653.js'
+      - 'hlgb-modules/financeiro/settlement-history-view-v9654.js'
+      - 'tests/hlgb-settlement-history-v9653.cjs'
+      - 'tests/hlgb-settlement-history-view-v9654.cjs'
+      - 'tests/faction-preco-acerto-unificado-v95102.cjs'
+      - '.github/workflows/faction-preco-acerto-v95102.yml'
   workflow_dispatch:
 
 permissions:
@@ -46,6 +57,10 @@ jobs:
         run: node --test tests/faction-payee-settlement-v95104.cjs
       - name: Peça sem preço de venda e acerto normal + avulso
         run: node --test tests/faction-preco-acerto-unificado-v95102.cjs
+      - name: Histórico de acertos e recibos semanais
+        run: |
+          node tests/hlgb-settlement-history-v9653.cjs
+          node tests/hlgb-settlement-history-view-v9654.cjs
       - name: Nota — preço da Paula atualizado na nuvem sem alterar pedido
         run: node --test tests/note-price-reconcile-v95103.cjs
       - name: Preservar pagamento avulso, PDF e operações antigas
