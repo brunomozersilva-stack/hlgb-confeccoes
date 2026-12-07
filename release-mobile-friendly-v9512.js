@@ -20,7 +20,7 @@ const css=String.raw`
   #appShell .page :is(.toolbar,.actions,.product-filter-box) > :not(table){min-width:0!important;max-width:100%!important;box-sizing:border-box}
   #appShell .page :is(.field,.search){min-width:0!important;max-width:100%!important;box-sizing:border-box}
   #appShell .page .toolbar > .field,#appShell .page .product-filter-box > .field{flex:1 1 min(100%,180px)}
-  #appShell .page .field :is(input,select,textarea){width:100%;min-width:0!important}
+  #appShell .page .field :is(input:not([type=checkbox]):not([type=radio]),select,textarea){width:100%;min-width:0!important}
   #appShell .page .toolbar > button,#appShell .page .actions > button,#appShell .page .product-filter-box > button{min-width:0!important;max-width:100%!important;overflow-wrap:anywhere;flex-shrink:1;box-sizing:border-box}
   #appShell .page .cards{grid-template-columns:repeat(2,minmax(0,1fr));min-width:0}
   #appShell .page .cards > *{min-width:0;overflow-wrap:anywhere}

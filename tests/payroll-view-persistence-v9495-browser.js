@@ -50,6 +50,15 @@ const engine=process.env.HLGB_BROWSER==='webkit'?webkit:chromium;
   await page.evaluate(()=>{document.getElementById('payrollTable').innerHTML='<div class="payroll-company">External company redraw</div>'});
   await page.waitForFunction(()=>document.querySelector('#payrollTable > [data-hlgb-payroll-view="alpha"]'));
   await proof('alpha');
+  for(const width of [320,390,430,768]){
+   await page.setViewportSize({width,height:780});
+   for(const mode of ['alpha','company']){
+    await page.evaluate(mode=>window.hlgbPayrollView9295.setView(mode),mode);
+    const fit=await page.evaluate(()=>{const host=document.querySelector('#payrollTable .payroll-row-main');const b=host.getBoundingClientRect();return {width:innerWidth,row:b.width,right:b.right,scroll:host.scrollWidth,client:host.clientWidth,actions:[...host.querySelectorAll('button')].map(x=>{const q=x.getBoundingClientRect();return {left:q.left,right:q.right,width:q.width}})}});
+    assert(fit.right<=width+2&&fit.scroll<=fit.client+2,'payroll card overflows '+width+' '+mode+' '+JSON.stringify(fit));
+    assert(fit.actions.length>=4&&fit.actions.every(x=>x.width>0&&x.right<=width+2&&x.left>=-2),'payroll actions clipped '+JSON.stringify(fit));
+   }
+  }
   assert.deepEqual(errors,[],'unexpected browser errors');
   console.log('PASS v94.95 '+(process.env.HLGB_BROWSER||'chromium')+': selection persists A-Z / company through late redraws and confirmed saves');
  }finally{await browser.close()}
