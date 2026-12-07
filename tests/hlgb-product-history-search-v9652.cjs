@@ -32,3 +32,24 @@ const assert=require('node:assert/strict'),api=require('../hlgb-modules/producao
 (function qualityActivity(){const d={production:[{id:'p1',orderId:'o',productId:'p',factionId:'ro',done:100,finishedAt:'2026-12-01'},{id:'p2',orderId:'o',productId:'q',factionId:'ro',done:900,finishedAt:'2026-12-01'},{id:'p3',productId:'p',factionId:'lu',done:200,finishedAt:'2026-12-01'}],defectReturns:[{id:'d1',productId:'p',locationKey:'F:ro',qty:10,correctedQty:3,action:'Enviar para refazer',status:'Em correção',date:'2026-12-02'},{id:'d2',productId:'p',locationKey:'F:ro',qty:5,correctedQty:0,action:'Descartar',status:'Finalizado',date:'2026-12-02'}]};const before=JSON.stringify(d),o={allowed:true,productId:'p',location:'F:ro',from:'2026-12-01',to:'2026-12-31'},r=api.qualityActivity(d,o);assert.equal(r.totals.produced,100);assert.equal(r.totals.defects,15);assert.equal(r.totals.pending,7);assert.equal(r.totals.rate,15);assert.equal(r.rows.length,1);assert.equal(api.qualityActivity(d,{...o,location:'F:other'}).totals.rate,null);assert.equal(api.qualityActivity({...d,production:[...d.production,{id:'unknown',productId:'p',factionId:'ro',done:30}]},o).totals.rate,null);assert.equal(api.qualityActivity({...d,production:[...d.production,{id:'mixed',orderId:'o',factionId:'ro',done:100,finishedAt:'2026-12-01'}]},o).totals.rate,null);assert.equal(api.qualityActivity(d,{...o,allowed:false}).state,'forbidden');assert.equal(api.qualityActivity(d,{...o,from:'2027-01-01'}).state,'invalid-period');assert.equal(JSON.stringify(d),before);console.log('PASS quality scope, unknowns, final defects and period');})();
 
 (function defectDestination(){const db={orders:[{id:'o',grade:[{productId:'p'},{productId:'q'}]}],production:[{id:'1',orderId:'o',productId:'p',factionId:'ro'},{id:'2',orderId:'o',productId:'q',productionLocationId:'internal'},{id:'3',orderId:'o',productId:'p',factionId:'ro',stage:'Cancelado'}]};const opts={allowed:true},before=JSON.stringify(db);assert.equal(api.defectDestination(db,'o','p',opts).key,'F:ro');assert.equal(api.defectDestination(db,'o','q',opts).key,'L:internal');assert.equal(api.defectDestination(db,'o','',opts).state,'review');assert.equal(api.defectDestination(db,'o','other',opts).state,'review');assert.equal(api.defectDestination({...db,production:[...db.production,{id:'4',orderId:'o',productId:'p',factionId:'other'}]},'o','p',opts).key,'');assert.equal(api.defectDestination({...db,production:[...db.production,{id:'5',orderId:'o',productId:'p'}]},'o','p',opts).key,'');assert.equal(api.defectDestination(db,'o','p',{allowed:false}).state,'forbidden');assert.equal(JSON.stringify(db),before);console.log('PASS defect destination exact model and ambiguity protection');})();
+
+(function defectFormScope(){
+ const html=require('node:fs').readFileSync('app9240.html','utf8'),vm=require('node:vm');
+ const p=html.indexOf('function defectScopeLots9985('),q=html.indexOf('function newDefectReturn()',p);
+ assert.ok(p>=0&&q>p);
+ const db={orders:[{id:'1',grade:[{productId:'p'},{productId:'q'}]},{id:'2',grade:[{productId:'q'}]}],
+ products:[{id:'p',name:'Juliana'},{id:'q',name:'Amélia'}],factionMasters:[{id:'ro',name:'Roseli'},{id:'lu',name:'Luana'}],
+ productionLocations:[],factions:[],production:[{id:'pr1',orderId:'1',productId:'p',factionId:'ro',planned:10,done:9},{id:'pr2',orderId:'1',productId:'q',factionId:'lu',planned:20,done:19},{id:'pr3',orderId:'2',productId:'q',factionId:'lu'}]};
+ const before=JSON.stringify(db),elements={defectOrderId:{value:'1'},defectProductId:{value:'q'},defectScopeLocation:{value:'F:ro'},defectScopeInfo:{textContent:''},defectLocation:{value:'',options:[{value:'F:ro'}]}};
+ const ctx={db,window:{HLGBProductHistory9652:api},document:{getElementById:k=>elements[k]},canOpenPage:()=>true,displayOrderNumber:o=>o.id,esc:String};
+ vm.createContext(ctx);vm.runInContext(html.slice(p,q),ctx);ctx.filterDefectOrdersByLocation();
+ assert.match(elements.defectOrderId.innerHTML,/value="1"/);assert.doesNotMatch(elements.defectOrderId.innerHTML,/value="2"/);
+ assert.match(elements.defectProductId.innerHTML,/value="p"/);assert.doesNotMatch(elements.defectProductId.innerHTML,/value="q"/);
+ assert.equal(elements.defectProductId.value,'p');assert.equal(elements.defectLocation.value,'F:ro');
+ elements.defectScopeLocation.value='';ctx.filterDefectOrdersByLocation();
+ assert.match(elements.defectOrderId.innerHTML,/value="2"/);assert.match(elements.defectProductId.innerHTML,/value="q"/);
+ elements.defectScopeLocation.value='F:ro';ctx.window.HLGBProductHistory9652=null;ctx.filterDefectOrdersByLocation();
+ assert.doesNotMatch(elements.defectOrderId.innerHTML,/value="1"/);assert.match(elements.defectScopeInfo.textContent,/Não foi possível/);
+ assert.equal(JSON.stringify(db),before);
+ console.log('PASS defect form: location-first order/model scope, fallback and no database mutation');
+})();
