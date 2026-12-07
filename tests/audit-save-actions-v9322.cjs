@@ -48,3 +48,12 @@ assert(loader.indexOf("'release-hub-editor-v9270.js'")<loader.indexOf("'release-
   assert(del?.applied===true&&deleteCalls===1,'delete path must remain delegated to prior confirmed delete handler');
   console.log('PASS save actions v93.22: Hub edit is local-first, queues once, confirms in cloud, and authoritative editor remains installed.');
 })().catch(e=>{console.error(e);process.exit(1)});
+
+{
+ const start=src.indexOf('function recovery(){'),end=src.indexOf('function clearPendingSpecific',start);
+ assert(start>=0&&end>start);
+ const calls=[],ctx={window:{hlgbSyncRecovery9301:{requestRecovery:(...x)=>calls.push(x)},hlgbSaveTransport9320:{retry:()=>calls.push('duplicate')}},setTimeout:()=>calls.push('timer')};
+ vm.createContext(ctx);vm.runInContext(src.slice(start,end),ctx);ctx.recovery();
+ assert.deepEqual(calls,[['v9322-hub-save',500]]);
+ console.log('PASS Hub legacy recovery delegates a single request to central scheduler.');
+}
