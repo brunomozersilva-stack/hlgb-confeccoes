@@ -72,6 +72,12 @@ function installBootstrapSingleFlight9927(){
 /* Coalesce only identical, overlapping pre-interface core loads. A completed
    promise is never cached; different preservation modes and sessions stay separate. */
 const coreFlightsBoot=new Map();
+let coreProof10004=null,coreProofGeneration10004=0;
+function consumeBootstrapProof10004(){
+ const proof=coreProof10004;coreProof10004=null;const now=Date.now(),identity=bootstrapIdentity9927();
+ return !!(proof&&identity&&proof.owner===identity.owner&&proof.token===identity.token&&now>=proof.at&&now-proof.at<15000&&coreFlightsBoot.size===0&&authReady());
+}
+window.hlgbConsumeBootstrapProof10004=consumeBootstrapProof10004;
 const coreBootStats={joined:0,started:0};
 function installCoreBootstrapSingleFlight(){
  const f=window.hlgbLoadNormalizedCore;
@@ -83,9 +89,12 @@ function installCoreBootstrapSingleFlight(){
   const active=coreFlightsBoot.get(key);
   if(active&&active.owner===identity.owner&&active.token===identity.token&&active.source===f){coreBootStats.joined++;return active.promise}
   const flight={...identity,source:f,promise:null},self=this,args=arguments;
+  const generation=++coreProofGeneration10004;coreProof10004=null;
   coreBootStats.started++;
   // Call the existing authority without changing its load/merge options.
-  flight.promise=Promise.resolve().then(()=>f.apply(self,args)).finally(()=>{if(coreFlightsBoot.get(key)===flight)coreFlightsBoot.delete(key)});
+  flight.promise=Promise.resolve().then(()=>f.apply(self,args)).then(ok=>{
+   const now=bootstrapIdentity9927();if(ok===true&&generation===coreProofGeneration10004&&now?.owner===identity.owner&&now?.token===identity.token&&coreFlightsBoot.size===1&&coreFlightsBoot.get(key)===flight)coreProof10004={...identity,at:Date.now()};return ok;
+  }).finally(()=>{if(coreFlightsBoot.get(key)===flight)coreFlightsBoot.delete(key)});
   coreFlightsBoot.set(key,flight);return flight.promise;
  };
  wrapped.__hlgbCoreBootstrapSingleFlight=true;wrapped.__original=f;

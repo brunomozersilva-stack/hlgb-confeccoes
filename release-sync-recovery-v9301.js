@@ -20,7 +20,7 @@ let busy=false,lastFull=0,lastIncremental=0,lastReason='',lastResult=null;
 let fullTimer=null,incrementalTimer=null,retryTimer=null,maintenanceTimer=null;
 let scheduledFullTimer=null,scheduledFull=null,scheduledFullCoalesced=0,catchupCoveredByFull=0;
 let skippedRealtime=0,flushOnlyRuns=0,lastCloudVerify=0,lastOrdersVerify=0;
-let verifiedAutoToken='',verifiedAutoAt=0,autoCatchupSkipped=0;
+let verifiedAutoToken='',verifiedAutoAt=0,autoCatchupSkipped=0,bootIncremental10004=0,bootFullFallback10004=0;
 function recentAutomaticVerification(now,at,currentToken,verifiedToken,ready,online,visible){return !!(currentToken&&currentToken===verifiedToken&&ready&&online&&visible&&at>0&&now>=at&&now-at<MIN_INCREMENTAL_MS)}
 function rememberAutomaticVerification(out,requestToken){if(Array.isArray(out?.rows)&&requestToken&&token()===requestToken){verifiedAutoToken=requestToken;verifiedAutoAt=Date.now()}}
 function skipRecentAutomatic(){if(!recentAutomaticVerification(Date.now(),verifiedAutoAt,token(),verifiedAutoToken,ready()&&loggedIn(),navigator.onLine,document.visibilityState==='visible'))return false;autoCatchupSkipped++;snapshotState();return true}
@@ -60,7 +60,7 @@ function pendingCounts(){
 function totalPending(){const p=pendingCounts();return p.records+p.wal}
 function pendingConfirmed(p){return p.indexedDbVerified===true&&p.records+p.wal===0}
 function pendingStatus(p){if(!p.indexedDbVerified)setStatus('⚠️ Confirmação incompleta · fila local ainda não verificada','warn');else if(p.records+p.wal)setStatus('⚠️ '+(p.records+p.wal)+' alteração(ões) aguardando confirmação','warn');else setStatus('✅ Online · tudo confirmado na nuvem','ok')}
-function snapshotState(extra={}){const s={version:V,at:new Date().toISOString(),busy,lastFull,lastIncremental,lastReason,lastResult,realtime:realtimeState(),recordReady:ready(),online:navigator.onLine,pending:pendingCounts(),ioPolicy:{fullEveryMs:FULL_EVERY_MS,incrementalEveryMs:INCREMENTAL_EVERY_MS,maintenanceEveryMs:MAINTENANCE_EVERY_MS,minIncrementalMs:MIN_INCREMENTAL_MS,realtimeVerifyEveryMs:REALTIME_VERIFY_EVERY_MS,ordersFullVerifyMinMs:ORDERS_FULL_VERIFY_MIN_MS,overlapMs:OVERLAP_MS,skippedRealtime,flushOnlyRuns,lastCloudVerify,lastOrdersVerify,autoCatchupSkipped,scheduledFullPending:!!scheduledFull,scheduledFullCoalesced,catchupCoveredByFull},...extra};try{localStorage.setItem(STATE_KEY,JSON.stringify(s))}catch(e){}return s}
+function snapshotState(extra={}){const s={version:V,at:new Date().toISOString(),busy,lastFull,lastIncremental,lastReason,lastResult,realtime:realtimeState(),recordReady:ready(),online:navigator.onLine,pending:pendingCounts(),ioPolicy:{fullEveryMs:FULL_EVERY_MS,incrementalEveryMs:INCREMENTAL_EVERY_MS,maintenanceEveryMs:MAINTENANCE_EVERY_MS,minIncrementalMs:MIN_INCREMENTAL_MS,realtimeVerifyEveryMs:REALTIME_VERIFY_EVERY_MS,ordersFullVerifyMinMs:ORDERS_FULL_VERIFY_MIN_MS,overlapMs:OVERLAP_MS,skippedRealtime,flushOnlyRuns,lastCloudVerify,lastOrdersVerify,autoCatchupSkipped,bootIncremental10004,bootFullFallback10004,scheduledFullPending:!!scheduledFull,scheduledFullCoalesced,catchupCoveredByFull},...extra};try{localStorage.setItem(STATE_KEY,JSON.stringify(s))}catch(e){}return s}
 function quarantineHistory(){const x=read(QUAR_KEY,[]);return Array.isArray(x)?x:[]}
 
 /* Filas não confirmadas nunca são removidas por idade. */
@@ -267,6 +267,21 @@ function ordersPageCatchup(reason='open'){
 }
 // Um evento de foco não pode cancelar a conferência completa do login/online.
 // Aguarda o ciclo em andamento sem lançar outra carga simultânea.
+function canUseBootIncremental10004(task,readyState,cursor,online,visible,pending,realtime){
+ return task?.reason==='login'&&task.coalesced!==true&&readyState===true&&Number.isFinite(Date.parse(cursor||''))&&online===true&&visible===true&&pending?.indexedDbVerified===true&&pending.records===0&&pending.wal===0&&realtime==='SUBSCRIBED';
+}
+async function runScheduledFull10004(task){
+ const identity=token();
+ if(canUseBootIncremental10004(task,ready(),currentCursor(),navigator.onLine,document.visibilityState==='visible',pendingCounts(),realtimeState())&&typeof window.hlgbConsumeBootstrapProof10004==='function'&&window.hlgbConsumeBootstrapProof10004()===true){
+  bootIncremental10004++;
+  if(await incrementalSync(true))return true;
+  // Failure, newly pending data or loss of confirmation must still trigger full recovery.
+  if(!identity||token()!==identity||!loggedIn())return false;
+  bootFullFallback10004++;
+  if(busy){scheduleFull('login-incremental-fallback',0,true);return false}
+ }
+ return fullSync(task.reason,task.force);
+}
 function resumeScheduledFull(delay=0){
  if(!scheduledFull||scheduledFullTimer!==null||busy)return;
  scheduledFullTimer=setTimeout(()=>{
@@ -276,12 +291,12 @@ function resumeScheduledFull(delay=0){
   // Uma aba suspensa não confirma a carga. Retoma no próximo foco/online.
   if(!navigator.onLine||document.visibilityState==='hidden')return;
   const task=scheduledFull;scheduledFull=null;
-  fullSync(task.reason,task.force).catch(()=>{});
+  runScheduledFull10004(task).catch(()=>{});
  },delay);
 }
 function scheduleFull(reason,delay=80,force=true){
  clearTimeout(retryTimer);retryTimer=null;
- if(scheduledFull){scheduledFullCoalesced++;scheduledFull.force=scheduledFull.force||force}
+ if(scheduledFull){scheduledFullCoalesced++;scheduledFull.force=scheduledFull.force||force;scheduledFull.coalesced=true;if(reason!=='login')scheduledFull.reason=reason}
  else scheduledFull={reason,force:!!force};
  resumeScheduledFull(delay);
 }
