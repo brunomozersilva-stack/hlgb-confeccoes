@@ -62,9 +62,25 @@ const engine=process.env.HLGB_BROWSER==='webkit'?webkit:chromium;
 
   // Mark paid: use the adjusted net, and still render A-Z.
   await page.evaluate(()=>window.togglePayrollPaid('p-z'));
+  const actual=page.locator('#hlgbPayrollPaidDate10004');
+  assert.match(await actual.inputValue(),/^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(await page.evaluate(()=>window.db.payroll.find(x=>x.id==='p-z').paid),false,'opening payment must not settle it');
+  await actual.fill('2026-10-05');
+  await page.locator('#hlgbPayrollPaidMethod10005').selectOption('Pix');
+  await page.locator('#modal .modalSave').click();
   await page.waitForFunction(()=>window.db.payroll.find(x=>x.id==='p-z').paid);
   const paid=await page.evaluate(()=>window.db.payroll.find(x=>x.id==='p-z').paidValue);
   assert.equal(paid,2070.5);
+  await page.waitForFunction(()=>!document.getElementById('modal').children.length);
+  assert.equal(await page.evaluate(()=>window.db.payroll.find(x=>x.id==='p-z').paidAt),'2026-10-05');
+  await page.evaluate(()=>window.hlgbEditPayrollPaidDate10004('p-z'));
+  assert.equal(await page.locator('#hlgbPayrollPaidDate10004').inputValue(),'2026-10-05');
+  await page.locator('#hlgbPayrollPaidDate10004').fill('2026-10-06');
+  await page.locator('#hlgbPayrollPaidMethod10005').selectOption('Dinheiro');
+  await page.locator('#modal .modalSave').click();
+  await page.waitForFunction(()=>!document.getElementById('modal').children.length);
+  const revised=await page.evaluate(()=>window.db.payroll.find(x=>x.id==='p-z'));
+  assert.equal(revised.paidValue,2070.5);assert.equal(revised.paidAt,'2026-10-06');assert.equal(revised.paymentMethod,'Dinheiro');
   assert.deepEqual((await state()).names,['Ana','Zuleica']);
 
   // Clearing the optional override returns to the original fare/day/absence rule.
