@@ -48,4 +48,6 @@ jobs:
       - name: Verify responsive navigation and table layout
         env:
           HLGB_BROWSER: ${{ matrix.browser }}
-        run: node tests/mobile-friendly-v9512-browser.js
+        run: |
+          node tests/mobile-friendly-v9512-browser.js
+          node tests/mobile-friendly-v9512-commercial-markup.cjs
