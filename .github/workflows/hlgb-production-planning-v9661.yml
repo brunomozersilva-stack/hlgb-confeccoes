@@ -19,6 +19,7 @@ on:
       - 'hlgb-modules/producao/remnant-cloud-v9971.js'
       - 'tests/hlgb-joint-lot-cloud-v9970.cjs'
       - 'tests/hlgb-remnant-cloud-v9971.cjs'
+      - 'tests/hlgb-production-planning-v9661*'
       - '.github/workflows/hlgb-production-planning-v9661.yml'
   workflow_dispatch:
 permissions:
