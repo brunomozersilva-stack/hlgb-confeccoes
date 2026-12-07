@@ -106,25 +106,34 @@ function pendingCounts(){
 function userEditing(){
  try{if(document.querySelector('#modal.show'))return true;const a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/i.test(a.tagName)&&a.closest?.('#appShell'))}catch(e){return false}
 }
-let retryTimer=null;
+let retryTimer=null,automaticRecoveryDelegated=0,manualRecoveryScheduled=0;
 function scheduleRecovery(reason='transport',delay=500){
  clearTimeout(retryTimer);retryTimer=setTimeout(async()=>{
   retryTimer=null;installCloudTransport();installRealtimeSingleton();
   if(navigator.onLine===false||userEditing()||pendingCounts().total===0)return;
   try{
    const r=window.hlgbSyncRecovery9301;
+   // Login, foco, online e visibilidade já são tratados pela autoridade central.
+   // O watchdog de transporte não deve iniciar uma segunda conferência completa.
+   if(typeof r?.requestRecovery==='function'){
+    if(['login','boot','late-boot','focus','visible','online'].includes(reason)){automaticRecoveryDelegated++;return}
+    if(r.requestRecovery('v9320-'+reason,80)===true){manualRecoveryScheduled++;return}
+    return;
+   }
+   // Compatibilidade com versões antigas sem entrada central de agendamento.
    if(r?.status?.()?.busy)return;
    if(typeof r?.fullSync==='function')await r.fullSync('v9320-'+reason,true);
    else if(typeof window.hlgb955FlushSilent==='function')await window.hlgb955FlushSilent();
   }catch(e){lastError=sid(e?.message||e);console.warn('[HLGB '+V+'] recuperação',reason,e)}
  },Math.max(80,+delay||500));
 }
-function status(){return {version:V,installed:chainHas9934(window.cloudRequest,'__hlgb9320'),installs,transportTimeouts,lastTimeout,lastError,lastInstall,timeoutMs:configuredTimeout(),pending:pendingCounts(),realtimeSingleton:{patch:REALTIME_SINGLETON_PATCH,installed:!!window.supabase?.createClient?.__hlgbRealtimeSingleton9376,installs:realtimeSingletonInstalls,creates:realtimeClientCreates,reuses:realtimeClientReuses,storageKey:REALTIME_STORAGE_KEY,lastInstall:lastRealtimeSingletonInstall}}}
+function status(){return {version:V,installed:chainHas9934(window.cloudRequest,'__hlgb9320'),installs,transportTimeouts,lastTimeout,lastError,lastInstall,timeoutMs:configuredTimeout(),automaticRecoveryDelegated,manualRecoveryScheduled,pending:pendingCounts(),realtimeSingleton:{patch:REALTIME_SINGLETON_PATCH,installed:!!window.supabase?.createClient?.__hlgbRealtimeSingleton9376,installs:realtimeSingletonInstalls,creates:realtimeClientCreates,reuses:realtimeClientReuses,storageKey:REALTIME_STORAGE_KEY,lastInstall:lastRealtimeSingletonInstall}}}
 function boot(){
  installCloudTransport();installRealtimeSingleton();
  // Reinstala somente se algum módulo antigo substituir cloudRequest depois. Também
  // aguarda o carregamento assíncrono do supabase-js antes do primeiro Realtime.
  setInterval(()=>{installCloudTransport();installRealtimeSingleton()},1200);
+ window.addEventListener('hlgb:logout',()=>{clearTimeout(retryTimer);retryTimer=null});
  window.addEventListener('online',()=>scheduleRecovery('online',250));
  window.addEventListener('focus',()=>scheduleRecovery('focus',350));
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleRecovery('visible',350)});
