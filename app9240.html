@@ -11606,10 +11606,11 @@ function hlgbRecordSnapshotRows(module,rows){
 }
 function hlgbRecordPendingRead(){try{return JSON.parse(localStorage.getItem(HLGB_RECORD_PENDING_KEY)||"null")}catch(e){return null}}
 // Unifica identidades pendentes normalizadas e WAL durável, sem modificar a fila.
-function hlgbRecordPendingIdentitySet9535(){
+function hlgbRecordPendingIdentitySet9535(pendingSnapshot){
  const ids=new Set();
  try{
-  const p=hlgbRecordPendingRead();
+  // A chamada externa sem argumento continua consultando a fila atual.
+  const p=arguments.length?pendingSnapshot:hlgbRecordPendingRead();
   for(const [module,ops] of Object.entries(p?.modules||{})){
    if(!Array.isArray(ops))continue;
    for(const op of ops)if(op?.id!=null)ids.add(String(module)+"::"+String(op.id));
@@ -11795,7 +11796,10 @@ async function hlgbRecordLoadBundle({preserveLocal=false,since=null}={}){
     }
     for(const module of readable){
       const moduleRows=rowsByModule.get(String(module))||[];
-      const pending9535=hlgbRecordPendingIdentitySet9535();
+      // Uma única leitura da fila normalizada por módulo; identidades e
+      // restaurações explícitas usam o mesmo snapshot síncrono.
+      const pendingNow=hlgbRecordPendingRead();
+      const pending9535=hlgbRecordPendingIdentitySet9535(pendingNow);
       const currentLocal=hlgbRecordLocalMap(module);
       const protectLocal9535=[...currentLocal.keys()].some(id=>pending9535.has(String(module)+"::"+String(id)));
       hlgbRecordSnapshotRows(module,moduleRows);
@@ -11807,7 +11811,6 @@ async function hlgbRecordLoadBundle({preserveLocal=false,since=null}={}){
         // advance the cloud cursor to the newest timestamp and therefore never add
         // the missing records. Merge the full server snapshot before advancing.
         const local=currentLocal;
-        const pendingNow=hlgbRecordPendingRead();
         const pendingOps=Array.isArray(pendingNow?.modules?.[module])?pendingNow.modules[module]:[];
         const pendingIds=new Set(pendingOps.filter(op=>op&&op.deleted!==true).map(op=>String(op.id)));
         for(const key of pending9535)if(key.startsWith(String(module)+"::"))
