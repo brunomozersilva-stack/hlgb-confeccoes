@@ -45,3 +45,25 @@ assert(Number(manifest.version)>=93.20,'canonical manifest must publish v93.20 o
   assert.equal(context.hlgbSaveTransport9320.status().transportTimeouts,1,'timeout counter not updated');
   console.log('PASS save transport v93.20: stalled cloud request is aborted, lock can unwind, fast requests still work.');
 })().catch(e=>{console.error(e);process.exit(1)});
+
+(async()=>{
+ const start=src.indexOf('let retryTimer=null,'),end=src.indexOf('function status()',start);
+ assert(start>=0&&end>start);
+ const tasks=new Map(),calls=[];let seq=0;
+ const ctx={window:{},navigator:{onLine:true},setTimeout(fn){tasks.set(++seq,fn);return seq},clearTimeout:id=>tasks.delete(id),
+  installCloudTransport(){},installRealtimeSingleton(){},pendingCounts:()=>({total:1}),userEditing:()=>false,
+  sid:String,console,V:'test',lastError:''};
+ vm.createContext(ctx);vm.runInContext(src.slice(start,end),ctx);
+ const drain=async()=>{for(const [id,fn] of [...tasks])if(tasks.delete(id))await fn()};
+ ctx.window.hlgbSyncRecovery9301={requestRecovery:(...a)=>{calls.push(a);return true},fullSync:()=>{throw Error('duplicate full sync')}};
+ for(const reason of ['login','boot','late-boot','focus','visible','online'])ctx.scheduleRecovery(reason);
+ assert.equal(tasks.size,0);assert.equal(calls.length,0);
+ ctx.scheduleRecovery('manual');ctx.scheduleRecovery('focus');await drain();
+ assert.deepEqual(calls,[['v9320-manual',80]]);
+ ctx.window.hlgbSyncRecovery9301={status:()=>({busy:false}),fullSync:async(...a)=>calls.push(a)};
+ ctx.scheduleRecovery('online');await drain();
+ assert.deepEqual(calls[1],['v9320-online',true]);
+ delete ctx.window.hlgbSyncRecovery9301;ctx.window.hlgb955FlushSilent=async()=>calls.push('legacy');
+ ctx.scheduleRecovery('focus');await drain();assert.equal(calls[2],'legacy');
+ console.log('PASS central recovery scheduling: automatic events do not duplicate or cancel manual retry; legacy fallback retained.');
+})().catch(e=>{console.error(e);process.exit(1)});
