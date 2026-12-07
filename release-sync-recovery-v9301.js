@@ -296,7 +296,7 @@ function resumeScheduledFull(delay=0){
 }
 function scheduleFull(reason,delay=80,force=true){
  clearTimeout(retryTimer);retryTimer=null;
- if(scheduledFull){scheduledFullCoalesced++;scheduledFull.force=scheduledFull.force||force;scheduledFull.coalesced=true;if(reason!=='login')scheduledFull.reason=reason}
+ if(scheduledFull){scheduledFullCoalesced++;scheduledFull.force=scheduledFull.force||force;scheduledFull.coalesced=true}
  else scheduledFull={reason,force:!!force};
  resumeScheduledFull(delay);
 }

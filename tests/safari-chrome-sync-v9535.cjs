@@ -331,11 +331,11 @@ test('full merge reads the normalized queue once per module and preserves explic
 });
 
 function schedulerRuntime(){
- const start=recovery.indexOf('function resumeScheduledFull('),end=recovery.indexOf('function installOrdersOpenCatchup(',start);
+ const start=recovery.indexOf('function canUseBootIncremental10004('),end=recovery.indexOf('function installOrdersOpenCatchup(',start);
  assert.ok(start>=0&&end>start);
  const tasks=new Map(),calls=[];let id=0;
  const ctx={scheduledFullTimer:null,scheduledFull:null,scheduledFullCoalesced:0,catchupCoveredByFull:0,retryTimer:null,busy:false,lastReason:'',
-  navigator:{onLine:true},document:{visibilityState:'visible'},loggedIn:()=>true,
+  navigator:{onLine:true},document:{visibilityState:'visible'},loggedIn:()=>true,token:()=> 'synthetic-token',ready:()=>true,currentCursor:()=>'2026-12-07T12:00:00Z',pendingCounts:()=>({indexedDbVerified:false,records:0,wal:0}),realtimeState:()=> 'SUBSCRIBED',window:{},
   setTimeout(fn){tasks.set(++id,fn);return id},clearTimeout(i){tasks.delete(i)},
   fullSync:async(reason,force)=>calls.push([reason,force]),activePage:()=>'',skipRecentAutomatic:()=>false,
   incrementalSync:async()=>calls.push(['incremental'])};
