@@ -89,3 +89,20 @@ const assert=require('node:assert/strict');const api=require('../hlgb-modules/fi
 })();
 
 (function legacyPendingIdentity9960(){const rows=[{id:1,flow:'Saída',status:'Previsto',date:'2026-11-30',category:'Matéria-prima',value:100},{id:2,flow:'Entrada',status:'Previsto',date:'2026-11-30',category:'Vendas',value:200},{id:3,flow:'Saída',status:'Previsto',date:'2026-11-30',category:'Frete',value:300,tombstone:true}],ctx={authenticated:true,financeAllowed:true,payrollAggregateAllowed:true,db:{hubFinanceEntries:rows,payroll:[]},paidDateApi:{rows:a=>a}},o={asOf:'2026-11-23',targetDate:'2026-11-30'};const x=api.inspect({...ctx,pendingEvidence:{state:'observed',ids:['hubFinanceEntries|1','hubFinanceEntries::1','hubFinanceEntries|missing']}},o);assert.equal(x.pendingEvidence.state,'observed');assert.equal(x.pendingEvidence.excludedCount,2);assert.equal(x.observations.length,1);assert.equal(x.observations[0].category,'Vendas');assert.ok(x.issues.some(x=>x.reason==='pending-source-not-loaded'));assert.equal(x.plannerObligations.entries.length,1);const y=api.inspect({...ctx,pendingEvidence:{state:'observed',ids:['bad']}},o);assert.equal(y.pendingEvidence.state,'incomplete');assert.ok(y.issues.some(x=>x.reason==='pending-identity-unreadable'));})();
+
+(function monthlyAndDebt(){
+ const assert=require('node:assert/strict'),api=require('../hlgb-modules/financeiro/hub-intelligence-adapter-v9633.js');
+ const row=(id,flow,status,day,value,extra={})=>({id,flow,status,date:day,realizedAt:status==='Realizado'?day:'',value,category:'Teste',...extra});
+ const rows=[row('a','Saída','Realizado','2026-12-02',100),row('b','Saída','Previsto','2026-12-20',200),row('c','Entrada','Realizado','2026-12-05',150),row('d','Entrada','Previsto','2026-12-25',50),row('e','Entrada','Previsto','2026-12-03',10),row('f','Saída','Previsto','2026-11-30',40),row('g','Saída','Previsto','2026-12-10',999,{pendingSync:true}),row('h','Saída','Realizado','2026-11-20',75)];
+ const before=JSON.stringify(rows);
+ const out=api.inspect({authenticated:true,financeAllowed:true,payrollAggregateAllowed:true,db:{hubFinanceEntries:rows,payroll:[]},paidDateApi:{rows:a=>a}},{asOf:'2026-12-07',targetDate:'2026-12-07',month:'2026-12',reservePercent:10});
+ const m=out.monthly;assert.equal(m.expenses,30000);assert.equal(m.target,33000);assert.equal(m.received,15000);assert.equal(m.remaining,18000);assert.equal(m.gapAfterExpected,13000);assert.equal(m.overdueIn,1000);assert.equal(m.priorOverdueOut,4000);assert.equal(m.remainingDays,25);assert.equal(m.weeks.reduce((n,w)=>n+w.remainingTarget,0),m.remaining);assert.equal(m.weeks.reduce((n,w)=>n+w.expenses,0),m.expenses);assert.equal(JSON.stringify(rows),before);
+ const c={allowed:true,suppliers:[{id:'s',name:'Fornecedor teste'}],purchases:[{id:'p1',supplierId:'s',invoiceNumber:'1',total:100.01,status:'Pendente'},{id:'p2',supplierId:'s',invoiceNumber:'2',total:100,paid:20,status:'Parcial'},{id:'p3',supplierId:'s',invoiceNumber:'3',total:100,status:'Pago'},{id:'p4',supplierId:'other',invoiceNumber:'4',total:100,status:'Pendente'}],debts:[],transactions:[],pendingEvidence:{state:'observed',ids:[]}};
+ const old=JSON.stringify(c),i={supplierId:'s',frequency:'monthly',installments:3,firstDate:'2027-01-31'},p=api.supplierPlan(c,i);
+ assert.equal(p.balance,18001);assert.equal(p.gross,20001);assert.equal(p.paid,2000);assert.equal(p.notes.length,2);assert.deepEqual(p.schedule.map(x=>x.date),['2027-01-31','2027-02-28','2027-03-31']);assert.equal(p.schedule.reduce((n,x)=>n+x.amount,0),p.balance);assert.equal(p.canPublish,false);assert.equal(JSON.stringify(c),old);
+ assert.equal(api.supplierPlan({...c,allowed:false},i).state,'unavailable');
+ assert.equal(api.supplierPlan({...c,pendingEvidence:{state:'observed',ids:['purchases::p1']}},i).balance,8000);
+ assert.equal(api.supplierPlan({...c,debts:[{id:'d',supplierId:'s'}]},i).existingDebt,true);
+ assert.equal(api.supplierPlan(c,{...i,frequency:'fortnightly'}).schedule[1].date,'2027-02-14');
+ console.log('PASS Hub Geral: monthly coverage, reserve, calendar weeks, overdue and supplier schedule without writes');
+})();
