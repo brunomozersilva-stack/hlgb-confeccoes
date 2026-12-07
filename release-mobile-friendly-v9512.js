@@ -38,6 +38,9 @@ const css=String.raw`
   #modal .modalbox :is(input,select,textarea,button){min-width:0!important;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
   #modal .modalbox :is(input,select,textarea){font-size:16px!important}
   #modal .modalbox button{white-space:normal;min-height:42px}
+  #hlgbHubEditor9270 :is(input,select,textarea){font-size:16px!important;min-width:0!important;max-width:100%}
+  #hlgbHubEditor9270 button{min-height:42px;white-space:normal}
+  #hlgbHubEditor9270{max-height:calc(100dvh - 64px)!important;box-sizing:border-box!important}
   :is(#hlgbFullCutChecklist9820,#hlgbJointSimulation9837){box-sizing:border-box!important;max-width:calc(100vw - 20px)!important;max-height:calc(100dvh - 20px)!important;overscroll-behavior:contain;overflow:auto!important}
   :is(#hlgbFullCutChecklist9820,#hlgbJointSimulation9837) :is(fieldset,details,label,.toolbar){min-width:0!important;max-width:100%;box-sizing:border-box}
   :is(#hlgbFullCutChecklist9820,#hlgbJointSimulation9837) :is(input,select,textarea,button){max-width:100%!important;min-width:0!important;box-sizing:border-box;font-size:16px}
@@ -45,7 +48,14 @@ const css=String.raw`
   #appShell .page fieldset{min-inline-size:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
   #appShell .page fieldset > label{display:block;max-width:100%;min-width:0}
 
-  #modal .modalbox table{display:block;max-width:100%;overflow-x:auto}
+  #modal .modalbox table{display:block;min-width:0!important;width:100%!important;max-width:100%;overflow-x:auto}
+  #modal .modalbox :is(th,td){min-width:74px;overflow-wrap:anywhere}
+  #appShell .page :is(.panel,.card,.grid,.form-grid,.cards)>*{min-width:0;max-width:100%;box-sizing:border-box}
+  #appShell .page :is(.panel,.card) :is(img,svg,canvas,video){max-width:100%;height:auto}
+  #appShell .page .separation-row{grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;max-width:100%;box-sizing:border-box}
+  #appShell .page .separation-row :is(.sep-main-text,.sep-status,.sep-action){min-width:0;max-width:100%;overflow-wrap:anywhere}
+  #appShell .page .separation-row .sep-action{grid-column:1/-1;grid-row:auto}
+  @media(max-width:360px){#appShell .page .cards{grid-template-columns:minmax(0,1fr)}#appShell .page .separation-row{grid-template-columns:minmax(0,1fr)}}
   /* Account for both nav and assistant; don't hide controls or change their handlers. */
   #appShell main{padding-bottom:calc(164px + env(safe-area-inset-bottom))!important}
   #hlgbAssistantMobileFab9250{box-sizing:border-box;max-width:calc(100vw - 24px);min-width:0!important}
@@ -263,9 +273,11 @@ function toggle(){
  else open();
 }
 let overlayObserver9948=null,overlayTargets9948=[],overlayReplacementObserver9968=null;
+const overlayIds10007=['loginScreen','modal','hlgbHubEditor9270','hlgbFullCutChecklist9820','hlgbJointSimulation9837'];
+const overlayNodes10007=()=>overlayIds10007.map(id=>document.getElementById(id)).filter(Boolean);
 function updateOverlay9948(){
  const shown=node=>!!node&&window.getComputedStyle(node).display!=='none'&&window.getComputedStyle(node).visibility!=='hidden'&&!node.hidden;
- const blocked=window.__HLGB_AUTH_READY===false||shown(document.getElementById('loginScreen'))||shown(document.getElementById('modal'));
+ const blocked=window.__HLGB_AUTH_READY===false||overlayNodes10007().some(shown);
  document.body?.classList.toggle('hlgb-mobile-overlay-blocked9948',blocked);
  if(blocked&&document.body?.classList.contains('hlgb-mobile-sheet-open9513'))close(false);
  return blocked;
@@ -273,8 +285,8 @@ function updateOverlay9948(){
 function observeOverlay9948(){
  if(typeof MutationObserver!=='function')return;
  // The modal can be replaced rather than have its class changed. Observe only child-list changes; the identity comparison avoids style recalculation for unrelated changes.
- if(!overlayReplacementObserver9968&&document.body){overlayReplacementObserver9968=new MutationObserver(()=>{const next=['loginScreen','modal'].map(id=>document.getElementById(id)).filter(Boolean);if(next.length!==overlayTargets9948.length||next.some((node,i)=>node!==overlayTargets9948[i])){observeOverlay9948();updateOverlay9948()}});overlayReplacementObserver9968.observe(document.body,{childList:true,subtree:true})}
- const targets=['loginScreen','modal'].map(id=>document.getElementById(id)).filter(Boolean);
+ if(!overlayReplacementObserver9968&&document.body){overlayReplacementObserver9968=new MutationObserver(()=>{const next=overlayNodes10007();if(next.length!==overlayTargets9948.length||next.some((node,i)=>node!==overlayTargets9948[i])){observeOverlay9948();updateOverlay9948()}});overlayReplacementObserver9968.observe(document.body,{childList:true,subtree:true})}
+ const targets=overlayNodes10007();
  if(targets.length===overlayTargets9948.length&&targets.every((node,i)=>node===overlayTargets9948[i]))return;
  overlayObserver9948?.disconnect();overlayTargets9948=targets;overlayObserver9948=new MutationObserver(updateOverlay9948);
  for(const node of targets)overlayObserver9948.observe(node,{attributes:true,attributeFilter:['class','style','hidden','aria-hidden']});

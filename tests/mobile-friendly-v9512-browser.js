@@ -58,6 +58,21 @@ const engine=process.env.HLGB_BROWSER==='webkit'?webkit:chromium;
    await page.locator('#hlgbMobileMenu9512').click();
    await page.locator('#hlgbMobileSheet9513').click({position:{x:2,y:2}});
    assert(!(await page.locator('body').evaluate(b=>b.classList.contains('hlgb-mobile-sheet-open9513'))));
+   // Standalone financial and cut editors must not compete with the fixed mobile menu.
+   for(const id of ['hlgbHubEditor9270','hlgbFullCutChecklist9820','hlgbJointSimulation9837']){
+    await page.locator('#hlgbMobileMenu9512').click();
+    await page.evaluate(id=>{const d=document.createElement('div');d.id=id;d.style.cssText='position:fixed;inset:20px;background:white;z-index:100000';d.innerHTML='<button type="button">Salvar</button>';document.body.appendChild(d)},id);
+    await page.waitForFunction(()=>document.body.classList.contains('hlgb-mobile-overlay-blocked9948'));
+    assert(!(await panel.isVisible()),'menu must close for '+id);
+    assert(!(await page.locator('#hlgbMobileNav9250').isVisible()),'navigation covers '+id);
+    await page.evaluate(id=>document.getElementById(id).remove(),id);
+    await page.waitForFunction(()=>!document.body.classList.contains('hlgb-mobile-overlay-blocked9948'));
+    assert(await page.locator('#hlgbMobileNav9250').isVisible());
+   }
+   await page.evaluate(()=>{const m=document.createElement('div');m.id='modal';m.className='modal show';m.innerHTML='<div class="modalbox"><table style="min-width:900px"><tr>'+Array.from({length:12},()=>'<td>Quantidade</td>').join('')+'</tr></table><button type="button">Confirmar</button></div>';document.body.appendChild(m)});
+   const modalFit=await page.evaluate(()=>{const m=document.querySelector('#modal .modalbox'),t=m.querySelector('table');return {right:t.getBoundingClientRect().right,width:innerWidth,scroll:t.scrollWidth,client:t.clientWidth}});
+   assert(modalFit.right<=width+2&&modalFit.scroll>modalFit.client,'modal grade must scroll within its own width '+JSON.stringify(modalFit));
+   await page.evaluate(()=>document.getElementById('modal').remove());await page.waitForFunction(()=>!document.body.classList.contains('hlgb-mobile-overlay-blocked9948'));
    await page.setViewportSize({width: Math.min(width,700),height:360});await page.locator('#hlgbMobileMenu9512').click();const short=await panel.boundingBox();assert(short&&short.y>=-2&&short.y+short.height<=362,'short viewport keeps menu on screen');await page.keyboard.press('Escape');
    assert.equal(errors.length,0,errors.join('\n'));
    console.log('PASS v95.13 '+engine.name()+' '+width+'px: responsive main, scrollable tables, accessible drawer and navigation');
