@@ -89,7 +89,65 @@ function mountHubGeneral10001(host,active){
  const writable=()=>allowed()&&typeof hlgbRecordCanWrite==='function'&&hlgbRecordCanWrite('supplierDebts')===true;
  const request=(path,opts)=>{if(!allowed())throw Error('permission');const fn=typeof cloudRequest==='function'?cloudRequest:root.cloudRequest;if(typeof fn!=='function')throw Error('connection');return fn(path,opts)};
  const history=el('details','',debt);el('summary','Planos de renegociação salvos',history);const histOut=el('div','',history);
- let histEpoch=0;async function loadHistory(){const token=++histEpoch;histOut.replaceChildren();if(!allowed()||!history.open)return;try{const rows=await request('hlgb_records?select=entity_id,data,revision&module=eq.supplierDebts&data->>kind=eq.supplier_negotiation_draft_v10002&deleted_at=is.null&order=updated_at.desc,entity_id.asc&limit=100',{method:'GET'});if(!allowed()||token!==histEpoch||!history.open)return;if(!Array.isArray(rows))throw Error('source');if(!rows.length)el('p','Nenhum plano salvo.',histOut);for(const r of rows){const p=r.data;if(p?.kind!=='supplier_negotiation_draft_v10002'||p.active!==false||!Array.isArray(p.notesSnapshot)||!Array.isArray(p.schedule))continue;const item=el('details','',histOut);el('summary',p.supplierName+' · '+money(p.balanceCents)+' · Rascunho',item);el('p','Salvo em '+String(p.createdAt||'').slice(0,10)+' · Notas '+p.notesSnapshot.length+' · Previsões conferidas '+money(p.hubMatchedCents)+' · Saldo sem vínculo '+money(p.unmatchedCents),item);for(const n of p.notesSnapshot)el('p','Nota '+n.invoice+' · '+money(n.balance),item);for(const x of p.schedule)el('p',x.number+'ª · '+labelDate(x.date)+' · '+money(x.amount),item);el('p','Rascunho: não altera saldos ou vencimentos.',item)}}catch(_){if(allowed()&&token===histEpoch)el('p','Histórico não confirmado na nuvem.',histOut)}}
+
+ let histEpoch=0;
+ const exact=async(module,key)=>{const rows=await request('hlgb_records?select=entity_id,data,revision,deleted_at&module=eq.'+module+'&entity_id=eq.'+encodeURIComponent(key)+'&deleted_at=is.null&limit=2',{method:'GET'});if(!Array.isArray(rows)||rows.length!==1)throw Error('source');return rows[0]};
+ const guard=async(refs)=>{await root.hlgbWalIdbGuard9536?.probe?.();const pe=pendingEvidence(),ids=new Set(pe.ids.map(x=>String(x).replace('|','::')));if(pe.state!=='observed'||refs.some(x=>ids.has(x)))throw Error('pending');if(!writable())throw Error('permission')};
+ const afterAgreement=async()=>{try{await root.hlgb942FullCloudRefresh?.('supplier-agreement',true)}catch(_){}if(allowed()&&history.open)void loadHistory();if(active()&&!panel.hidden)void draw()};
+ async function loadHistory(){
+  const token=++histEpoch;histOut.replaceChildren();if(!allowed()||!history.open)return;
+  const valid=()=>allowed()&&token===histEpoch&&history.open&&debt.open&&!panel.hidden;
+  try{
+   const rows=await request('hlgb_records?select=entity_id,data,revision&module=eq.supplierDebts&data->>kind=eq.supplier_negotiation_draft_v10002&deleted_at=is.null&order=updated_at.desc,entity_id.asc&limit=100',{method:'GET'});
+   if(!valid())return;if(!Array.isArray(rows))throw Error('source');if(!rows.length)el('p','Nenhum plano salvo.',histOut);
+   for(const r of rows){
+    const p=r.data;if(p?.kind!=='supplier_negotiation_draft_v10002'||!Array.isArray(p.notesSnapshot)||!Array.isArray(p.schedule))continue;
+    const status=p.status,managed=p.supplierAgreementV10003?.role==='agreement',item=el('details','',histOut);
+    el('summary',p.supplierName+' · '+money(managed?p.remainingCents:p.balanceCents)+' · '+status,item);
+    el('p','Valor negociado '+money(p.balanceCents)+' · Notas '+p.notesSnapshot.length+' · Previsões conferidas '+money(p.hubMatchedCents)+' · Saldo originalmente sem vínculo '+money(p.unmatchedCents),item);
+    const noteDetails=el('details','',item);el('summary','Notas originais preservadas',noteDetails);for(const n of p.notesSnapshot)el('p','Nota '+n.invoice+' · '+money(n.balance),noteDetails);
+    const feedback=el('p','',item);feedback.setAttribute('role','status');
+    if(!managed&&status==='Rascunho'){
+     for(const x of p.schedule)el('p',x.number+'ª · '+labelDate(x.date)+' · '+money(x.amount),item);
+     el('p','Ao efetivar, as notas passam a Renegociada, as previsões selecionadas são encerradas sem perder o valor original e as parcelas entram no Hub. Nenhum pagamento é efetuado.',item);
+     const chk=el('input','',el('label','Conferi as notas e TODAS as previsões existentes deste acordo. Confirmo a dívida renegociada.',item));chk.type='checkbox';
+     let unmatched=null;if(p.unmatchedCents>0){unmatched=el('input','',el('label','Confirmo que '+money(p.unmatchedCents)+' não está lançado em outras previsões ou títulos financeiros.',item));unmatched.type='checkbox'}
+     const activate=el('button','Efetivar dívida e lançar parcelas',item);activate.type='button';activate.className='primary';
+     const update=()=>activate.disabled=!valid()||!writable()||!chk.checked||!!unmatched&&!unmatched.checked;chk.onchange=update;if(unmatched)unmatched.onchange=update;update();
+     activate.onclick=async()=>{if(!valid()||!writable()||!chk.checked||unmatched&&!unmatched.checked)return;if(!root.confirm('Efetivar acordo de '+money(p.balanceCents)+' com '+p.supplierName+'? As previsões selecionadas serão substituídas.'))return;activate.disabled=true;try{
+      await guard(['supplierDebts::'+r.entity_id,...p.notesSnapshot.map(n=>'purchases::'+n.id),...(p.hubSnapshot||[]).map(h=>'hubFinanceEntries::'+h.id)]);
+      if(!valid())return;await request('rpc/hlgb_activate_supplier_agreement_v10003',{method:'POST',body:JSON.stringify({p_id:r.entity_id,p_revision:Number(r.revision),p_confirmed:true,p_unmatched_confirmed:!!unmatched?.checked})});
+      const proof=await exact('supplierDebts',r.entity_id);if(!valid())return;if(proof.data?.supplierAgreementV10003?.role!=='agreement'||!['Ativa','Quitada'].includes(proof.data.status))throw Error('proof');
+      feedback.textContent='Acordo confirmado na nuvem. Parcelas integradas ao Hub.';await afterAgreement();
+     }catch(_){if(valid())feedback.textContent='Não foi possível confirmar a ativação. Confira alterações, vínculos, datas e sincronização. Reabra o histórico antes de repetir.'}finally{update()}};
+    }else if(managed){
+     el('p','Saldo devedor '+money(p.remainingCents)+' · Pago '+money(p.balanceCents-p.remainingCents)+'.',item);
+     const installments=el('div','',item);let parcelEpoch=0;
+     async function loadParcels(){const pe=++parcelEpoch;installments.replaceChildren();if(!valid()||!item.open)return;
+      try{const data=await request('hlgb_records?select=entity_id,data,revision&module=eq.hubFinanceEntries&data->supplierAgreementV10003->>agreementId=eq.'+encodeURIComponent(r.entity_id)+'&data->supplierAgreementV10003->>role=eq.installment&deleted_at=is.null&limit=121',{method:'GET'});
+       if(!valid()||pe!==parcelEpoch||!item.open)return;if(!Array.isArray(data)||data.length!==p.schedule.length)throw Error('coverage');
+       for(const x of p.schedule){const rr=data.filter(v=>v.entity_id===r.entity_id+'-parcel-'+x.number);if(rr.length!==1||Math.round(Number(rr[0].data.value)*100)!==x.amount)throw Error('parcel');const h=rr[0],rec=h.data;
+        const box=el('div','',installments);box.className='panel';el('strong',x.number+'ª · '+labelDate(x.date)+' · '+money(x.amount)+' · '+(rec.status==='Realizado'?'Paga':'Em aberto'),box);
+        if(rec.status==='Realizado'){el('p','Pagamento registrado em '+labelDate(rec.realizedAt)+' · '+String(rec.paymentMethod||''),box);continue}
+        if(rec.status!=='Previsto'||status!=='Ativa'||!writable())continue;
+        const dateField=input('Data efetiva do pagamento','date',today(),box);dateField.max=today();const method=el('select','',box);method.setAttribute('aria-label','Forma de pagamento da parcela '+x.number);for(const v of ['PIX','Transferência','Boleto','Dinheiro','Cheque','Outro'])el('option',v,method).value=v;
+        const evidence=input('Referência do comprovante','text','',box);evidence.maxLength=500;
+        const pay=el('button','Registrar pagamento integral da parcela '+x.number,box);pay.type='button';pay.className='secondary';pay.onclick=async()=>{
+         if(!valid()||!writable()||!dateField.value||evidence.value.trim().length<3)return alert('Informe a data real e a referência do comprovante.');if(!root.confirm('Confirmar que a parcela de '+money(x.amount)+' já foi paga?'))return;pay.disabled=true;
+         try{await guard(['supplierDebts::'+r.entity_id,'hubFinanceEntries::'+h.entity_id,'supplierDebtTransactions::'+h.entity_id+'-payment']);if(!valid())return;
+          await request('rpc/hlgb_pay_supplier_agreement_v10003',{method:'POST',body:JSON.stringify({p_id:r.entity_id,p_number:x.number,p_revision:Number(h.revision),p_day:dateField.value,p_method:method.value,p_evidence:evidence.value.trim()})});
+          const proof=await exact('hubFinanceEntries',h.entity_id);if(!valid())return;if(proof.data.status!=='Realizado'||proof.data.realizedAt!==dateField.value||proof.data.paymentMethod!==method.value)throw Error('proof');
+          feedback.textContent='Pagamento confirmado na nuvem, saldo atualizado.';await afterAgreement();
+         }catch(_){if(valid())feedback.textContent='Pagamento não confirmado. Confira o histórico antes de repetir.'}finally{pay.disabled=false}
+        };
+       }
+      }catch(_){if(valid()&&pe===parcelEpoch){installments.replaceChildren();el('p','Parcelas não confirmadas. Confira a conexão e atualize o histórico.',installments)}}
+     }
+     item.ontoggle=()=>{if(item.open)void loadParcels();else{parcelEpoch++;installments.replaceChildren()}};
+    }
+   }
+  }catch(_){if(valid())el('p','Histórico não confirmado na nuvem.',histOut)}
+ }
  history.ontoggle=()=>{if(history.open)void loadHistory();else{histEpoch++;histOut.replaceChildren()}};
 
  const resetSuppliers=()=>{supplier.replaceChildren();debtOut.replaceChildren();debtEpoch++;if(!allowed())return;const p=el('option','Selecione o fornecedor',supplier);p.value='';for(const row of (deps.read('suppliers')||[]).filter(x=>x&&x.id!=null&&x.name&&!x.deleted_at&&!x.deletedAt&&!x.deleted&&!x._deleted).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR'))){const o=el('option',String(row.name),supplier);o.value=String(row.id)}};
@@ -130,7 +188,7 @@ function mountHubGeneral10001(host,active){
    if(!rows.length){await request('rpc/hlgb_save_record',{method:'POST',body:JSON.stringify({p_module:'supplierDebts',p_entity_id:payload.id,p_data:payload,p_expected_revision:0,p_deleted:false})});if(!eligible())return;rows=await request(path,{method:'GET'})}
    const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
    if(!eligible()||!Array.isArray(rows)||rows.length!==1||rows[0].deleted_at||JSON.stringify(stable(rows[0].data))!==JSON.stringify(stable(payload)))throw Error('proof');
-   status.textContent='Plano salvo e confirmado na nuvem. Nenhuma nota ou lançamento financeiro foi alterado.';confirmed.checked=false;save.hidden=true;void loadHistory();
+   status.textContent='Plano salvo e confirmado na nuvem. Nenhuma nota ou lançamento financeiro foi alterado.';confirmed.checked=false;save.hidden=true;history.open=true;void loadHistory();
   }catch(_){if(eligible())status.textContent=payload?'Gravação não confirmada. Repita a mesma tentativa para conferir o protocolo, sem duplicar.':'Não foi possível conferir os dados ou a sincronização. Atualize a simulação antes de salvar.'}finally{busy=false;sum();redraw()}};
 
  };

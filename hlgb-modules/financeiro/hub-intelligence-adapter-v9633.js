@@ -41,7 +41,7 @@
    const k=id(p.id),invoice=id(p.invoiceNumber),total=cents(p.total);
    const paidA=p.paid==null?null:cents(p.paid),paidB=p.paidAmount==null?null:cents(p.paidAmount);
    if(!k||seen.get(k)!==1||!invoice||invoiceCounts.get(invoice)!==1||total===null||p.pendingSync===true||p.walPending===true||p.unverified===true||pending.has('purchases::'+k)||p.paid!=null&&paidA===null||p.paidAmount!=null&&paidB===null||paidA!==null&&paidB!==null&&paidA!==paidB){issues.push('Nota com identidade, valor ou sincronização em revisão.');continue}
-   if(p.status==='Pago')continue;
+   if(p.status==='Pago'||p.status==='Renegociada'&&p.supplierAgreementV10003?.role==='purchase')continue;
    if(!['Pendente','Parcial','Em aberto','Vencido','Aberto','A pagar'].includes(p.status)){issues.push('Situação da nota não reconhecida.');continue}
    if(p.status==='Parcial'&&paidA===null&&paidB===null){issues.push('Nota parcial sem valor de pagamento comprovado.');continue}
    const paid=paidA??paidB??0;if(paid>total){issues.push('Pagamento acima do valor da nota.');continue}if(total===paid)continue;
@@ -101,7 +101,7 @@
   for(const e of effective){
    if(!clean(e))continue;
    const originKey=originOf(e);if(effectiveIds.get(id(e.id))>1||originKey&&effectiveOrigins.get(originKey)>1){issues.push({reason:'duplicate-id-or-origin'});continue}
-   if(e.status==='Encerrado'&&(e.clientForecastGroupV9975||e.voidedReceiptV9981===true)&&Number(e.value)===0)continue;
+   if(e.status==='Encerrado'&&(e.clientForecastGroupV9975||e.voidedReceiptV9981===true||e.supplierAgreementV10003?.role==='replaced')&&Number(e.value)===0)continue;
    const k=id(e.id),cat=typeof e.category==='string'?e.category.trim():'',value=cents(e.value),realized=e.status==='Realizado',planned=e.status==='Previsto',day=realized?date(typeof e.realizedAt==='string'?e.realizedAt.slice(0,10):null):date(e.date),type=id(e.sourceType),src=id(e.sourceId);
    if(!k||!cat||value===null||!day||(!realized&&!planned)||!['Entrada','Saída'].includes(e.flow)||Boolean(type)!==Boolean(src)||e.pendingSync===true||e.walPending===true||e.unverified===true||(realized&&day>asOf)){
     issues.push({id:k||null,reason:'invalid-or-unverified'});continue
