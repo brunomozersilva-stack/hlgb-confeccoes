@@ -22,7 +22,13 @@ jobs:
           node-version: '20'
       - name: Sintaxe legado v94.26
         run: node --check release-auditor-single-action-v9426.js
-      - name: v94.27 é a autoridade publicada
+      - name: Legados v94.26 e v94.27 não retomam autoridade
         run: |
           test -f release-auditor-single-action-v9427.js
-          grep -q 'release-auditor-single-action-v9427.js' release-cut-model-grade-adjust.js
+          test -f release-auditor-single-action-v9429.js
+          ! grep -q 'release-auditor-single-action-v9426.js' release-cut-model-grade-adjust.js
+          ! grep -q 'release-auditor-single-action-v9427.js' release-cut-model-grade-adjust.js
+          grep -q 'release-auditor-single-action-v9429.js' release-cut-model-grade-adjust.js
+          ! grep -q 'release-auditor-single-action-v9426.js' app-stable3.html
+          ! grep -q 'release-auditor-single-action-v9427.js' app-stable3.html
+          node --test tests/monitor-bot-access-v9543.cjs
