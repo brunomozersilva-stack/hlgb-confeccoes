@@ -12,6 +12,7 @@ if(!paymentCheckOnly&&window.HLGB_WAL_SINGLE_AUTHORITY_9339){try{window.hlgbWalS
 if(!paymentCheckOnly)window.HLGB_WAL_SINGLE_AUTHORITY_9339=V;
 let original=null,installed=false,calls=0,lastAt='',lastResult=null,reinstalls=0,lastDelegatedAt=0,throttled=0;
 let confirmedPruned=0,equivalentProductionPruned=0,lastConfirmedPruneAt='',scanBusy=false,lastScanAt=0,lastScanResult=null;
+let scanCursor='',scanActor='',scanEpoch=0;
 const sid=v=>String(v??'');
 const clone=v=>{try{return structuredClone(v)}catch(e){try{return JSON.parse(JSON.stringify(v))}catch(_){return v}}};
 function stamp(){try{const cur=parseFloat(String(window.HLGB_RELEASE_VERSION||'0'))||0;if(cur<93.49){window.HLGB_RELEASE_VERSION=V;const el=document.querySelector('#appShell .logo small');if(el)el.textContent='v'+V}}catch(e){}}
@@ -109,7 +110,12 @@ async function confirmRemove(key,expected,stillAuthorized=()=>true){
  // If a newer local edit arrived, it remains untouched.
  return didDelete;
 }
-async function cloudRows(query){const req=window.cloudRequest;if(typeof req!=='function')throw new Error('Consulta da nuvem indisponível');return await Promise.race([Promise.resolve(req(query,{method:'GET'})),new Promise((_,rej)=>setTimeout(()=>rej(new Error('Timeout conferindo WAL na nuvem')),12000))])}
+async function cloudRows(query){
+ const req=window.cloudRequest;if(typeof req!=='function')throw new Error('Consulta da nuvem indisponível');
+ let timer;
+ try{return await Promise.race([Promise.resolve(req(query,{method:'GET'})),new Promise((_,rej)=>{timer=setTimeout(()=>rej(new Error('Timeout conferindo WAL na nuvem')),12000)})])}
+ finally{if(timer!=null)clearTimeout(timer)}
+}
 function validCloudRow9925(row,module,id){return !!row&&sid(row.module)===sid(module)&&sid(row.entity_id)===sid(id)&&!!sid(row.entity_id)&&Number.isSafeInteger(Number(row.revision))&&Number(row.revision)>0&&Object.prototype.hasOwnProperty.call(row,'deleted_at')&&(row.deleted_at===null?!!row.data&&typeof row.data==='object'&&!Array.isArray(row.data):typeof row.deleted_at==='string'&&Number.isFinite(Date.parse(row.deleted_at)))}
 async function cloudRow(module,id){const q=`hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at&module=eq.${encodeURIComponent(sid(module))}&entity_id=eq.${encodeURIComponent(sid(id))}&limit=2`;const out=await cloudRows(q);if(!Array.isArray(out)||out.length>1||(out.length===1&&!validCloudRow9925(out[0],module,id)))throw Error('Resposta remota inválida ou ambígua; WAL preservada');return out.length?out[0]:null}
 async function equivalentProductionRow(op){
@@ -119,18 +125,30 @@ async function equivalentProductionRow(op){
  const out=await cloudRows(q);if(!Array.isArray(out)||out.length>8||out.some(row=>!validCloudRow9925(row,'production',row?.entity_id)||row.deleted_at!==null||sid(row.data?.id)!==sid(row.entity_id)||sid(row.data?.cutProductKey)!==identity.key)||new Set(out.map(row=>sid(row.entity_id))).size!==out.length)throw Error('Produção remota ambígua; WAL preservada');
  const matches=out.filter(row=>sid(row.entity_id)!==sid(op.id)&&sameProductionReplacement(row.data,op.data));return matches.length===1?matches[0]:null;
 }
+// A fila pode conter conflitos permanentes no início. Percorre lotes em ordem
+// estável por chave, sem excluir/reenviar nenhuma entrada por posição.
+function nextScanBatch(entries,max,cursor){
+ const keys=Object.keys(entries).sort(),limit=Math.min(keys.length,Math.max(1,Math.floor(Number(max)||8)));
+ if(!keys.length)return [];
+ const after=keys.findIndex(k=>k>cursor),start=after<0?0:after;
+ return Array.from({length:limit},(_,i)=>{const k=keys[(start+i)%keys.length];return [k,entries[k]]});
+}
 async function pruneConfirmed(force=false,max=8){
  if(scanBusy||navigator.onLine===false||!loggedIn()||window.__HLGB_AUTH_READY!==true)return {removed:0,skipped:true};
- const owner=actor(),stillAuthorized=()=>window.__HLGB_AUTH_READY===true&&loggedIn()&&actor()===owner&&navigator.onLine!==false;
+ const owner=actor(),epoch=scanEpoch,stillAuthorized=()=>scanEpoch===epoch&&window.__HLGB_AUTH_READY===true&&loggedIn()&&actor()===owner&&navigator.onLine!==false;
+ if(scanActor!==owner){scanActor=owner;scanCursor=''}
  const now=Date.now();if(!force&&now-lastScanAt<SCAN_MIN_MS)return {removed:0,throttled:true};
  // Acquire the scan lock before the first await. Fail closed on unavailable storage.
  scanBusy=true;lastScanAt=now;const removed=[],equivalent=[],kept=[],errors=[],unproven=[];
  try{
   let entries;try{entries=await mergedWalEntries()}catch(e){lastScanResult={removed:0,checked:0,skipped:true,reason:'indexeddb-unavailable',errors:[{error:sid(e?.message||e)}]};return clone(lastScanResult)}
-  const items=Object.entries(entries).slice(0,Math.max(1,max));
-  if(!items.length){lastConfirmedPruneAt=new Date().toISOString();lastScanResult={removed:0,checked:0};return clone(lastScanResult)}
+  if(!stillAuthorized())return {removed:0,checked:0,skipped:true,reason:'session-changed'};
+  const items=nextScanBatch(entries,max,scanCursor);
+  if(!items.length){scanCursor='';lastConfirmedPruneAt=new Date().toISOString();lastScanResult={removed:0,checked:0};return clone(lastScanResult)}
   for(const [key,op] of items){
-   if(!stillAuthorized()||!op?.module||op?.id==null){kept.push(key);continue}
+   if(!stillAuthorized()){kept.push(key);continue}
+   scanCursor=key;
+   if(!op?.module||op?.id==null){kept.push(key);continue}
    try{
     const row=await cloudRow(op.module,op.id);
     let same=op.deleted===true?!!(row&&row.deleted_at):!!(row&&!row.deleted_at&&sameMeaning(row.data,op.data));
@@ -200,11 +218,12 @@ if(paymentCheckOnly){
  window.hlgbPaymentWalCheck={pruneConfirmedFor};
  return;
 }
-window.hlgbWalSingleAuthority9339={version:V,status:()=>({installed,calls,lastAt,lastResult,reinstalls,lastDelegatedAt,throttled,delegateMinMs:DELEGATE_MIN_MS,replayVersion:window.hlgbWalConfirmedReplay9333?.version||'',replayBusy:!!window.hlgbWalConfirmedReplay9333?.state?.busy,confirmedPruned,equivalentProductionPruned,lastConfirmedPruneAt,scanBusy,lastScanAt,lastScanResult}),install,maintain,pruneConfirmed,pruneConfirmedFor,prunePayroll,sameProductionReplacement};
+window.hlgbWalSingleAuthority9339={version:V,status:()=>({installed,calls,lastAt,lastResult,reinstalls,lastDelegatedAt,throttled,delegateMinMs:DELEGATE_MIN_MS,replayVersion:window.hlgbWalConfirmedReplay9333?.version||'',replayBusy:!!window.hlgbWalConfirmedReplay9333?.state?.busy,confirmedPruned,equivalentProductionPruned,lastConfirmedPruneAt,scanBusy,lastScanAt,lastScanResult,scanPolicy:'rotating-key-batches'}),install,maintain,pruneConfirmed,pruneConfirmedFor,prunePayroll,sameProductionReplacement};
 [100,400,900,1800,3500,6000,9000,12000,16000,20000].forEach(ms=>setTimeout(maintain,ms));
 setTimeout(()=>pruneConfirmed(true,8).then(()=>window.hlgbWalConfirmedReplay9333?.run?.('v9349-after-confirmed-prune',true)).catch(()=>{}),1200);
 setTimeout(()=>pruneConfirmed(true,8).then(()=>window.hlgbWalConfirmedReplay9333?.run?.('v9349-late-confirmed-prune',true)).catch(()=>{}),15000);
 let tries=0;const t=setInterval(()=>{tries++;maintain();if(tries>=40)clearInterval(t)},500);
+window.addEventListener('hlgb:logout',()=>{scanEpoch++;scanCursor='';scanActor='';lastScanAt=0});
 window.addEventListener('online',()=>{maintain();pruneConfirmed(true,8).catch(()=>{})});
 window.addEventListener('focus',()=>{maintain();pruneConfirmed(false,8).catch(()=>{})});
 console.info('[HLGB] v'+V+' autoridade única do WAL ativa com confirmação remota antes da poda');
