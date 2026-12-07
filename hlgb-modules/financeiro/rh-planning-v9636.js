@@ -44,7 +44,7 @@
   const referenceDays=type==='employer-no-cause'?Math.min(90,30+3*years):type==='resignation'?30:null;
   const projectedEnd=referenceDays!==null&&type==='employer-no-cause'&&mode==='indemnified'?iso(n+referenceDays*day):null;
   const referenceIndemnityCents=projectedEnd?Math.round(salaryCents*referenceDays/30):null;
-  const seen=new Set(),issues=[],items=[];for(const x of approvedItems){const k=id(x?.id);if(!k||seen.has(k)||!money(x.amountCents)||!['credit','discount','employer-charge'].includes(x.kind)||!['open','paid'].includes(x.status)||x.verified!==true){issues.push('invalid-verba');continue}seen.add(k);items.push({id:k,kind:x.kind,status:x.status,amountCents:x.amountCents})}
+  const seen=new Set(),issues=[],items=[],counts=new Map();for(const x of approvedItems){const k=id(x?.id);if(k)counts.set(k,(counts.get(k)||0)+1)}for(const x of approvedItems){const k=id(x?.id);if(!k||counts.get(k)!==1||seen.has(k)||!money(x.amountCents)||!['credit','discount','employer-charge'].includes(x.kind)||!['open','paid'].includes(x.status)||x.verified!==true){issues.push('invalid-verba');continue}seen.add(k);items.push({id:k,kind:x.kind,status:x.status,amountCents:x.amountCents})}
   const sum=kind=>items.filter(x=>x.kind===kind&&x.status==='open').reduce((a,x)=>a+x.amountCents,0);
   return {mode:'simulation-only',type,noticeMode:mode,completedYears:years,referenceDays,projectedEnd,referenceIndemnityCents,items,issues,observedCreditsCents:sum('credit'),observedDiscountsCents:sum('discount'),observedEmployerChargesCents:sum('employer-charge'),officialNetCents:null,canPublish:false,requiresReview:true};
  }
@@ -62,7 +62,7 @@
    const raw=deps.read('employees');if(!permit(deps))return absent('forbidden');
    if(!Array.isArray(raw)||raw.length>10000)return absent('unavailable');
    const map=new Map(),issues=[];
-   for(const e of raw){if(!e||e.deletedAt||e.deleted_at||e.deleted===true||e._deleted===true)continue;const k=employeeId(e.id);if(!k){issues.push('invalid-employee-id');continue}map.set(k,map.has(k)?null:e)}
+   for(const e of raw){if(!e||e.deletedAt||e.deleted_at||e.deleted===true||e._deleted===true||e.tombstone===true)continue;const k=employeeId(e.id);if(!k){issues.push('invalid-employee-id');continue}map.set(k,map.has(k)?null:e)}
    const rows=[];
    for(const [k,e] of map){if(!e){issues.push('duplicate-employee-id');continue}if(e.active===false||e.terminationDate)continue;
     const name=text(e.name,160);if(!name){issues.push('employee-name-missing');continue}
@@ -85,6 +85,7 @@
    const k=employeeId(r?.employeeId),e=current.get(k);
    if(!k||seen.has(k))throw Error('duplicate-review');seen.add(k);
    if(!e||r.signature!==e.signature){issues.push({employeeId:k,reason:'roster-changed'});continue}
+   if(!e.hireDate||date(e.hireDate)===null){issues.push({employeeId:k,reason:'admission-date-unconfirmed'});continue}
    if(e.hireDate&&Array.isArray(input.periods)&&input.periods.some(p=>date(p?.start)!==null&&p.start<e.hireDate)){issues.push({employeeId:k,reason:'period-before-admission'});continue}
    if(r.reviewed!==true||!money(r.baseCents)||!days(r.availableDays)||!['acquired','proportional'].includes(r.entitlement)){issues.push({employeeId:k,reason:'entitlement-review-required'});continue}
    valid.push({id:k,baseCents:r.baseCents,availableDays:r.availableDays,entitlement:r.entitlement,entitlementVerified:true,paidLeaveApproved:r.paidLeaveApproved===true});
