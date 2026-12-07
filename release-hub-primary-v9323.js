@@ -70,7 +70,7 @@ async function toggleEntry(id){
  const e=hub().find(x=>idOf(x)===key);if(!e)return false;
  if(e.supplierAgreementV10003){alert('Use o Hub Geral para registrar pagamentos do acordo.');return false;}
  const next={...clone(e),status:e.status==='Realizado'?'Previsto':'Realizado',updatedAt:new Date().toISOString()};
- next.realizedAt=next.status==='Realizado'?paymentToday():'';
+ next.realizedAt=next.status==='Realizado'?paymentToday():'';next.paymentMethod='';
  statusSavingIds.add(key);
  try{
   const out=await saveLocalFirst(next,e);

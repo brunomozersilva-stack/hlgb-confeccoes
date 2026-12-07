@@ -12,6 +12,7 @@ on:
       - 'release-payroll-view-v9295.js'
       - 'tests/payroll-view-persistence-v9495-browser.js'
       - 'tests/payroll-view-persistence-v9495.cjs'
+      - '.github/workflows/payroll-view-persistence-v9495.yml'
   workflow_dispatch:
 permissions:
   contents: read

@@ -9,6 +9,15 @@ const sid=v=>String(v??'');
 const dateOk=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
 const monthOk=s=>/^\d{4}-(0[1-9]|1[0-2])$/.test(s);
 const amountCents=v=>Math.round(Number(v)*100);
+const paymentMethod=v=>{const k=sid(v).trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();return ({pix:'Pix',dinheiro:'Dinheiro',cheque:'Cheque',boleto:'Boleto',transferencia:'Transferência',cartao:'Cartão',outro:'Outro'})[k]||'Não informada'};
+function actualMethods(list){
+ const groups=new Map(),add=(method,flow,cents)=>{const g=groups.get(method)||{method,inCents:0,outCents:0};g[flow==='Entrada'?'inCents':'outCents']+=cents;groups.set(method,g)};
+ for(const e of Array.isArray(list)?list:[]){if(e?.status!=='Realizado'||!['Entrada','Saída'].includes(e.flow))continue;const cents=amountCents(e.value);if(!Number.isSafeInteger(cents)||cents<0)continue;
+  const b=e.sourceType==='payroll_paid_date_view'&&Array.isArray(e.paymentMethodBreakdown)?e.paymentMethodBreakdown:null;
+  if(b&&b.length&&b.every(x=>Number.isSafeInteger(x?.cents)&&x.cents>=0)&&b.reduce((n,x)=>n+x.cents,0)===cents){for(const x of b)add(paymentMethod(x.method),e.flow,x.cents)}
+  else add(paymentMethod(e.paymentMethod),e.flow,cents);
+ }return [...groups.values()].sort((a,b)=>b.inCents+b.outCents-a.inCents-a.outCents||a.method.localeCompare(b.method,'pt-BR'));
+}
 function currentDb(){try{return typeof db!=='undefined'?db:window.db}catch(_){return window.db||{}}}
 function rows(hubRows, payrollRows){
  const live=r=>r&&!r.deleted_at&&!r.deletedAt&&r.deleted!==true&&r._deleted!==true&&r.tombstone!==true;
@@ -26,8 +35,8 @@ function rows(hubRows, payrollRows){
   const cents=amountCents(r.paidValue);
   if(!dateOk(date)||!Number.isSafeInteger(cents)||cents<=0){blocked.add(month);continue}
   const key=month+'|'+date;
-  const g=groups.get(key)||{month,date,cents:0,count:0};
-  g.cents+=cents;g.count++;groups.set(key,g);
+  const g=groups.get(key)||{month,date,cents:0,count:0,methods:new Map()};
+  g.cents+=cents;g.count++;const method=paymentMethod(r.paymentMethod);g.methods.set(method,(g.methods.get(method)||0)+cents);groups.set(key,g);
  }
  for(const month of blocked)months.delete(month);
  // Quando ainda não há prova da data/valor, manter o consolidado antigo em vez de inventar.
@@ -44,7 +53,7 @@ function rows(hubRows, payrollRows){
   output.push({
    id:-n,flow:'Saída',description:'Folha paga em '+g.date+' — competência '+g.month,
    value:g.cents/100,date:g.date,category:'Funcionários',subcategory:'Folha de pagamento',
-   person:'',origin:'',status:'Realizado',acceptedMethods:['Pix'],realizedAt:g.date,
+   person:'',origin:'',status:'Realizado',acceptedMethods:['Pix'],realizedAt:g.date,paymentMethodBreakdown:[...g.methods].map(([method,cents])=>({method,cents})),
    sourceType:'payroll_paid_date_view',sourceId:g.month,paidCount:g.count,
    __hlgbPayrollByPaidAt9515:true
   });
@@ -87,7 +96,7 @@ function install(){
  observe();
 }
 window.hlgbHubPayrollPaidDate9515={
- version:V,rows,effectiveRows,weekEntries,install,
+ version:V,rows,effectiveRows,weekEntries,install,actualMethods,
  status:()=>({version:V,mode:'read-only-paidAt',automaticMonthlyResyncDisabled:!!window.hlgb9163SyncAllPayrollMonths?.__byPaidDate9515})
 };
 install();

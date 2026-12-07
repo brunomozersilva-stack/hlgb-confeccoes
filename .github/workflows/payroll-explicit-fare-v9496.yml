@@ -15,6 +15,7 @@ on:
       - 'release-payroll-save-stability-v9296.js'
       - 'tests/payroll-explicit-fare-v9496-browser.js'
       - 'tests/payroll-explicit-fare-v9496.cjs'
+      - '.github/workflows/payroll-explicit-fare-v9496.yml'
   workflow_dispatch:
 permissions:
   contents: read

@@ -196,17 +196,18 @@ function openPaymentDate(id,alreadyPaid=false){
  const base=clone(row),amount=alreadyPaid?Number(row.paidValue):Number(calc(row,findEmployee(row.employeeId)||{}).net);
  if(!Number.isFinite(amount)||amount<0)return alert('Valor do pagamento indisponível. Confira a folha.');
  if(typeof window.openModal!=='function')return alert('Formulário de pagamento indisponível.');
- const initial=alreadyPaid?sid(row.paidAt).slice(0,10):paymentToday();
- window.openModal(alreadyPaid?'Corrigir data do pagamento':'Confirmar pagamento da folha',`<div class="sub">${escs(row.employeeName||'Funcionário')} · ${moneySafe(amount)} · competência ${escs(row.month)}</div><div class="field"><label>Data efetiva do pagamento</label><input type="date" id="hlgbPayrollPaidDate10004" max="${paymentToday()}" value="${escs(initial)}"></div><div class="sub">Informe o dia em que o valor saiu. A data do vencimento é independente. O Hub usa a data efetiva; o valor já pago não será recalculado.</div><button type="button" class="primary modalSave">Confirmar data e pagamento</button>`,async()=>{
+ const initial=alreadyPaid?sid(row.paidAt).slice(0,10):paymentToday(),methods=['Pix','Dinheiro','Cheque','Boleto','Transferência','Cartão','Outro'],method=methods.find(x=>x.toLowerCase()===sid(row.paymentMethod).toLowerCase())||'';
+ window.openModal(alreadyPaid?'Corrigir data do pagamento':'Confirmar pagamento da folha',`<div class="sub">${escs(row.employeeName||'Funcionário')} · ${moneySafe(amount)} · competência ${escs(row.month)}</div><div class="field"><label>Data efetiva do pagamento</label><input type="date" id="hlgbPayrollPaidDate10004" max="${paymentToday()}" value="${escs(initial)}"></div><div class="field"><label>Forma efetiva de pagamento</label><select id="hlgbPayrollPaidMethod10005"><option value="">Não informada</option>${methods.map(x=>`<option value="${x}" ${method===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="sub">Informe o dia em que o valor saiu. A data do vencimento é independente. O Hub usa a data efetiva; o valor já pago não será recalculado.</div><button type="button" class="primary modalSave">Confirmar data e pagamento</button>`,async()=>{
   if(paymentBusy.has(sid(id)))return false;
   const date=sid(document.getElementById('hlgbPayrollPaidDate10004')?.value);if(!paymentDateValid(date)){alert('Informe uma data efetiva válida, até hoje.');return false}
   const btn=document.querySelector('#modal .modalSave');if(btn)btn.disabled=true;paymentBusy.add(sid(id));
   try{
    await ensureOnline();const remote=await readFarePayroll9731(sid(id),base.employeeId,base.month);
    if(!sameFare9731(remote.data,base)||!sameFare9731(findRow(id),base))throw Error('A folha mudou. Atualize e confira antes de confirmar.');
-   const desired={...clone(base),paid:true,paidAt:date,paidValue:alreadyPaid?base.paidValue:Math.round(amount*100)/100,updatedAt:now()};
+   const actualMethod=sid(document.getElementById('hlgbPayrollPaidMethod10005')?.value??method);if(actualMethod&&!methods.includes(actualMethod))throw Error('Forma de pagamento inválida.');
+   const desired={...clone(base),paid:true,paidAt:date,paymentMethod:actualMethod,paidValue:alreadyPaid?base.paidValue:Math.round(amount*100)/100,updatedAt:now()};
    const saved=await saveConfirmed(base,desired);
-   if(saved.paid!==true||saved.paidAt!==date||Number(saved.paidValue)!==Number(desired.paidValue))throw Error('O pagamento não foi confirmado integralmente.');
+   if(saved.paid!==true||saved.paidAt!==date||sid(saved.paymentMethod)!==actualMethod||Number(saved.paidValue)!==Number(desired.paidValue))throw Error('O pagamento não foi confirmado integralmente.');
    const proof=await readFarePayroll9731(sid(id),base.employeeId,base.month);if(!sameFare9731(proof.data,saved))throw Error('Releitura não confirmou a data. Confira antes de repetir.');
    window.closeModal?.();try{window.renderHubFinance?.();window.hlgbHubPeriodSummary?.render?.()}catch(_){}return true
   }catch(err){alert('Confira o pagamento na nuvem antes de repetir. '+sid(err?.message||err));if(btn)btn.disabled=false;return false}
@@ -215,7 +216,7 @@ function openPaymentDate(id,alreadyPaid=false){
 }
 async function togglePayrollPaidShared(id){
  const r=findRow(id);if(!r)return alert('Folha não encontrada.');const base=clone(r),e=findEmployee(r.employeeId)||{},c=calc(r,e),desired=clone(base);
- if(r.paid){if(!confirm(`Reabrir o pagamento de ${r.employeeName||'funcionário'} como PENDENTE?`))return false;desired.paid=false;desired.paidAt='';desired.paidValue=0}
+ if(r.paid){if(!confirm(`Reabrir o pagamento de ${r.employeeName||'funcionário'} como PENDENTE?`))return false;desired.paid=false;desired.paidAt='';desired.paymentMethod='';desired.paidValue=0}
  else{return openPaymentDate(id,false)}
  desired.updatedAt=now();try{await saveConfirmed(base,desired);return true}catch(err){console.error('[HLGB folha '+V+'] pagamento',err);status('❌ Status não confirmado na nuvem','bad');alert('O status da folha NÃO foi alterado porque a nuvem não confirmou.\n\n'+(err?.message||err));return false}
 }
