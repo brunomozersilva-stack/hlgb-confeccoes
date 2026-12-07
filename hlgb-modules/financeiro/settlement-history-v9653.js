@@ -112,10 +112,12 @@
   if(ctx?.authenticated!==true||ctx.factionsAllowed!==true)return empty('forbidden');
   if(!Array.isArray(ctx.payments)||ctx.payments.length>50000)return empty('unavailable');
   if((filter.from&&day(filter.from)!==filter.from)||(filter.to&&day(filter.to)!==filter.to)||(filter.from&&filter.to&&filter.from>filter.to)||filter.eventType&&!['all','faction-paid','faction-discount'].includes(filter.eventType))return empty('invalid-filter');
-  const counts=new Map(),owners=new Map(),events=[],issues=[],manualRows=new Map();
+  const counts=new Map(),owners=new Map(),events=[],issues=[],manualRows=new Map(),weeklyRows=new Map();
+  const weeklyMarker=p=>p.weeklySettlementV9883!=null||sid(p.lastGroupSettlementId)&&Array.isArray(p.paymentHistory)&&p.paymentHistory.some(h=>sid(h?.groupSettlementId)===sid(p.lastGroupSettlementId)&&sid(h?.groupWeek));
   for(const p of ctx.payments.filter(live)){const id=sid(p.id);counts.set(id,(counts.get(id)||0)+1)}
   for(const p of ctx.payments.filter(live)){
    const id=sid(p.id),ownerId=sid(p.factionMasterId),name=sid(p.factionName),paid=cents(p.paidAmount??0),credit=cents(p.discountAmount??0),total=cents(p.value);
+   if(weeklyMarker(p)){const ref=sid(p.weeklySettlementV9883?.reference||p.lastGroupSettlementId);if(!ref){issues.push('acerto-semanal-sem-referencia:'+id);continue}const list=weeklyRows.get(ref)||[];list.push(p);weeklyRows.set(ref,list);continue}
    if(p.manual===true){const gid=sid(p.manualGroupId);if(!gid){issues.push('avulso-sem-grupo:'+id);continue}const list=manualRows.get(gid)||[];list.push(p);manualRows.set(gid,list);continue}
    if(!id||counts.get(id)!==1||!ownerId||!name||![paid,credit,total].every(valid)||paid+credit>total){issues.push('pagamento-revisar:'+id);continue}
    owners.set(ownerId,{ownerId,name});
@@ -137,6 +139,26 @@
   if(hubAvailable){
    for(const g of ctx.manualGroups){const k=sid(g?.id);if(k)groupMap.set(k,groupMap.has(k)?null:g)}
    for(const h of ctx.manualHub){if(!h)continue;const id=sid(h.id),k=sid(h.sourceId);hubIds.set(id,(hubIds.get(id)||0)+1);if(h.sourceType==='faction_manual_payment'&&k){const a=hubBySource.get(k)||[];a.push(h);hubBySource.set(k,a)}}
+  }
+  // A weekly transaction is one cash movement even when normal and manual
+  // lines share the receipt. Validate the server-produced request and every line.
+  const allPayments=ctx.payments.filter(live),allHub=hubAvailable?ctx.manualHub.filter(live):[];
+  const weeklyHubs=new Map();for(const h of allHub){if(h.sourceType!=='faction_weekly_settlement')continue;const k=sid(h.sourceId);const list=weeklyHubs.get(k)||[];list.push(h);weeklyHubs.set(k,list)}
+  for(const [ref,rows] of weeklyRows){
+   const fail=()=>issues.push('acerto-semanal-sem-prova:'+ref);
+   const links=weeklyHubs.get(ref)||[],h=links[0],req=h?.weeklyRequest,ids=rows.map(p=>sid(p.id)),idSet=new Set(ids),byId=new Map(rows.map(p=>[sid(p.id),p]));
+   const ownerId=sid(rows[0]?.factionMasterId),name=sid(rows[0]?.factionName),date=day(req?.date),week=day(req?.week),method=sid(req?.method);
+   if(!hubAvailable||!ref||links.length!==1||sid(h.id)!=='faction-week-'+ref||hubIds.get(sid(h.id))!==1||norm(h.status)!=='realizado'||norm(h.flow)!=='saida'||!ownerId||!name||!date||!week||new Date(week+'T00:00:00Z').getUTCDay()!==1||date<week||!method||sid(req.owner)!==ownerId||day(h.date)!==date||day(h.realizedAt)!==date||sid(h.paymentMethod)!==method||norm(h.person)!==norm(name)||!Array.isArray(req.items)||!Array.isArray(h.paymentIds)||req.items.length!==rows.length||h.paymentIds.length!==rows.length||idSet.size!==rows.length||new Set(h.paymentIds.map(sid)).size!==rows.length||h.paymentIds.some(k=>!idSet.has(sid(k)))||new Set(req.items.map(k=>sid(k?.id))).size!==rows.length){fail();continue}
+   let sum=0,ok=true;for(const item of req.items){const p=byId.get(sid(item?.id)),mark=p?.weeklySettlementV9883,amount=cents(p?.paidAmount),history=p?.paymentHistory,e=Array.isArray(history)&&history.length===1?history[0]:null;
+    if(!p||!sid(p.id)||counts.get(sid(p.id))!==1||sid(p.factionMasterId)!==ownerId||norm(p.factionName)!==norm(name)||norm(p.status)!=='pago'||!valid(amount)||amount<=0||amount!==cents(p.value)||cents(p.discountAmount??0)!==0||!valid(item.amountCents)||item.amountCents!==amount||!Number.isSafeInteger(item.revision)||item.revision<1||sid(p.lastGroupSettlementId)!==ref||sid(mark?.reference)!==ref||sid(mark?.hubId)!==sid(h.id)||day(mark?.week)!==week||!sid(mark?.actor)||day(p.paymentDate)!==date||sid(p.paymentMethod)!==method||!e||sid(e.id)!==ref+':'+sid(p.id)||sid(e.groupSettlementId)!==ref||day(e.groupWeek)!==week||norm(e.groupFaction)!==norm(name)||day(e.date)!==date||sid(e.method)!==method||cents(e.paid)!==amount||cents(e.discount??0)!==0){ok=false;break}
+    sum+=amount;
+   }
+   // Reject incomplete legacy manual groups and competing Hub receipts.
+   const gids=new Set(rows.filter(p=>p.manual===true).map(p=>sid(p.manualGroupId)));
+   if(gids.has('')||allPayments.some(p=>p.manual===true&&gids.has(sid(p.manualGroupId))&&!idSet.has(sid(p.id))))ok=false;
+   if(allHub.some(x=>x!==h&&(idSet.has(sid(x.sourceId))||idSet.has(sid(x.sourcePaymentId))||idSet.has(sid(x.factionPaymentId))||idSet.has(sid(x.originalPaymentId))||gids.has(sid(x.sourceId))||ids.some(k=>sid(x.id)==='fpayhub-'+k)||Array.isArray(x.paymentIds)&&x.paymentIds.some(k=>idSet.has(sid(k))))))ok=false;
+   if(!ok||!Number.isSafeInteger(sum)||sum!==req.amountCents||sum!==cents(h.value)){fail();continue}
+   owners.set(ownerId,{ownerId,name});events.push({kind:'faccao',id:JSON.stringify(['weekly',ref,'faction-paid']),ownerId,name,paymentId:ref,noteKey:'weekly:'+ref,noteNumber:('Acerto semanal · '+rows.map(p=>sid(p.description||p.productName||p.id)).join(', ')).slice(0,1000),date,type:'faction-paid',amountCents:sum,method,description:'Baixa única do Hub · semana '+week+' · '+rows.length+' linhas conferidas.',origin:'weekly-settlement',weekStart:week,hubId:sid(h.id),lineCount:rows.length,details:rows.map(service=>({id:sid(service.id),description:sid(service.description||service.productName||service.id),amountCents:cents(service.paidAmount)}))});
   }
   const hubId=gid=>{let n=0;for(const ch of gid)n=(n*31+ch.charCodeAt(0))%9999999999999;return String(300000000000000+n)};
   for(const [gid,rows] of manualRows){
