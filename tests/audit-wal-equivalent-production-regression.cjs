@@ -73,5 +73,27 @@ store.set('hlgb_durable_wal_v1',JSON.stringify({version:1,entries:{'production|1
   assert(store.has('hlgb_durable_wal_v1'));
   store.set('hlgb_durable_wal_v1','{broken');let unexpectedReads=0;window.cloudRequest=async()=>{unexpectedReads++;return []};
   assert.equal((await api.pruneConfirmed(true,8)).removed,0);assert.equal(unexpectedReads,0);assert.equal(store.get('hlgb_durable_wal_v1'),'{broken');
+  // A persistent conflict in the first eight rows must not starve the rest.
+  window.cloudUser={id:'rotation-actor'};
+  const batchEntries=Object.fromEntries(Array.from({length:33},(_,i)=>{
+   const id='rotation-'+String(i).padStart(2,'0'),e=entry(id,{id,value:i});return [e.key,e];
+  }));
+  store.set('hlgb_durable_wal_v1',JSON.stringify({entries:batchEntries}));
+  const visited=new Set();let readCount=0;
+  window.cloudRequest=async(q,o)=>{
+   assert.equal(o.method,'GET');readCount++;
+   const id=decodeURIComponent(q.match(/entity_id=eq\.([^&]+)/)[1]);
+   visited.add(id);return [];
+  };
+  for(let i=0;i<5;i++){
+   const result=await api.pruneConfirmed(true,8);
+   assert.equal(result.checked,8);assert.equal(result.removed,0);
+  }
+  assert.equal(readCount,40);assert.equal(visited.size,33);
+  assert.equal(Object.keys(JSON.parse(store.get('hlgb_durable_wal_v1')).entries).length,33);
+  window.cloudUser={id:'next-actor'};
+  visited.clear();await api.pruneConfirmed(true,8);
+  assert(visited.has('rotation-00'),'new actor must begin independent scan');
+  console.log('PASS rotation: all 33 pending records reviewed in five bounded scans, none removed without remote proof.');
   console.log('OK wal equivalent production and targeted payment proof regression');
 })().catch(err=>{console.error(err);process.exitCode=1});
