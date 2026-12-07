@@ -680,6 +680,12 @@
     }
   },
   "currentCommercialCheckpoint": {
+    "ref": "b4e27a090328b22260d1f33b1ca2344ad99d324e",
+    "previousMonolith": "4eb43264750e6399948a7e1608e7fe6b19bafae3",
+    "currentMonolith": "d711bc374b76e431396064af24dd4dc72974a414",
+    "scope": "Somente totais e proteção de edição de notas renegociadas; compras históricas continuam no total comprado."
+  },
+  "previousCommercialCheckpoint": {
     "ref": "865bc9117e40c38064ab192752ed5a0bda1bcb26",
     "previousMonolith": "08da3bd98d7972a9e8008f2b9e518aa523be0b37",
     "currentMonolith": "4eb43264750e6399948a7e1608e7fe6b19bafae3",

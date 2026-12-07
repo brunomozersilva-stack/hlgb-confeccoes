@@ -10188,6 +10188,7 @@ function newPurchase(){
 }
 function editPurchase(id){
  let p=(db.purchases||[]).find(x=>+x.id===+id);if(!p)return;
+ if(purchaseRenegotiatedV10003(p))return alert("Nota renegociada. Consulte o acordo no Hub Geral.");
  openModal("Editar nota de compra",purchaseForm(p)+`<button type="button" class="primary modalSave" onclick="modalSave()">💾 Salvar alterações</button>`,()=>{
    if(!savePurchaseFromForm(p))return;
    closeModal();save();
@@ -10196,6 +10197,7 @@ function editPurchase(id){
 }
 function deletePurchase(id){
  let p=(db.purchases||[]).find(x=>String(x.id)===String(id));if(!p)return;
+ if(purchaseRenegotiatedV10003(p))return alert("Nota renegociada. Consulte o acordo no Hub Geral.");
  openModal("Confirmar exclusão da nota",`
    <div class="panel">
      <h3>Confira antes de excluir</h3>
@@ -10233,13 +10235,15 @@ function deletePurchase(id){
    alert("Nota de compra excluída e todos os resumos recalculados.");
  });
 }
+function purchaseRenegotiatedV10003(p){return p?.status==="Renegociada"&&p.supplierAgreementV10003?.role==="purchase"}
 function renderPurchases(){
  db.purchases=Array.isArray(db.purchases)?db.purchases:[];
  let {start,end}=purchasePeriod();
  let arr=db.purchases.filter(p=>purchaseInPeriod(p,start,end));
  let total=arr.reduce((a,p)=>a+(+p.total||0),0);
  let paid=arr.filter(p=>p.status==="Pago").reduce((a,p)=>a+(+p.total||0),0);
- let pending=arr.filter(p=>p.status!=="Pago").reduce((a,p)=>a+(+p.total||0),0);
+ let pending=arr.filter(p=>p.status!=="Pago"&&!purchaseRenegotiatedV10003(p)).reduce((a,p)=>a+(+p.total||0),0);
+ let renegotiated=arr.filter(purchaseRenegotiatedV10003).reduce((a,p)=>a+(+p.total||0),0);
 
  let label=document.getElementById("purchasePeriodLabel");
  if(label)label.textContent=start||end?`Exibindo de ${start?fmtDate(start):"início"} até ${end?fmtDate(end):"hoje"}.`:"Exibindo todo o período.";
@@ -10248,7 +10252,8 @@ function renderPurchases(){
  if(cards)cards.innerHTML=`
   <div class="card"><small>Total comprado</small><strong>${money(total)}</strong></div>
   <div class="card"><small>Pago</small><strong>${money(paid)}</strong></div>
-  <div class="card"><small>Pendente</small><strong>${money(pending)}</strong></div>
+  <div class="card"><small>Pendente (notas normais)</small><strong>${money(pending)}</strong></div>
+  <div class="card"><small>Renegociado — histórico bruto</small><strong>${money(renegotiated)}</strong></div>
   <div class="card"><small>Notas</small><strong>${arr.length}</strong></div>`;
 
  let bySupplier={};
@@ -10708,7 +10713,8 @@ function renderFinanceWeeklyLimit(){
  });
  let total=purchases.reduce((a,p)=>a+(+p.total||0),0);
  let paid=purchases.filter(p=>p.status==="Pago").reduce((a,p)=>a+(+p.total||0),0);
- let pending=total-paid;
+ let renegotiated=purchases.filter(purchaseRenegotiatedV10003).reduce((a,p)=>a+(+p.total||0),0);
+ let pending=total-paid-renegotiated;
  let remaining=limit>0?Math.max(0,limit-total):0;
  let pct=limit>0?(total/limit*100):0;
 
@@ -10721,7 +10727,8 @@ function renderFinanceWeeklyLimit(){
    <div class="card"><small>Comprado na semana</small><strong>${money(total)}</strong></div>
    <div class="card"><small>Disponível para comprar</small>${budgetValueHTML(budget.carryOut,"ainda disponível","limite ultrapassado")}</div>
    <div class="card"><small>Pago</small><strong>${money(paid)}</strong></div>
-   <div class="card"><small>Pendente</small><strong>${money(pending)}</strong></div>`;
+   <div class="card"><small>Pendente (notas normais)</small><strong>${money(pending)}</strong></div>
+   <div class="card"><small>Renegociado — histórico bruto</small><strong>${money(renegotiated)}</strong></div>`;
 
  let status=document.getElementById("financeWeeklyPurchaseStatus");
  if(status){
@@ -10804,13 +10811,14 @@ function renderFinance(){
    if(!ws)return;
    let mo=d.slice(0,7);
    let yr=d.slice(0,4);
-   if(!purchaseWeeks[ws])purchaseWeeks[ws]={notes:0,total:0,paid:0};
-   if(!purchaseMonths[mo])purchaseMonths[mo]={notes:0,total:0,paid:0};
-   if(!purchaseYears[yr])purchaseYears[yr]={notes:0,total:0,paid:0};
+   if(!purchaseWeeks[ws])purchaseWeeks[ws]={notes:0,total:0,paid:0,renegotiated:0};
+   if(!purchaseMonths[mo])purchaseMonths[mo]={notes:0,total:0,paid:0,renegotiated:0};
+   if(!purchaseYears[yr])purchaseYears[yr]={notes:0,total:0,paid:0,renegotiated:0};
    for(let bucket of [purchaseWeeks[ws],purchaseMonths[mo],purchaseYears[yr]]){
      bucket.notes++;
      bucket.total+=+p.total||0;
      if(p.status==="Pago")bucket.paid+=+p.total||0;
+     else if(purchaseRenegotiatedV10003(p))bucket.renegotiated+=+p.total||0;
    }
  });
 
@@ -10818,23 +10826,23 @@ function renderFinance(){
  if(pw){
    let rows=Object.entries(purchaseWeeks).sort((a,b)=>b[0].localeCompare(a[0])).map(([ws,d])=>{
      let z=new Date(ws+"T12:00:00");z.setDate(z.getDate()+6);
-     return [`${fmtDate(ws)} a ${fmtDate(isoDate(z))}`,d.notes,money(d.total),money(d.paid),money(d.total-d.paid)];
+     return [`${fmtDate(ws)} a ${fmtDate(isoDate(z))}`,d.notes,money(d.total),money(d.paid),money(d.total-d.paid-d.renegotiated),money(d.renegotiated)];
    });
-   pw.innerHTML=rows.length?table(["Semana","Notas","Total","Pago","Pendente"],rows):'<div class="empty">Sem compras.</div>';
+   pw.innerHTML=rows.length?table(["Semana","Notas","Total","Pago","Pendente normal","Renegociado bruto"],rows):'<div class="empty">Sem compras.</div>';
  }
  let pm=document.getElementById("financePurchaseMonthly");
  if(pm){
    let rows=Object.entries(purchaseMonths).sort((a,b)=>b[0].localeCompare(a[0])).map(([mo,d])=>[
-     mo.split("-").reverse().join("/"),d.notes,money(d.total),money(d.paid),money(d.total-d.paid)
+     mo.split("-").reverse().join("/"),d.notes,money(d.total),money(d.paid),money(d.total-d.paid-d.renegotiated),money(d.renegotiated)
    ]);
-   pm.innerHTML=rows.length?table(["Mês","Notas","Total","Pago","Pendente"],rows):'<div class="empty">Sem compras.</div>';
+   pm.innerHTML=rows.length?table(["Mês","Notas","Total","Pago","Pendente normal","Renegociado bruto"],rows):'<div class="empty">Sem compras.</div>';
  }
  let py=document.getElementById("financePurchaseYearly");
  if(py){
    let rows=Object.entries(purchaseYears).sort((a,b)=>b[0].localeCompare(a[0])).map(([yr,d])=>[
-     yr,d.notes,money(d.total),money(d.paid),money(d.total-d.paid)
+     yr,d.notes,money(d.total),money(d.paid),money(d.total-d.paid-d.renegotiated),money(d.renegotiated)
    ]);
-   py.innerHTML=rows.length?table(["Ano","Notas","Total","Pago","Pendente"],rows):'<div class="empty">Sem compras.</div>';
+   py.innerHTML=rows.length?table(["Ano","Notas","Total","Pago","Pendente normal","Renegociado bruto"],rows):'<div class="empty">Sem compras.</div>';
  }
 
  let rpt=document.getElementById("financePaidReport");
@@ -10882,11 +10890,12 @@ function renderSupplierSpendSummary(){
  let map={};
  purchases.forEach(p=>{
    let name=String(p.supplierName||p.supplier||"Sem fornecedor").trim()||"Sem fornecedor";
-   if(!map[name])map[name]={name,total:0,notes:0,paid:0,pending:0};
+   if(!map[name])map[name]={name,total:0,notes:0,paid:0,pending:0,renegotiated:0};
    let v=+p.total||0;
    map[name].total+=v;
    map[name].notes++;
    if(String(p.status||"").toLowerCase()==="pago")map[name].paid+=v;
+   else if(purchaseRenegotiatedV10003(p))map[name].renegotiated+=v;
    else map[name].pending+=v;
  });
  let rows=Object.values(map).sort((a,b)=>b.total-a.total);
@@ -10909,7 +10918,7 @@ function renderSupplierSpendSummary(){
 
  let el=document.getElementById("supplierSpendTable");
  if(el)el.innerHTML=rows.length?table(
-   ["Ranking","Fornecedor","Notas","Valor comprado","% das compras","Pago","Pendente"],
+   ["Ranking","Fornecedor","Notas","Valor comprado","% das compras","Pago","Pendente normal","Renegociado bruto"],
    rows.map((r,i)=>[
      i+1,
      esc(r.name),
@@ -10917,7 +10926,7 @@ function renderSupplierSpendSummary(){
      money(r.total),
      grand>0?(r.total/grand*100).toFixed(1)+"%":"0,0%",
      money(r.paid),
-     money(r.pending)
+     money(r.pending),money(r.renegotiated)
    ])
  ):'<div class="empty">Nenhuma compra encontrada no período selecionado.</div>';
 }
