@@ -329,3 +329,47 @@ test('full merge reads the normalized queue once per module and preserves explic
  assert.equal(ctx.db.orders[0].name,'local');
  assert.ok(ctx.__storage.has('hlgb_records_pending_v91'));
 });
+
+function schedulerRuntime(){
+ const start=recovery.indexOf('function resumeScheduledFull('),end=recovery.indexOf('function installOrdersOpenCatchup(',start);
+ assert.ok(start>=0&&end>start);
+ const tasks=new Map(),calls=[];let id=0;
+ const ctx={scheduledFullTimer:null,scheduledFull:null,scheduledFullCoalesced:0,catchupCoveredByFull:0,retryTimer:null,busy:false,lastReason:'',
+  navigator:{onLine:true},document:{visibilityState:'visible'},loggedIn:()=>true,
+  setTimeout(fn){tasks.set(++id,fn);return id},clearTimeout(i){tasks.delete(i)},
+  fullSync:async(reason,force)=>calls.push([reason,force]),activePage:()=>'',skipRecentAutomatic:()=>false,
+  incrementalSync:async()=>calls.push(['incremental'])};
+ vm.createContext(ctx);vm.runInContext(recovery.slice(start,end),ctx);
+ const drain=()=>{for(const [i,fn] of [...tasks])if(tasks.delete(i))fn()};
+ return {ctx,calls,tasks,drain};
+}
+test('login and online full verification cannot be canceled by focus events',()=>{
+ const {ctx,calls,drain}=schedulerRuntime();
+ ctx.scheduleCatchup('pageshow');ctx.scheduleFull('login',250,true);ctx.scheduleCatchup('focus');ctx.scheduleFull('online',250,true);drain();
+ assert.deepEqual(calls,[['login',true]]);
+ assert.equal(ctx.scheduledFullCoalesced,1);assert.equal(ctx.catchupCoveredByFull,1);
+});
+test('scheduled full verification waits for active synchronization rather than overlapping',()=>{
+ const {ctx,calls,tasks,drain}=schedulerRuntime();
+ ctx.busy=true;ctx.scheduleFull('login');ctx.scheduleCatchup('visible');drain();
+ assert.equal(calls.length,0);assert.equal(tasks.size,0);assert.ok(ctx.scheduledFull);
+ ctx.busy=false;ctx.resumeScheduledFull();drain();
+ assert.deepEqual(calls,[['login',true]]);
+ assert.match(recovery,/finally\{busy=false;resumeScheduledFull\(\);snapshotState\(\)\}/);
+});
+test('hidden or offline session retains one scheduled full read until visibility or reconnect',()=>{
+ for(const mode of ['hidden','offline']){
+  const {ctx,calls,tasks,drain}=schedulerRuntime();
+  ctx.scheduleFull('login');
+  if(mode==='hidden')ctx.document.visibilityState='hidden';else ctx.navigator.onLine=false;
+  drain();assert.ok(ctx.scheduledFull);assert.equal(calls.length,0);assert.equal(tasks.size,0);
+  ctx.document.visibilityState='visible';ctx.navigator.onLine=true;ctx.scheduleCatchup('visible');drain();
+  assert.deepEqual(calls,[['login',true]]);assert.equal(ctx.scheduledFull,null);
+ }
+});
+test('logged out session cannot run a scheduled full verification',()=>{
+ const {ctx,calls,drain}=schedulerRuntime();
+ ctx.scheduleFull('login');ctx.loggedIn=()=>false;drain();
+ assert.equal(calls.length,0);assert.equal(ctx.scheduledFull,null);
+ assert.match(recovery,/hlgb:logout[^\n]+scheduledFull=null/);
+});
