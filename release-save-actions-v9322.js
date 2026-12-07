@@ -13,7 +13,16 @@ function upsert(row,id){const a=hub(),rid=sid(id||idOf(row));if(!rid)return fals
 function localSave(){try{if(typeof localSaveOnly==='function')localSaveOnly()}catch(e){}}
 function status(text,type=''){try{if(typeof setCloudStatus==='function')setCloudStatus(text,type);else window.setCloudStatus?.(text,type)}catch(e){}}
 function queue(id,payload){if(typeof window.hlgbHubQueuePending==='function')return window.hlgbHubQueuePending(id,clone(payload),false);return false}
-function recovery(){try{window.hlgbSaveTransport9320?.retry?.()}catch(e){}try{setTimeout(()=>window.hlgbSyncRecovery9301?.fullSync?.('v9322-hub-save',true),500)}catch(e){}}
+function recovery(){
+ const central=window.hlgbSyncRecovery9301;
+ // Uma intenção de recuperação, sem repetir o flush por dois temporizadores.
+ if(typeof central?.requestRecovery==='function'){
+  try{central.requestRecovery('v9322-hub-save',500)}catch(e){}
+  return;
+ }
+ try{window.hlgbSaveTransport9320?.retry?.()}catch(e){}
+ try{setTimeout(()=>window.hlgbSyncRecovery9301?.fullSync?.('v9322-hub-save',true),500)}catch(e){}
+}
 function clearPendingSpecific(id,payload){try{const key='hlgb_records_pending_v91',p=JSON.parse(localStorage.getItem(key)||'null');if(!p?.modules)return false;const a=Array.isArray(p.modules.hubFinanceEntries)?p.modules.hubFinanceEntries:[],keep=a.filter(op=>!(op&&sid(op.id)===sid(id)&&op.deleted!==true&&JSON.stringify(op.data)===JSON.stringify(payload)));if(keep.length===a.length)return false;if(keep.length)p.modules.hubFinanceEntries=keep;else delete p.modules.hubFinanceEntries;const any=Object.values(p.modules).some(x=>Array.isArray(x)&&x.length);if(any)localStorage.setItem(key,JSON.stringify(p));else localStorage.removeItem(key);return true}catch(e){return false}}
 function cloudConfirm(id,payload){Promise.resolve().then(async()=>{try{if(typeof window.hlgbRecordSaveWithRetry!=='function')throw new Error('Gravação multiusuário indisponível.');const out=await window.hlgbRecordSaveWithRetry('hubFinanceEntries',sid(id),clone(payload),false);if(out?.applied===true&&!out?.deleted_at){upsert(out.data||payload,id);localSave();clearPendingSpecific(id,payload);confirmed++;lastError='';status('✅ Salvo na nuvem','ok');return}pending++;recovery();status('⚠️ Hub salvo no aparelho · aguardando confirmação da nuvem','warn')}catch(err){failed++;pending++;lastError=sid(err?.message||err);recovery();status('⚠️ Hub salvo no aparelho · aguardando confirmação da nuvem','warn');console.info('[HLGB '+V+'] Hub preservado localmente; nuvem pendente:',lastError)}})}
 async function save(row,deleted=false){
