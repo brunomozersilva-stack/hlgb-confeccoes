@@ -53,8 +53,10 @@ function mountDateProof9980(host,actor,active){
 }
 
 function mountHubGeneral10001(host,active){
- const nav=el('div','',host);nav.className='toolbar';const btn=el('button','Hub Geral — visão do mês',nav);btn.type='button';btn.className='primary';btn.setAttribute('aria-expanded','false');
- const panel=el('section','',host);panel.className='panel';panel.hidden=true;panel.id='hlgbHubGeral10001';el('h3','Hub Geral — metas e compromissos do mês',panel);
+ document.getElementById('hlgbHubGeralEntry10001')?.remove();
+ const area=host.closest('.page');if(!area)return;const entry=el('section','',host);entry.className='panel';entry.dataset.liveFinance9656='1';entry.dataset.financeOwner9913=host.dataset.financeOwner9913;entry.id='hlgbHubGeralEntry10001';area.insertBefore(entry,area.firstChild);
+ const nav=el('div','',entry);nav.className='toolbar';const btn=el('button','Hub Geral — visão do mês',nav);btn.type='button';btn.className='primary';btn.setAttribute('aria-expanded','false');
+ const panel=el('section','',entry);panel.className='panel';panel.hidden=true;panel.id='hlgbHubGeral10001';el('h3','Hub Geral — metas e compromissos do mês',panel);
  const fields=el('div','',panel);fields.className='toolbar';
  const input=(label,type,value,parent=fields)=>{const l=el('label',label,parent);l.style.cssText='display:flex;flex-direction:column;min-width:0;max-width:100%';const x=el('input','',l);x.type=type;x.value=value;return x};
  const month=input('Mês','month',today().slice(0,7)),reserve=input('Reserva adicional (%)','number','0');reserve.min='0';reserve.max='100';reserve.step='1';
@@ -71,7 +73,7 @@ function mountHubGeneral10001(host,active){
   el('p','Reserva adicional: '+money(m.reserve)+' · '+(m.remainingDays?m.remainingDays+' dias corridos restantes; média diária '+money(m.dailyTarget):'Mês encerrado; não há dias restantes para distribuir a meta.'),out);
   el('p','Vencidos no mês: receber '+money(m.overdueIn)+' / pagar '+money(m.overdueOut)+'. Vencidos anteriores ao mês (fora da meta acima): receber '+money(m.priorOverdueIn)+' / pagar '+money(m.priorOverdueOut)+'.',out);
   el('h4','Planejamento por semana do mês',out);
-  const table=(headers,rows,parent)=>{const scroll=el('div','',parent);scroll.style.overflowX='auto';const t=el('table','',scroll),head=el('thead','',t),tr=el('tr','',head);for(const h of headers)el('th',h,tr);const body=el('tbody','',t);for(const line of rows){const r=el('tr','',body);for(const cell of line)el('td',String(cell),r)}};
+  const table=(headers,rows,parent)=>{const scroll=el('div','',parent);scroll.style.cssText='overflow-x:auto;max-width:100%;min-width:0';const t=el('table','',scroll),head=el('thead','',t),tr=el('tr','',head);for(const h of headers)el('th',h,tr);const body=el('tbody','',t);for(const line of rows){const r=el('tr','',body);for(const cell of line)el('td',String(cell),r)}};
   table(['Período','Despesas','Pagas','A pagar','Recebido','Previsto receber','Meta restante'],m.weeks.map(w=>[labelDate(w.start)+' a '+labelDate(w.end),money(w.expenses),money(w.paid),money(w.open),money(w.received),money(w.expected),w.remainingDays?money(w.remainingTarget):'—']),out);
   el('p','Meta restante distribuída proporcionalmente aos dias corridos do mês, incluindo hoje. Compare com vencimentos; não é uma previsão de vendas nem um saldo de caixa.',out);
   el('h4','Despesas por categoria',out);table(['Categoria','Pago','A pagar','Total','%'],m.categories.map(c=>[c.category,money(c.paid),money(c.open),money(c.total),m.expenses?(c.total/m.expenses*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—']),out);
@@ -80,10 +82,10 @@ function mountHubGeneral10001(host,active){
  refresh.onclick=()=>void draw();month.onchange=reserve.onchange=()=>void draw();
  const debt=el('details','',panel);debt.className='panel';el('summary','Planejar dívida por fornecedor — simulação',debt);
  const debtControls=el('div','',debt);debtControls.className='toolbar';const supplier=el('select','',debtControls);supplier.setAttribute('aria-label','Fornecedor para planejar dívida');
- const freq=el('select','',debtControls);freq.setAttribute('aria-label','Periodicidade de pagamento');for(const [value,label] of [['weekly','Semanal'],['fortnightly','Quinzenal (14 dias)'],['monthly','Mensal']]){const o=el('option',label,freq);o.value=value}
+ const freq=el('select','',debtControls);freq.setAttribute('aria-label','Periodicidade de pagamento');for(const [value,label] of [['weekly','Semanal'],['fortnightly','Quinzenal (15 dias)'],['monthly','Mensal']]){const o=el('option',label,freq);o.value=value}
  const count=input('Parcelas','number','6',debtControls);count.min='1';count.max='120';const first=input('Primeiro pagamento','date',today(),debtControls);
  const simulate=el('button','Simular consolidação das notas em aberto',debtControls);simulate.type='button';simulate.className='secondary';const debtOut=el('div','',debt);debtOut.setAttribute('aria-live','polite');let debtEpoch=0;
- const allowed=()=>active()&&can('financeiro')&&can('compras');
+ const allowed=()=>active()&&can('financeiro')&&can('compras')&&can('fornecedores');
  const resetSuppliers=()=>{supplier.replaceChildren();debtOut.replaceChildren();debtEpoch++;if(!allowed())return;const p=el('option','Selecione o fornecedor',supplier);p.value='';for(const row of (deps.read('suppliers')||[]).filter(x=>x&&x.id!=null&&x.name&&!x.deleted_at&&!x.deletedAt&&!x.deleted&&!x._deleted).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR'))){const o=el('option',String(row.name),supplier);o.value=String(row.id)}};
  debt.ontoggle=()=>{if(debt.open)resetSuppliers()};
  for(const x of [supplier,freq,count,first])x.onchange=()=>{debtEpoch++;debtOut.replaceChildren()};

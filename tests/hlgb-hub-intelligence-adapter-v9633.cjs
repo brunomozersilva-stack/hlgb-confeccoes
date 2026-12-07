@@ -103,6 +103,6 @@ const assert=require('node:assert/strict');const api=require('../hlgb-modules/fi
  assert.equal(api.supplierPlan({...c,allowed:false},i).state,'unavailable');
  assert.equal(api.supplierPlan({...c,pendingEvidence:{state:'observed',ids:['purchases::p1']}},i).balance,8000);
  assert.equal(api.supplierPlan({...c,debts:[{id:'d',supplierId:'s'}]},i).existingDebt,true);
- assert.equal(api.supplierPlan(c,{...i,frequency:'fortnightly'}).schedule[1].date,'2027-02-14');
+ assert.equal(api.supplierPlan(c,{...i,frequency:'fortnightly'}).schedule[1].date,'2027-02-15');
  console.log('PASS Hub Geral: monthly coverage, reserve, calendar weeks, overdue and supplier schedule without writes');
 })();

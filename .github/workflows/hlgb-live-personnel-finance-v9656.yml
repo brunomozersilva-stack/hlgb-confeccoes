@@ -14,6 +14,14 @@ on:
       - 'tests/hlgb-attendance-stage-view.cjs'
       - '.github/workflows/hlgb-live-personnel-finance-v9656.yml'
       - 'app-stable3.html'
+  push:
+    branches: [main]
+    paths:
+      - 'hlgb-modules/financeiro/live-personnel-finance-view-v9656.js'
+      - 'hlgb-modules/financeiro/hub-intelligence-adapter-v9633.js'
+      - 'tests/hlgb-hub-intelligence-adapter-v9633.cjs'
+      - 'tests/hlgb-rh-finance-v9667-browser.cjs'
+      - '.github/workflows/hlgb-live-personnel-finance-v9656.yml'
   workflow_dispatch:
 permissions:
   contents: read

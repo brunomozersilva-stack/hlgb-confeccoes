@@ -43,12 +43,13 @@
    if(!k||seen.get(k)!==1||!invoice||invoiceCounts.get(invoice)!==1||total===null||p.pendingSync===true||p.walPending===true||p.unverified===true||pending.has('purchases::'+k)||p.paid!=null&&paidA===null||p.paidAmount!=null&&paidB===null||paidA!==null&&paidB!==null&&paidA!==paidB){issues.push('Nota com identidade, valor ou sincronização em revisão.');continue}
    if(p.status==='Pago')continue;
    if(!['Pendente','Parcial','Em aberto','Vencido','Aberto','A pagar'].includes(p.status)){issues.push('Situação da nota não reconhecida.');continue}
+   if(p.status==='Parcial'&&paidA===null&&paidB===null){issues.push('Nota parcial sem valor de pagamento comprovado.');continue}
    const paid=paidA??paidB??0;if(paid>total){issues.push('Pagamento acima do valor da nota.');continue}if(total===paid)continue;
    notes.push({id:k,invoice,date:date(p.date),dueDate:date(p.dueDate),gross:total,paid,balance:total-paid});
   }
   const existingDebt=debts.some(d=>!deleted(d)&&d.active!==false&&id(d.supplierId)===key);
   const gross=notes.reduce((n,p)=>n+p.gross,0),paid=notes.reduce((n,p)=>n+p.paid,0),balance=gross-paid;
-  const step=frequency==='weekly'?7:14,origin=Date.parse(firstDate+'T00:00:00Z'),[y,m,d]=firstDate.split('-').map(Number),schedule=[];
+  const step=frequency==='weekly'?7:15,origin=Date.parse(firstDate+'T00:00:00Z'),[y,m,d]=firstDate.split('-').map(Number),schedule=[];
   const actualCount=Math.min(count,balance);
   for(let i=0;i<actualCount;i++){let due;if(frequency==='monthly'){const monthStart=new Date(Date.UTC(y,m-1+i,1)),yy=monthStart.getUTCFullYear(),mm=monthStart.getUTCMonth(),last=new Date(Date.UTC(yy,mm+1,0)).getUTCDate();due=new Date(Date.UTC(yy,mm,Math.min(d,last))).toISOString().slice(0,10)}else due=new Date(origin+i*step*86400000).toISOString().slice(0,10);schedule.push({number:i+1,date:due,amount:Math.floor(balance/actualCount)+(i<balance%actualCount?1:0)})}
   return {state:'simulation-only',supplierName:String(matches[0].name||''),notes,gross,paid,balance,schedule,issues,existingDebt,pendingObserved:pendingEvidence?.state==='observed',canPublish:false};
