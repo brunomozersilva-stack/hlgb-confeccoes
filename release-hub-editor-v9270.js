@@ -63,6 +63,7 @@ function calendarClick(ev){const nav=ev.target?.dataset?.calNav,date=ev.target?.
 function replacePayment(e){const old=document.getElementById('hePay9286');if(!old)return;const tmp=document.createElement('div');tmp.innerHTML=payHtml(e,document.getElementById('heFlow9286')?.value||e.flow);old.replaceWith(tmp.firstElementChild)}
 function equivalent(a,b){return sid(a?.date).slice(0,10)===sid(b?.date).slice(0,10)&&sid(a?.description)===sid(b?.description)&&sid(a?.category)===sid(b?.category)&&Number(a?.value||0)===Number(b?.value||0)&&sid(a?.status)===sid(b?.status)&&sid(a?.flow)===sid(b?.flow)}
 async function persist(existing,next){
+ if(existing?.supplierAgreementV10003||next?.supplierAgreementV10003)throw Error('Use o Hub Geral para movimentar acordos.');
  const rid=idOf(existing);if(!rid)throw new Error('Este lançamento não possui identificação segura.');if(next.id==null&&next.__hlgbId==null)next.__hlgbId=rid;
  let out=null;
  if(typeof window.hlgbHubDelivery9324?.save!=='function')throw new Error('A confirmação remota do Hub não está disponível. O formulário foi preservado.');
@@ -79,6 +80,7 @@ function readForm(existing){
 }
 function refreshLater(){const run=()=>{try{window.hlgbHubMaster9258?.renderAll?.()}catch(e){console.warn('[HLGB Hub Editor '+V+'] atualizar',e)}};setTimeout(()=>{if(typeof requestIdleCallback==='function')requestIdleCallback(run,{timeout:1200});else run()},120)}
 function mount(e){
+ if(e?.supplierAgreementV10003){alert('Lançamento vinculado a acordo. Consulte ou registre a parcela no Hub Geral.');return false;}
  const y=window.scrollY||document.documentElement.scrollTop||0,x=window.scrollX||document.documentElement.scrollLeft||0;
  close();window.HLGB_HUB_EDITING=true;try{window.hlgbHubPerfGuard9281?.cancelHeavy?.();window.hlgbHubPerfGuard9280?.cancelHeavy?.()}catch(_){ }
  css();document.body.insertAdjacentHTML('beforeend',html(e));

@@ -66,6 +66,7 @@ async function toggleEntry(id){
   return false;
  }
  const e=hub().find(x=>idOf(x)===key);if(!e)return false;
+ if(e.supplierAgreementV10003){alert('Use o Hub Geral para registrar pagamentos do acordo.');return false;}
  const next={...clone(e),status:e.status==='Realizado'?'Previsto':'Realizado',updatedAt:new Date().toISOString()};
  next.realizedAt=next.status==='Realizado'?(e.realizedAt||new Date().toISOString().slice(0,10)):'';
  statusSavingIds.add(key);
