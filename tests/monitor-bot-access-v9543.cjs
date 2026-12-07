@@ -28,3 +28,5 @@ test('when GitHub API is unavailable, download still exports truthful failure di
  assert.match(panel,/if\(!latest&&!error\)return false/);
  assert.doesNotThrow(()=>new vm.Script(panel));
 });
+
+test('reclaimer excludes standalone Bot toolbar and only mutates current Auditor host',()=>{const s=fs.readFileSync('release-auditor-single-ui-reclaim-v9434a.js','utf8');assert.ok(s.includes('.hlgb-auditor-actions:not(.hlgb-health-download-controls):not(#hlgbMonitorStandaloneActions9543)'));assert.ok(s.includes("host()?.querySelectorAll(':scope > button')"));assert.ok(s.includes('if(st.textContent!==css)'));assert.ok(s.includes('cancelBurst();const generation=burstGeneration'));assert.doesNotThrow(()=>new vm.Script(s));});

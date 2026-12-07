@@ -21,6 +21,11 @@ const engine=process.env.HLGB_BROWSER==='chromium'?chromium:webkit;
  const exportLabel=await page.locator('#hlgbAuditorUnifiedRun9434A').getAttribute('title');if(!exportLabel?.includes('diagnóstico completo'))throw Error('Exportação unificada não informada');
  if(out.navInsideActions||out.legacyVisible.length||out.visibleActions.length!==1||out.visibleActions[0]!=='hlgbAuditorUnifiedRun9434A')throw new Error('conflito de ações '+JSON.stringify(out));
  if(out.status?.version!=='94.34a'||out.status?.appBase!=='94.49'||out.status?.repairReady!==true||out.status?.fastConvergenceReady!==true||out.status?.residualProofReady!==true||out.status?.recordLearningScopeReady!==true)throw new Error('UI atual divergente '+JSON.stringify(out));
+ // A standalone Bot/health toolbar can coexist with Auditor controls; it must not be captured.
+ await page.evaluate(()=>{const d=document.createElement('div');d.id='hlgbMonitorStandaloneActions9543';d.className='hlgb-auditor-actions hlgb-health-download-controls';const b=document.createElement('button');b.id='hlgbBotIsolationFixture';b.textContent='Baixar relatório do Bot';d.append(b);document.body.prepend(d);window.hlgbAuditorSingleUiReclaim9434A.heal('bot-isolation');});
+ const bot=await page.evaluate(()=>{const b=document.getElementById('hlgbBotIsolationFixture'),a=document.getElementById('hlgbAuditorUnifiedRun9434A');return {hidden:b.hidden,display:getComputedStyle(b).display,inside:!!a.closest('#hlgbMonitorStandaloneActions9543')}});
+ if(bot.hidden||bot.display==='none'||bot.inside)throw Error('Auditor capturou controles do Bot '+JSON.stringify(bot));
+ await page.evaluate(()=>document.getElementById('hlgbMonitorStandaloneActions9543').remove());
  const sameHost=await page.evaluate(()=>{const h=document.querySelector('.hlgb-auditor-actions'),b=document.getElementById('hlgbAuditorUnifiedRun9434A');if(!h||!b||b.parentElement!==h)return false;b.remove();return true});
  if(!sameHost)throw new Error('não foi possível simular remoção isolada do botão');
  await page.waitForFunction(()=>{const h=document.querySelector('.hlgb-auditor-actions'),b=document.getElementById('hlgbAuditorUnifiedRun9434A');if(!h||!b||b.parentElement!==h)return false;const s=getComputedStyle(b),r=b.getBoundingClientRect();return !b.hidden&&s.display!=='none'&&s.visibility!=='hidden'&&r.width>0&&r.height>0},null,{timeout:3000});
