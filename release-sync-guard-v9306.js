@@ -78,13 +78,14 @@ function consumeBootstrapProof10004(){
  return !!(proof&&identity&&proof.owner===identity.owner&&proof.token===identity.token&&now>=proof.at&&now-proof.at<15000&&coreFlightsBoot.size===0&&authReady());
 }
 window.hlgbConsumeBootstrapProof10004=consumeBootstrapProof10004;
+window.addEventListener?.('hlgb:logout',()=>{coreProof10004=null;coreProofGeneration10004++});
 const coreBootStats={joined:0,started:0};
 function installCoreBootstrapSingleFlight(){
  const f=window.hlgbLoadNormalizedCore;
  if(typeof f!=='function'||chainHasMarker(f,'__hlgbCoreBootstrapSingleFlight'))return false;
  const wrapped=function(opts){
   const identity=bootstrapIdentity9927();
-  if(authReady()||!identity||arguments.length>1||opts===null||opts!==undefined&&(typeof opts!=='object'||Array.isArray(opts)||Object.getPrototypeOf(opts)!==Object.prototype||Object.keys(opts).some(k=>k!=='preserveLocal')||Object.getOwnPropertyDescriptor(opts,'preserveLocal')?.get))return f.apply(this,arguments);
+  if(authReady()||!identity||arguments.length>1||opts===null||opts!==undefined&&(typeof opts!=='object'||Array.isArray(opts)||Object.getPrototypeOf(opts)!==Object.prototype||Object.keys(opts).some(k=>k!=='preserveLocal')||Object.getOwnPropertyDescriptor(opts,'preserveLocal')?.get)){coreProof10004=null;coreProofGeneration10004++;return f.apply(this,arguments)}
   const mode=!!opts?.preserveLocal,key=mode?'preserve':'replace';
   const active=coreFlightsBoot.get(key);
   if(active&&active.owner===identity.owner&&active.token===identity.token&&active.source===f){coreBootStats.joined++;return active.promise}

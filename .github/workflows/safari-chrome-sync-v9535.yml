@@ -5,6 +5,9 @@ on:
     paths:
       - 'app9240.html'
       - 'release-sync-recovery-v9301.js'
+      - 'release-sync-guard-v9306.js'
+      - 'tests/record-bootstrap-single-flight-v9927.cjs'
+      - 'tests/sync-incremental-delta-v9462.cjs'
       - 'tests/safari-chrome-sync-v9535.cjs'
       - 'tests/safari-chrome-roundtrip-v9535-browser.cjs'
       - '.github/workflows/safari-chrome-sync-v9535.yml'
@@ -13,6 +16,9 @@ on:
     paths:
       - 'app9240.html'
       - 'release-sync-recovery-v9301.js'
+      - 'release-sync-guard-v9306.js'
+      - 'tests/record-bootstrap-single-flight-v9927.cjs'
+      - 'tests/sync-incremental-delta-v9462.cjs'
       - 'tests/safari-chrome-sync-v9535.cjs'
       - 'tests/safari-chrome-roundtrip-v9535-browser.cjs'
       - '.github/workflows/safari-chrome-sync-v9535.yml'
@@ -33,7 +39,10 @@ jobs:
           node --check tests/safari-chrome-sync-v9535.cjs
           node --check tests/safari-chrome-roundtrip-v9535-browser.cjs
       - name: Full synchronization, WAL, RPC gaps, and race regressions
-        run: node --test tests/safari-chrome-sync-v9535.cjs
+        run: |
+          node --test tests/safari-chrome-sync-v9535.cjs
+          node tests/record-bootstrap-single-flight-v9927.cjs
+          node tests/sync-incremental-delta-v9462.cjs
   browser:
     runs-on: ubuntu-24.04
     container: mcr.microsoft.com/playwright:v1.55.0-noble

@@ -11809,8 +11809,12 @@ async function hlgbRecordLoadBundle({preserveLocal=false,since=null}={}){
       // restaurações explícitas usam o mesmo snapshot síncrono.
       const pendingNow=hlgbRecordPendingRead();
       const pending9535=hlgbRecordPendingIdentitySet9535(pendingNow);
-      const currentLocal=hlgbRecordLocalMap(module);
-      const protectLocal9535=[...currentLocal.keys()].some(id=>pending9535.has(String(module)+"::"+String(id)));
+      // A carga limpa de um módulo não precisa indexar sua lista local antiga.
+      // Se qualquer identidade desse módulo estiver pendente, a proteção anterior permanece.
+      const pendingPrefix10004=String(module)+"::";
+      const hasPendingModule10004=[...pending9535].some(key=>key.startsWith(pendingPrefix10004));
+      const currentLocal=preserveLocal||hasPendingModule10004?hlgbRecordLocalMap(module):null;
+      const protectLocal9535=!!currentLocal&&[...currentLocal.keys()].some(id=>pending9535.has(pendingPrefix10004+String(id)));
       hlgbRecordSnapshotRows(module,moduleRows);
       if(!preserveLocal&&!protectLocal9535){
         db[module]=moduleRows.filter(r=>!r.deleted_at).map(r=>hlgbRecordRowValue(r,module));
@@ -11949,7 +11953,7 @@ function hlgbQueueNormalizedSync(delay=10){
 }
 function hlgbApplyRecordRow(row){
   const module=String(row?.module||"");if(!HLGB_RECORD_MODULES.includes(module)||row?.entity_id==null)return false;
-  const id=String(row.entity_id),arr=Array.isArray(db[module])?db[module]:[],idx=arr.findIndex((x,i)=>hlgbRecordId(module,x,i)===id);
+  const id=String(row.entity_id);
   // Eventos Realtime podem chegar fora de ordem ou ser repetidos no catch-up.
   // Nunca substituir um snapshot confirmado mais novo nem renderizar um eco idêntico.
   const previous=hlgbRecordSnapshots[module]?.get(id),newRevision=Number(row.revision)||0;
@@ -11959,6 +11963,8 @@ function hlgbApplyRecordRow(row){
     if(newRevision<oldRevision)return false;
     if(newRevision===oldRevision&&(newTime<oldTime||(newTime===oldTime&&String(previous.deleted_at||'')===String(row.deleted_at||''))))return false;
   }
+  // Somente uma revisão nova precisa procurar a identidade na lista de dados.
+  const arr=Array.isArray(db[module])?db[module]:[],idx=arr.findIndex((x,i)=>hlgbRecordId(module,x,i)===id);
   // Caso a operação ainda esteja no diário do Safari, não permitir que
   // o eco remoto/subscrição substitua uma edição local não confirmada.
   if(!row.deleted_at&&hlgbRecordPendingIdentitySet9535().has(module+"::"+id)){

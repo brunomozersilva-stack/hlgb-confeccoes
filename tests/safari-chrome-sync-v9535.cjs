@@ -383,3 +383,17 @@ test('module recovery requests join the scheduled full synchronization',()=>{
  assert.deepEqual(calls,[['recovery-hub',true]]);
  ctx.token=()=>'';assert.equal(ctx.requestRecovery('no-auth'),false);
 });
+
+test('clean full load skips old local indexing, but pending or preserve mode retains it',async()=>{
+ const ctx=runtime();let maps=0;const orig=ctx.hlgbRecordLocalMap;ctx.hlgbRecordLocalMap=m=>{maps++;return orig(m)};
+ ctx.db.orders=[{id:'old'}];ctx.hlgbRecordLoadDirect=async()=>({modules:['orders'],rows:[record('orders','new',1,{id:'new'})]});
+ await ctx.hlgbRecordLoadBundle({preserveLocal:false,since:null});assert.equal(maps,0);assert.deepEqual(Array.from(ctx.db.orders,r=>r.id),['new']);
+ ctx.__storage.set('hlgb_records_pending_v91',JSON.stringify({modules:{orders:[{id:'new',data:{id:'new',name:'local edit'}}]}}));ctx.db.orders=[{id:'new',name:'local edit'}];
+ await ctx.hlgbRecordLoadBundle({preserveLocal:false,since:null});assert.equal(maps,1);assert.equal(ctx.db.orders[0].name,'local edit');
+ ctx.__storage.clear();await ctx.hlgbRecordLoadBundle({preserveLocal:true,since:null});assert.equal(maps,2);
+});
+test('duplicate and older revisions skip all local identity scans',()=>{
+ const ctx=runtime();const at='2026-11-10T17:13:20.000Z';ctx.db.orders=Array.from({length:2000},(_,i)=>({id:String(i)}));ctx.hlgbRecordSnapshots.orders.set('1999',{revision:4,updated_at:at,deleted_at:null});let scans=0;const old=ctx.hlgbRecordId;ctx.hlgbRecordId=(...args)=>{scans++;return old(...args)};
+ assert.equal(ctx.hlgbApplyRecordRow(record('orders','1999',4,{id:'1999'},at)),false);assert.equal(ctx.hlgbApplyRecordRow(record('orders','1999',3,{id:'1999'},at)),false);assert.equal(scans,0);
+ assert.equal(ctx.hlgbApplyRecordRow(record('orders','1999',5,{id:'1999',name:'updated'},'2026-11-10T17:14:20.000Z')),true);assert.equal(scans,2000);assert.equal(ctx.db.orders[1999].name,'updated');
+});

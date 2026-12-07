@@ -680,15 +680,15 @@
     }
   },
   "currentCommercialCheckpoint": {
+    "ref": "8b01af4635b5e726c05e7c09178461b4555c4519",
+    "previousMonolith": "d711bc374b76e431396064af24dd4dc72974a414",
+    "currentMonolith": "4e5f75d2fec57d0d60a7646af2c71cbd99f2e862",
+    "scope": "Somente redução de indexação local na carga limpa e descarte de revisão repetida antes da busca; mantém dados, WAL, revisão e mesclagem."
+  },
+  "previousCommercialCheckpoint": {
     "ref": "b4e27a090328b22260d1f33b1ca2344ad99d324e",
     "previousMonolith": "4eb43264750e6399948a7e1608e7fe6b19bafae3",
     "currentMonolith": "d711bc374b76e431396064af24dd4dc72974a414",
     "scope": "Somente totais e proteção de edição de notas renegociadas; compras históricas continuam no total comprado."
-  },
-  "previousCommercialCheckpoint": {
-    "ref": "865bc9117e40c38064ab192752ed5a0bda1bcb26",
-    "previousMonolith": "08da3bd98d7972a9e8008f2b9e518aa523be0b37",
-    "currentMonolith": "4eb43264750e6399948a7e1608e7fe6b19bafae3",
-    "scope": "Atualização explícita do checkpoint comercial após mudanças já integradas: carga/WAL e defeitos; não altera o monólito nem os hashes históricos preservados."
   }
 }
