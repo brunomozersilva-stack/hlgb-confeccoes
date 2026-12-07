@@ -18,6 +18,7 @@ const ORDERS_FULL_VERIFY_MIN_MS=5000;
 const OVERLAP_MS=600000;
 let busy=false,lastFull=0,lastIncremental=0,lastReason='',lastResult=null;
 let fullTimer=null,incrementalTimer=null,retryTimer=null,maintenanceTimer=null;
+let scheduledFullTimer=null,scheduledFull=null,scheduledFullCoalesced=0,catchupCoveredByFull=0;
 let skippedRealtime=0,flushOnlyRuns=0,lastCloudVerify=0,lastOrdersVerify=0;
 let verifiedAutoToken='',verifiedAutoAt=0,autoCatchupSkipped=0;
 function recentAutomaticVerification(now,at,currentToken,verifiedToken,ready,online,visible){return !!(currentToken&&currentToken===verifiedToken&&ready&&online&&visible&&at>0&&now>=at&&now-at<MIN_INCREMENTAL_MS)}
@@ -59,7 +60,7 @@ function pendingCounts(){
 function totalPending(){const p=pendingCounts();return p.records+p.wal}
 function pendingConfirmed(p){return p.indexedDbVerified===true&&p.records+p.wal===0}
 function pendingStatus(p){if(!p.indexedDbVerified)setStatus('⚠️ Confirmação incompleta · fila local ainda não verificada','warn');else if(p.records+p.wal)setStatus('⚠️ '+(p.records+p.wal)+' alteração(ões) aguardando confirmação','warn');else setStatus('✅ Online · tudo confirmado na nuvem','ok')}
-function snapshotState(extra={}){const s={version:V,at:new Date().toISOString(),busy,lastFull,lastIncremental,lastReason,lastResult,realtime:realtimeState(),recordReady:ready(),online:navigator.onLine,pending:pendingCounts(),ioPolicy:{fullEveryMs:FULL_EVERY_MS,incrementalEveryMs:INCREMENTAL_EVERY_MS,maintenanceEveryMs:MAINTENANCE_EVERY_MS,minIncrementalMs:MIN_INCREMENTAL_MS,realtimeVerifyEveryMs:REALTIME_VERIFY_EVERY_MS,ordersFullVerifyMinMs:ORDERS_FULL_VERIFY_MIN_MS,overlapMs:OVERLAP_MS,skippedRealtime,flushOnlyRuns,lastCloudVerify,lastOrdersVerify,autoCatchupSkipped},...extra};try{localStorage.setItem(STATE_KEY,JSON.stringify(s))}catch(e){}return s}
+function snapshotState(extra={}){const s={version:V,at:new Date().toISOString(),busy,lastFull,lastIncremental,lastReason,lastResult,realtime:realtimeState(),recordReady:ready(),online:navigator.onLine,pending:pendingCounts(),ioPolicy:{fullEveryMs:FULL_EVERY_MS,incrementalEveryMs:INCREMENTAL_EVERY_MS,maintenanceEveryMs:MAINTENANCE_EVERY_MS,minIncrementalMs:MIN_INCREMENTAL_MS,realtimeVerifyEveryMs:REALTIME_VERIFY_EVERY_MS,ordersFullVerifyMinMs:ORDERS_FULL_VERIFY_MIN_MS,overlapMs:OVERLAP_MS,skippedRealtime,flushOnlyRuns,lastCloudVerify,lastOrdersVerify,autoCatchupSkipped,scheduledFullPending:!!scheduledFull,scheduledFullCoalesced,catchupCoveredByFull},...extra};try{localStorage.setItem(STATE_KEY,JSON.stringify(s))}catch(e){}return s}
 function quarantineHistory(){const x=read(QUAR_KEY,[]);return Array.isArray(x)?x:[]}
 
 /* Filas não confirmadas nunca são removidas por idade. */
@@ -185,7 +186,7 @@ async function fullSync(reason='manual',force=false){
  }catch(e){
    lastResult={ok:false,kind:'full',reason,at:new Date().toISOString(),error:sid(e?.message||e),pending:pendingCounts()};
    console.error('[HLGB sync '+V+'] full',reason,e);setStatus('☁️ Alterações protegidas · reconectando','bad');snapshotState();return false;
- }finally{busy=false;snapshotState()}
+ }finally{busy=false;resumeScheduledFull();snapshotState()}
 }
 // A leitura incremental traz uma janela com sobreposição. Linhas retornadas não
 // significam mudanças; só uma revisão/estado diferente justifica redesenhar a tela.
@@ -255,7 +256,7 @@ async function incrementalSync(force=false){
    pendingStatus(p);
    snapshotState();return lastResult.ok;
  }catch(e){console.warn('[HLGB sync '+V+'] incremental',e);lastResult={ok:false,kind:'incremental',at:new Date().toISOString(),error:sid(e?.message||e),pending:pendingCounts()};snapshotState();return false}
- finally{busy=false;snapshotState()}
+ finally{busy=false;resumeScheduledFull();snapshotState()}
 }
 function ordersPageCatchup(reason='open'){
  if(['open','visible','focus','pageshow'].includes(reason)&&skipRecentAutomatic())return Promise.resolve(lastResult?.ok===true&&pendingConfirmed(pendingCounts()));
@@ -264,8 +265,32 @@ function ordersPageCatchup(reason='open'){
  lastOrdersVerify=now;
  return fullSync('orders-'+reason,true);
 }
-function scheduleFull(reason,delay=80,force=true){clearTimeout(retryTimer);retryTimer=setTimeout(()=>fullSync(reason,force).catch(()=>{}),delay)}
-function scheduleCatchup(reason,delay=180){clearTimeout(retryTimer);retryTimer=setTimeout(()=>{lastReason=reason;const p=activePage();if(p==='pedidos')ordersPageCatchup(reason).catch(()=>{});else if(!skipRecentAutomatic())incrementalSync(true).catch(()=>{})},delay)}
+// Um evento de foco não pode cancelar a conferência completa do login/online.
+// Aguarda o ciclo em andamento sem lançar outra carga simultânea.
+function resumeScheduledFull(delay=0){
+ if(!scheduledFull||scheduledFullTimer!==null||busy)return;
+ scheduledFullTimer=setTimeout(()=>{
+  scheduledFullTimer=null;
+  if(busy||!scheduledFull)return;
+  const task=scheduledFull;scheduledFull=null;
+  if(!loggedIn()||!navigator.onLine||document.visibilityState==='hidden')return;
+  fullSync(task.reason,task.force).catch(()=>{});
+ },delay);
+}
+function scheduleFull(reason,delay=80,force=true){
+ clearTimeout(retryTimer);retryTimer=null;
+ if(scheduledFull){scheduledFullCoalesced++;scheduledFull.force=scheduledFull.force||force}
+ else scheduledFull={reason,force:!!force};
+ resumeScheduledFull(delay);
+}
+function scheduleCatchup(reason,delay=180){
+ if(scheduledFull){catchupCoveredByFull++;return}
+ clearTimeout(retryTimer);retryTimer=setTimeout(()=>{
+  retryTimer=null;
+  if(scheduledFull){catchupCoveredByFull++;return}
+  lastReason=reason;const p=activePage();if(p==='pedidos')ordersPageCatchup(reason).catch(()=>{});else if(!skipRecentAutomatic())incrementalSync(true).catch(()=>{})
+ },delay);
+}
 function installOrdersOpenCatchup(){
  if(document.documentElement.dataset.hlgbOrdersCatchup9348==='1')return;
  document.documentElement.dataset.hlgbOrdersCatchup9348='1';
@@ -291,7 +316,7 @@ function boot(){
  window.addEventListener('focus',()=>scheduleCatchup('focus',250),true);
  window.addEventListener('online',()=>scheduleFull('online',250,true),true);
  window.addEventListener('pageshow',()=>scheduleCatchup('pageshow',300),true);
- window.addEventListener('hlgb:logout',()=>{verifiedAutoToken='';verifiedAutoAt=0;lastOrdersVerify=0;clearTimeout(retryTimer)});
+ window.addEventListener('hlgb:logout',()=>{verifiedAutoToken='';verifiedAutoAt=0;lastOrdersVerify=0;clearTimeout(retryTimer);retryTimer=null;if(scheduledFullTimer!==null)clearTimeout(scheduledFullTimer);scheduledFullTimer=null;scheduledFull=null});
  incrementalTimer=setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine)incrementalSync(false).catch(()=>{})},INCREMENTAL_EVERY_MS);
  fullTimer=setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine)fullSync('periodic-watchdog',false).catch(()=>{})},FULL_EVERY_MS);
  maintenanceTimer=setInterval(()=>{installOverrides();installOrdersOpenCatchup();stamp();if(totalPending()>0&&loggedIn()&&navigator.onLine&&!userEditing())incrementalSync(false).catch(()=>{})},MAINTENANCE_EVERY_MS);
