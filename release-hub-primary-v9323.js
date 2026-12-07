@@ -10,6 +10,8 @@ let observer=null,observedPage=null,organizing=false,organizeQueued=false;
 const statusSavingIds=new Set(),statusRecentlyConfirmed=new Map(),STATUS_REPEAT_GUARD_MS=8000;
 let statusRepeatBlocked=0;
 function pruneStatusGuard(now){for(const [id,last] of statusRecentlyConfirmed){if(now-last.at>30000)statusRecentlyConfirmed.delete(id)}}
+function paymentToday(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const f=k=>p.find(x=>x.type===k).value;return f('year')+'-'+f('month')+'-'+f('day')}
+function paymentDateValid(s){return /^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s&&s<=paymentToday()}
 function data(){try{return typeof db!=='undefined'?db:window.db}catch(e){return window.db}}
 function hub(){const d=data();if(!d)return[];d.hubFinanceEntries=Array.isArray(d.hubFinanceEntries)?d.hubFinanceEntries:[];return d.hubFinanceEntries}
 function idOf(row){const v=row?.id??row?.__hlgbId;return v==null?'':sid(v)}
@@ -68,7 +70,7 @@ async function toggleEntry(id){
  const e=hub().find(x=>idOf(x)===key);if(!e)return false;
  if(e.supplierAgreementV10003){alert('Use o Hub Geral para registrar pagamentos do acordo.');return false;}
  const next={...clone(e),status:e.status==='Realizado'?'Previsto':'Realizado',updatedAt:new Date().toISOString()};
- next.realizedAt=next.status==='Realizado'?(e.realizedAt||new Date().toISOString().slice(0,10)):'';
+ next.realizedAt=next.status==='Realizado'?paymentToday():'';
  statusSavingIds.add(key);
  try{
   const out=await saveLocalFirst(next,e);

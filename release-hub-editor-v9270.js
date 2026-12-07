@@ -47,7 +47,7 @@ function html(e){
  '<div class="he-field9286"><label>Categoria</label><input id="heCat9286" value="'+esc(e.category||'')+'"></div>'+
  '<div class="he-field9286"><label>Pessoa / origem</label><input id="heParty9286" value="'+esc(party)+'"></div>'+
  '<div class="he-field9286"><label>Valor (R$)</label><input id="heValue9286" type="number" min="0" step="0.01" value="'+esc(Number(e.value||0))+'"></div>'+
- '<div class="he-field9286"><label>Status</label><select id="heStatus9286"><option value="Previsto" '+(e.status!=='Realizado'?'selected':'')+'>Previsto</option><option value="Realizado" '+(e.status==='Realizado'?'selected':'')+'>Realizado</option></select></div>'+payHtml(e,flow)+'</div><div id="heErr9286" class="he-error9286"></div><div class="he-note9286">ID: '+esc(idOf(e))+'</div><div class="he-actions9286"><button class="he-cancel9286" type="button">Cancelar</button><button class="he-save9286" type="button">Salvar alterações</button></div></div></div>'
+ '<div class="he-field9286"><label>Status</label><select id="heStatus9286"><option value="Previsto" '+(e.status!=='Realizado'?'selected':'')+'>Previsto</option><option value="Realizado" '+(e.status==='Realizado'?'selected':'')+'>Realizado</option></select></div>'+payHtml(e,flow)+'<div class="he-field9286"><label>Data efetiva do pagamento / recebimento (se realizado)</label><input type="date" id="heRealizedDate10004" value="'+esc(e.realizedAt||paymentToday())+'" max="'+paymentToday()+'"></div></div><div id="heErr9286" class="he-error9286"></div><div class="he-note9286">ID: '+esc(idOf(e))+'</div><div class="he-actions9286"><button class="he-cancel9286" type="button">Cancelar</button><button class="he-save9286" type="button">Salvar alterações</button></div></div></div>'
 }
 function renderCalendar(){
  const box=document.getElementById('heCalendar9286'),input=document.getElementById('heDate9286');if(!box||!input)return;
@@ -71,12 +71,14 @@ async function persist(existing,next){
  if(!okResult(out))throw new Error(out?.reason||out?.error||'A releitura da nuvem não confirmou o lançamento. Tente novamente.');
  const a=hub(),i=a.findIndex(x=>idOf(x)===rid);if(i>=0&&out?.data)a[i]=out.data;else if(i>=0&&equivalent(a[i],existing))a[i]=next;return out
 }
+function paymentToday(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const f=k=>p.find(x=>x.type===k).value;return f('year')+'-'+f('month')+'-'+f('day')}
+function paymentDateValid(s){return /^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s&&s<=paymentToday()}
 function readForm(existing){
  const date=sid(document.getElementById('heDate9286')?.value).trim(),description=sid(document.getElementById('heDesc9286')?.value).trim(),category=sid(document.getElementById('heCat9286')?.value).trim(),party=sid(document.getElementById('heParty9286')?.value).trim(),flow=sid(document.getElementById('heFlow9286')?.value),status=sid(document.getElementById('heStatus9286')?.value),value=Number(document.getElementById('heValue9286')?.value);
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error('Informe uma data válida.');if(!description)throw new Error('Informe a descrição.');if(!Number.isFinite(value)||value<0)throw new Error('Informe um valor válido.');
  const next={...clone(existing),flow,date,description,category,value,status,person:party,updatedAt:new Date().toISOString()};if('origin' in existing)next.origin=party;
  if(flow==='Entrada')next.method=sid(document.getElementById('heMethod9286')?.value||existing.method||'Pix');else{const checked=[...document.querySelectorAll('#hePay9286 input[type="checkbox"]:checked')].map(x=>x.value);next.acceptedMethods=checked.length?checked:['Pix']}
- if(status==='Realizado')next.realizedAt=existing.realizedAt||date;else next.realizedAt='';return next
+ if(status==='Realizado'){const actual=sid(document.getElementById('heRealizedDate10004')?.value||existing.realizedAt||paymentToday());if(!paymentDateValid(actual))throw Error('Informe uma data efetiva válida, até hoje.');next.realizedAt=actual}else next.realizedAt='';return next
 }
 function refreshLater(){const run=()=>{try{window.hlgbHubMaster9258?.renderAll?.()}catch(e){console.warn('[HLGB Hub Editor '+V+'] atualizar',e)}};setTimeout(()=>{if(typeof requestIdleCallback==='function')requestIdleCallback(run,{timeout:1200});else run()},120)}
 function mount(e){

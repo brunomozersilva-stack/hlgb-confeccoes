@@ -6,13 +6,14 @@
 const V='95.15';
 if(window.hlgbHubPayrollPaidDate9515?.version===V)return;
 const sid=v=>String(v??'');
-const dateOk=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(new Date(s+'T12:00:00').getTime());
+const dateOk=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
 const monthOk=s=>/^\d{4}-(0[1-9]|1[0-2])$/.test(s);
 const amountCents=v=>Math.round(Number(v)*100);
 function currentDb(){try{return typeof db!=='undefined'?db:window.db}catch(_){return window.db||{}}}
 function rows(hubRows, payrollRows){
- const base=Array.isArray(hubRows)?hubRows:[];
- const payroll=Array.isArray(payrollRows)?payrollRows:[];
+ const live=r=>r&&!r.deleted_at&&!r.deletedAt&&r.deleted!==true&&r._deleted!==true&&r.tombstone!==true;
+ const base=Array.isArray(hubRows)?hubRows.filter(live):[];
+ const payroll=Array.isArray(payrollRows)?payrollRows.filter(live):[];
  const groups=new Map(),blocked=new Set(),months=new Set(),seen=new Set();
  for(const r of payroll){
   if(!r||r.paid!==true)continue;
@@ -50,7 +51,7 @@ function rows(hubRows, payrollRows){
  }
  return output;
 }
-function effectiveRows(){const d=currentDb();return rows(d?.hubFinanceEntries,d?.payroll)}
+function effectiveRows(){const d=currentDb();if(typeof window.hlgbHubVisibleRows9955==='function')return window.hlgbHubVisibleRows9955();return rows(d?.hubFinanceEntries,d?.payroll)}
 function weekEntries(range){
  const start=sid(range?.start),end=sid(range?.end);
  if(!dateOk(start)||!dateOk(end))return [];

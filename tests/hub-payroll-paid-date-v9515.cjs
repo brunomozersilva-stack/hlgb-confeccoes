@@ -55,3 +55,5 @@ test('pagamento de mês anterior feito hoje segue a data real',()=>{
  assert.equal(r[0].date,'2026-11-09');
  assert.equal(r[0].sourceId,'2026-10');
 });
+
+test('dezembro: 28.758,92 na primeira semana e 23.032,31 na segunda, sem duplicar consolidado',()=>{const c=load(),legacy={...old,id:'payroll-month-2026-12',sourceId:'2026-12',date:'2026-12-04',value:28758.92},rows=[{id:'a',month:'2026-12',paid:true,paidAt:'2026-12-04',paidValue:13654.79},{id:'b',month:'2026-12',paid:true,paidAt:'2026-12-05',paidValue:15104.13},{id:'c',month:'2026-12',paid:true,paidAt:'2026-12-07',paidValue:23032.31},{id:'gone',month:'2026-12',paid:true,paidAt:'2026-12-07',paidValue:999,tombstone:true}];c.db={hubFinanceEntries:[legacy],payroll:rows};assert.equal(val(c.window.hlgbHubPayrollPaidDate9515.effectiveRows()),51791.23);assert.equal(val(c.window.hlgb916HubWeekEntries({start:'2026-11-30',end:'2026-12-06'})),28758.92);assert.equal(val(c.window.hlgb916HubWeekEntries({start:'2026-12-07',end:'2026-12-13'})),23032.31);assert.equal(legacy.value,28758.92);});
