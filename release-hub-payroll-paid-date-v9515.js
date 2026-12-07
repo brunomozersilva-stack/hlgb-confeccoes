@@ -9,7 +9,7 @@ const sid=v=>String(v??'');
 const dateOk=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
 const monthOk=s=>/^\d{4}-(0[1-9]|1[0-2])$/.test(s);
 const amountCents=v=>Math.round(Number(v)*100);
-const paymentMethod=v=>{const k=sid(v).trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();return ({pix:'Pix',dinheiro:'Dinheiro',cheque:'Cheque',boleto:'Boleto',transferencia:'Transferência',cartao:'Cartão',outro:'Outro'})[k]||'Não informada'};
+const paymentMethod=v=>{const k=sid(v).trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const names={pix:'Pix',dinheiro:'Dinheiro',cheque:'Cheque',boleto:'Boleto',transferencia:'Transferência',cartao:'Cartão',outro:'Outro'};return Object.hasOwn(names,k)?names[k]:'Não informada'};
 function actualMethods(list){
  const groups=new Map(),add=(method,flow,cents)=>{const g=groups.get(method)||{method,inCents:0,outCents:0};g[flow==='Entrada'?'inCents':'outCents']+=cents;groups.set(method,g)};
  for(const e of Array.isArray(list)?list:[]){if(e?.status!=='Realizado'||!['Entrada','Saída'].includes(e.flow))continue;const cents=amountCents(e.value);if(!Number.isSafeInteger(cents)||cents<0)continue;
@@ -53,7 +53,7 @@ function rows(hubRows, payrollRows){
   output.push({
    id:-n,flow:'Saída',description:'Folha paga em '+g.date+' — competência '+g.month,
    value:g.cents/100,date:g.date,category:'Funcionários',subcategory:'Folha de pagamento',
-   person:'',origin:'',status:'Realizado',acceptedMethods:['Pix'],realizedAt:g.date,paymentMethodBreakdown:[...g.methods].map(([method,cents])=>({method,cents})),
+   person:'',origin:'',status:'Realizado',acceptedMethods:g.methods.size===1?[...g.methods.keys()]:['Múltiplas formas — ver resumo'],realizedAt:g.date,paymentMethodBreakdown:[...g.methods].map(([method,cents])=>({method,cents})),
    sourceType:'payroll_paid_date_view',sourceId:g.month,paidCount:g.count,
    __hlgbPayrollByPaidAt9515:true
   });
