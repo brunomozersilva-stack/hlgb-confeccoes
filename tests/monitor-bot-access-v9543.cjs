@@ -30,3 +30,5 @@ test('when GitHub API is unavailable, download still exports truthful failure di
 });
 
 test('reclaimer excludes standalone Bot toolbar and only mutates current Auditor host',()=>{const s=fs.readFileSync('release-auditor-single-ui-reclaim-v9434a.js','utf8');assert.ok(s.includes('.hlgb-auditor-actions:not(.hlgb-health-download-controls):not(#hlgbMonitorStandaloneActions9543)'));assert.ok(s.includes("host()?.querySelectorAll(':scope > button')"));assert.ok(s.includes('if(st.textContent!==css)'));assert.ok(s.includes('cancelBurst();const generation=burstGeneration'));assert.doesNotThrow(()=>new vm.Script(s));});
+
+test('legacy Auditor engines cannot style or claim standalone Bot toolbar',()=>{for(const v of ['9426','9427','9429']){const s=fs.readFileSync('release-auditor-single-action-v'+v+'.js','utf8');assert.ok(!s.includes("'.hlgb-auditor-actions'"));assert.ok(!s.includes("'.hlgb-auditor-actions>button:not(#'"));assert.ok(s.includes('.hlgb-auditor-actions:not(.hlgb-health-download-controls):not(#hlgbMonitorStandaloneActions9543):not(.hlgb-health-standalone-actions):not(#hlgbMonitorStandaloneActions9543 *)'));assert.doesNotThrow(()=>new vm.Script(s));}});

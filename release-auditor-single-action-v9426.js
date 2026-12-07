@@ -14,14 +14,14 @@ let running=false,lastRun=null;
 const sid=v=>String(v??'');
 function auditorRoot(){
  const status=document.getElementById('hlgbSmartStatus');
- return status?.closest?.('[role="dialog"],.modal,.modal-content,.modalCard,.modal-card,.dialog')||status?.parentElement?.parentElement||document.querySelector('.hlgb-auditor-actions')?.parentElement||null;
+ return status?.closest?.('[role="dialog"],.modal,.modal-content,.modalCard,.modal-card,.dialog')||status?.parentElement?.parentElement||document.querySelector('.hlgb-auditor-actions:not(.hlgb-health-download-controls):not(#hlgbMonitorStandaloneActions9543):not(.hlgb-health-standalone-actions):not(#hlgbMonitorStandaloneActions9543 *)')?.parentElement||null;
 }
-function actionHost(){return auditorRoot()?.querySelector?.('.hlgb-auditor-actions')||document.querySelector('.hlgb-auditor-actions')||null}
+function actionHost(){return auditorRoot()?.querySelector?.('.hlgb-auditor-actions:not(.hlgb-health-download-controls):not(#hlgbMonitorStandaloneActions9543):not(.hlgb-health-standalone-actions):not(#hlgbMonitorStandaloneActions9543 *)')||document.querySelector('.hlgb-auditor-actions:not(.hlgb-health-download-controls):not(#hlgbMonitorStandaloneActions9543):not(.hlgb-health-standalone-actions):not(#hlgbMonitorStandaloneActions9543 *)')||null}
 function ensureStyle(){
  let st=document.getElementById('hlgbAuditorSingleStyle9426');
  if(!st){st=document.createElement('style');st.id='hlgbAuditorSingleStyle9426';(document.head||document.documentElement).appendChild(st)}
  st.textContent=[
-  '.hlgb-auditor-actions>button:not(#'+BUTTON_ID+'){display:none!important;visibility:hidden!important}',
+  '.hlgb-auditor-actions:not(.hlgb-health-download-controls):not(#hlgbMonitorStandaloneActions9543):not(.hlgb-health-standalone-actions):not(#hlgbMonitorStandaloneActions9543 *)>button:not(#'+BUTTON_ID+'){display:none!important;visibility:hidden!important}',
   ...LEGACY_IDS.map(id=>'#'+id+'{display:none!important;visibility:hidden!important}'),
   ...TOOL_CONTAINERS.map(id=>'#'+id+'{display:none!important;visibility:hidden!important}'),
   '#'+BUTTON_ID+'{display:inline-block!important;visibility:visible!important}'

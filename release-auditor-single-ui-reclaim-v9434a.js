@@ -25,7 +25,7 @@ function stamp(){
  try{if((parseFloat(sid(window.HLGB_RELEASE_VERSION))||0)<Number(APP_BASE))window.HLGB_RELEASE_VERSION=APP_BASE}catch(e){}
  try{const el=document.querySelector('#appShell .logo small');if(el&&((parseFloat(sid(el.textContent).replace(/^v/i,''))||0)<Number(APP_BASE)))el.textContent='v'+APP_BASE}catch(e){}
 }
-const HOST_SELECTOR='.hlgb-auditor-actions:not(.hlgb-health-download-controls):not(#hlgbMonitorStandaloneActions9543)';
+const HOST_SELECTOR='.hlgb-auditor-actions:not(.hlgb-health-download-controls):not(#hlgbMonitorStandaloneActions9543):not(.hlgb-health-standalone-actions):not(#hlgbMonitorStandaloneActions9543 *)';
 function isBot(el){return !!el?.closest?.('#hlgbMonitorStandaloneActions9543,.hlgb-health-download-controls,.hlgb-health-standalone-actions')}
 function validHost(el){return !!el&&!isBot(el)}
 function root(){
