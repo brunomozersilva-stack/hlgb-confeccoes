@@ -22,6 +22,10 @@ on:
       - 'tests/hlgb-hub-intelligence-adapter-v9633.cjs'
       - 'tests/hlgb-rh-finance-v9667-browser.cjs'
       - '.github/workflows/hlgb-live-personnel-finance-v9656.yml'
+      - 'hlgb-modules/financeiro/rh-*'
+      - 'hlgb-modules/financeiro/attendance-transport-*'
+      - 'tests/hlgb-rh-*.cjs'
+      - 'tests/hlgb-attendance-stage-view.cjs'
   workflow_dispatch:
 permissions:
   contents: read
