@@ -145,14 +145,29 @@ function close(restoreFocus=false){
 function normalizeMenu9513(v){return escText9513(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR')}
 function matchesMenuQuery9513(text,query){const hay=normalizeMenu9513(text);return normalizeMenu9513(query).split(' ').filter(Boolean).every(word=>hay.includes(word))}
 function sourceLabel9513(btn){
- const text=escText9513(btn.getAttribute('aria-label')||btn.innerText||btn.textContent);
+ const text=escText9513(btn.getAttribute('aria-label')||btn.textContent||btn.innerText);
  return text.slice(0,100);
 }
+function directPage10008(node){
+ const raw=escText9513(node?.getAttribute('data-page')||'');
+ const call=(node?.getAttribute('onclick')||'').match(/^\s*page\(\s*['"]([A-Za-z][A-Za-z0-9_-]*)['"]\s*,\s*this\s*\)\s*;?\s*$/);
+ return /^[A-Za-z][A-Za-z0-9_-]*$/.test(raw)?raw:call?.[1]||'';
+}
+function permittedPage10008(id){try{return !!id&&window.__HLGB_AUTH_READY===true&&typeof window.canOpenPage==='function'&&window.canOpenPage(id)===true}catch(_){return false}}
 function isLink9513(node){
  if(!node||node.disabled||node.matches(':disabled')||node.closest('[inert]')||node.id==='hlgbMobileNavClose9512')return false;
  if(node.closest('.nav-group-title'))return false;
  if(node.getAttribute('aria-hidden')==='true'||node.hidden||node.style?.display==='none'||node.getAttribute('aria-disabled')==='true')return false;
- const nav=document.getElementById('nav');for(let p=node;p&&p!==nav;p=p.parentElement){if(p.hidden||p.getAttribute('aria-hidden')==='true'||p.style?.display==='none'||window.getComputedStyle?.(p)?.display==='none')return false}
+ const id=directPage10008(node),authorized=permittedPage10008(id);
+ if(id&&typeof window.canOpenPage==='function'&&window.__HLGB_AUTH_READY===true&&!authorized)return false;
+ const nav=document.getElementById('nav');for(let p=node;p&&p!==nav;p=p.parentElement){
+  if(p.hidden||p.getAttribute('aria-hidden')==='true'||p.style?.display==='none')return false;
+  if(window.getComputedStyle?.(p)?.display==='none'){
+   // Only bypass the canonical collapsed submenu's CSS, never a permission flag or unknown hidden ancestor.
+   const collapsed=p!==node&&p.matches('.nav-submenu')&&p.parentElement?.matches('.nav-group')&&!p.parentElement.classList.contains('open')&&authorized;
+   if(!collapsed)return false;
+  }
+ }
  return node.matches('button,a')&&!!sourceLabel9513(node);
 }
 function groupToggle9514(source){

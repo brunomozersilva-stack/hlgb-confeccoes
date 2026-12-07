@@ -34,6 +34,18 @@ const engine=process.env.HLGB_BROWSER==='webkit'?webkit:chromium;
    assert.equal(await page.locator('#hlgbMobileMenu9512').getAttribute('aria-expanded'),'true');
    assert(await page.locator('#hlgbMobileSheetLinks9513 .hlgb-mobile-link9513').count()>=3,
      'source navigation should be accessible even if original sidebar is hidden');
+   await page.locator('#hlgbMobileSheetSearch9513').fill('folha');
+   const folha=panel.getByRole('button',{name:'Folha de pagamento',exact:true});
+   assert(await folha.isVisible(),'authorized destination must be searchable even when canonical submenu is collapsed');
+   await folha.click();assert.equal(await page.evaluate(()=>window.__lastPage),'folhaPagamento');
+   await page.locator('#hlgbMobileMenu9512').click();
+   for(const label of ['Financeiro oculto','Acesso proibido','Notas ocultas'])assert.equal(await panel.getByRole('button',{name:label,exact:true}).count(),0,'restricted/hidden action leaked: '+label);
+   // Permission may be revoked before a click; re-check the live permission, not the cloned link.
+   await page.locator('#hlgbMobileSheetSearch9513').fill('folha');
+   await page.evaluate(()=>{window.canOpenPage=id=>id!=='privado'&&id!=='folhaPagamento';window.__lastPage='dashboard'});
+   await folha.click();assert.equal(await page.evaluate(()=>window.__lastPage),'dashboard');
+   await page.evaluate(()=>{window.canOpenPage=id=>id!=='privado'});
+   await page.locator('#hlgbMobileSheetClose9513').click();await page.locator('#hlgbMobileMenu9512').click();
    const group=panel.getByRole('button',{name:'Produção ›',exact:true});
    await group.click();
    assert(await panel.isVisible(),'group expansion must not close menu');
