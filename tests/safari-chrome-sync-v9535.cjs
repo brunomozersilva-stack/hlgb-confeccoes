@@ -270,3 +270,37 @@ test('full recovery still redraws the active page when no form is being edited',
  assert.ok(call.includes('render'));
  assert.ok(!call.includes('defer-render'));
 });
+
+test('malformed RPC pages fall back rather than replacing local data with an incomplete snapshot',async()=>{
+ const scenarios=[{error:'invalid response'},{rows:[]},{rows:[record('orders','partial',1,{id:'partial'})],has_more:true,server_time:'stale'}];
+ for(const packet of scenarios){
+  const ctx=runtime(),requests=[];
+  ctx.cloudRequest=async path=>{requests.push(path);return path==='rpc/hlgb_load_records_page'?packet:[record('orders','remote',1,{id:'remote'})]};
+  const out=await ctx.hlgbRecordLoadDirect(null);
+  assert.deepEqual(Array.from(out.rows,r=>r.entity_id),['remote']);
+  assert.equal(requests.length,2);
+  assert.match(requests[1],/order=updated_at\.asc,module\.asc,entity_id\.asc/);
+  assert.notEqual(out.server_time,'stale');
+ }
+});
+test('valid RPC pages include the entire result and valid empty page is not an error',async()=>{
+ const ctx=runtime(),requests=[];
+ ctx.HLGB_RECORD_RPC_OMITTED_9535=[];
+ ctx.cloudRequest=async(path,opts)=>{
+  assert.equal(path,'rpc/hlgb_load_records_page');
+  const {p_offset}=JSON.parse(opts.body);requests.push(p_offset);
+  const count=p_offset===0?500:1;
+  return {rows:Array.from({length:count},(_,i)=>record('orders',String(p_offset+i),1,{id:String(p_offset+i)})),has_more:p_offset===0};
+ };
+ const out=await ctx.hlgbRecordLoadDirect(null);
+ assert.equal(out.rows.length,501);assert.deepEqual(requests,[0,500]);
+ ctx.cloudRequest=async()=>({rows:[],has_more:false});
+ assert.equal((await ctx.hlgbRecordLoadDirect(null)).rows.length,0);
+});
+test('malformed RPC and REST cannot replace the local module with an empty list',async()=>{
+ const ctx=runtime();
+ ctx.db.orders=[{id:'local'}];
+ ctx.cloudRequest=async()=>({error:'bad payload'});
+ await assert.rejects(()=>ctx.hlgbRecordLoadBundle({preserveLocal:false}),/lista válida/);
+ assert.equal(ctx.db.orders[0].id,'local');
+});
