@@ -318,17 +318,20 @@ function printReturnNote9985(row){
  const lines=row.items.map(i=>'<tr><td>'+escSafe(i.model)+'</td><td>'+escSafe(i.color||'—')+'</td><td>'+escSafe(i.size||'—')+'</td><td>'+escSafe(i.order||'—')+'</td><td>'+escSafe(i.quantity)+'</td></tr>').join('');
  printHtml('Devolução '+row.note_number,'<div class="box"><h2>HLGB CONFECÇÕES — NOTA DE DEVOLUÇÃO Nº '+escSafe(row.note_number)+'</h2><p><b>Destino:</b> '+escSafe(row.faction_name)+' &nbsp; <b>Movimento:</b> '+returnNoteType9985(row.direction)+'</p><p><b>Emissão:</b> '+escSafe(sid(row.created_at).slice(0,10))+' &nbsp; <b>Data prevista:</b> '+escSafe(row.planned_date||'A combinar')+'</p><table><thead><tr><th>Modelo</th><th>Cor</th><th>Tam.</th><th>Pedido</th><th>Qtd.</th></tr></thead><tbody>'+lines+'</tbody></table><p><b>Quantidade total:</b> '+row.items.reduce((n,i)=>n+i.quantity,0)+' peças</p><p><b>Motivo:</b> '+escSafe(row.reason)+'</p><p>Estado: '+({pending:'Pendente',completed:'Concluída',cancelled:'Cancelada'})[row.status]+'</p><p>Entrega/recebimento: ____/____/________</p><p>Responsável HLGB: __________________________</p><p>Responsável facção: _________________________</p><p>Documento de movimentação física, sem baixa financeira automática.</p></div>');
 }
-window.openFactionReturns9985=async function(status='pending'){
+window.openFactionReturns9985=async function(status='pending',destinationId=''){
  if(!returnSession9985())return alert('Entre no HLGB para consultar devoluções.');
  const owner=returnSession9985(),gen=++returnListGeneration9985;
  openModal('Devoluções de facções e confecções','<div id="hlgbReturnList9985"></div><button type="button" class="secondary modalSave">Fechar</button>',()=>closeModal());
  const host=document.getElementById('hlgbReturnList9985');if(!host)return;
  const bar=returnElement9985('div',null,host);bar.className='toolbar';
  if(returnWriteAllowed9985())returnButton9985(returnDraft9985?'Retomar devolução pendente':'+ Nova devolução',()=>openReturnDraft9985(),bar,true);
- const filter=returnElement9985('select',null,bar);for(const [v,l] of [['pending','Pendentes'],['completed','Concluídas'],['cancelled','Canceladas'],['all','Todas']]){const o=returnElement9985('option',l,filter);o.value=v}filter.value=status;filter.onchange=()=>window.openFactionReturns9985(filter.value);
+ const filter=returnElement9985('select',null,bar);for(const [v,l] of [['pending','Pendentes'],['completed','Concluídas'],['cancelled','Canceladas'],['all','Todas']]){const o=returnElement9985('option',l,filter);o.value=v}filter.value=status;filter.setAttribute('aria-label','Situação da devolução');
+ const destination=returnElement9985('select',null,bar);destination.setAttribute('aria-label','Filtrar facção ou confecção');const all=returnElement9985('option','Todos os destinos',destination);all.value='';
+ const locations=routeLocations();for(const loc of locations.filter(l=>locations.filter(x=>sid(x.id)===sid(l.id)).length===1)){const o=returnElement9985('option',loc.type+' — '+loc.name,destination);o.value=sid(loc.id)}
+ destination.value=sid(destinationId);filter.onchange=()=>window.openFactionReturns9985(filter.value,destination.value);destination.onchange=()=>window.openFactionReturns9985(filter.value,destination.value);
  const msg=returnElement9985('p','Consultando devoluções na nuvem…',host);msg.setAttribute('role','status');
  try{
-  const rows=await readReturnNotes9985(null,status);if(!host.isConnected||owner!==returnSession9985()||gen!==returnListGeneration9985)return;
+  const rows=await readReturnNotes9985(destination.value||null,status);if(!host.isConnected||owner!==returnSession9985()||gen!==returnListGeneration9985)return;
   msg.textContent=rows.length+' nota(s) · salvar rota não conclui devoluções.';
   for(const row of rows){
    const card=returnElement9985('div',null,host);card.className='panel';
@@ -337,7 +340,7 @@ window.openFactionReturns9985=async function(status='pending'){
    const controls=returnElement9985('div',null,card);controls.className='toolbar';
    returnButton9985('Imprimir notinha',()=>printReturnNote9985(row),controls);
    if(row.status==='pending'&&returnWriteAllowed9985())for(const [v,l] of [['completed',row.direction==='carry'?'Confirmar entregue':'Confirmar buscada'],['cancelled','Cancelar devolução']]){
-    const btn=returnButton9985(l,async()=>{if(!returnWriteAllowed9985()||owner!==returnSession9985()||!host.isConnected||!confirm(l+' — nota '+row.note_number+'? Nenhum pagamento será alterado.'))return;btn.disabled=true;try{const data=await returnRequest9985('rpc/hlgb_close_faction_return_note_v9985',{method:'POST',body:JSON.stringify({p_id:row.id,p_status:v})});const saved=Array.isArray(data)?data[0]:data;if(owner!==returnSession9985()||!host.isConnected)return;if(!returnNoteValid9985(saved)||saved.id!==row.id||saved.status!==v||!saved.closed_at)throw Error('Baixa não confirmada.');window.openFactionReturns9985(status)}catch(e){if(host.isConnected)msg.textContent='Não foi possível confirmar: '+sid(e?.message||e);btn.disabled=false}},controls);
+    const btn=returnButton9985(l,async()=>{if(!returnWriteAllowed9985()||owner!==returnSession9985()||!host.isConnected||!confirm(l+' — nota '+row.note_number+'? Nenhum pagamento será alterado.'))return;btn.disabled=true;try{const data=await returnRequest9985('rpc/hlgb_close_faction_return_note_v9985',{method:'POST',body:JSON.stringify({p_id:row.id,p_status:v})});const saved=Array.isArray(data)?data[0]:data;if(owner!==returnSession9985()||!host.isConnected)return;if(!returnNoteValid9985(saved)||saved.id!==row.id||saved.status!==v||!saved.closed_at)throw Error('Baixa não confirmada.');window.openFactionReturns9985(status,destination.value)}catch(e){if(host.isConnected)msg.textContent='Não foi possível confirmar: '+sid(e?.message||e);btn.disabled=false}},controls);
    }
   }
  }catch(e){if(host.isConnected)msg.textContent='Devoluções não conferidas: '+sid(e?.message||e)}
@@ -406,7 +409,7 @@ window.openDefectReturnNote9985=async function(id,direction){
  try{
   const rows=await readReturnNotes9985(loc.id,'all');if(owner!==returnSession9985())return;
   const prior=rows.filter(r=>r.status!=='cancelled'&&r.direction===direction&&r.items.some(i=>i.source==='defectReturns'&&sid(i.sourceId)===sid(id)));
-  if(prior.some(r=>r.status==='pending')){alert('Já existe nota pendente de '+returnNoteType9985(direction)+' para este defeito: '+prior.filter(r=>r.status==='pending').map(r=>r.note_number).join(', ')+'. Confira a nota existente.');window.openFactionReturns9985();return}
+  if(prior.some(r=>r.status==='pending')){alert('Já existe nota pendente de '+returnNoteType9985(direction)+' para este defeito: '+prior.filter(r=>r.status==='pending').map(r=>r.note_number).join(', ')+'. Confira a nota existente.');window.openFactionReturns9985('pending',loc.id);return}
   if(prior.length&&!confirm('Já existem notas concluídas para este movimento: '+prior.map(r=>r.note_number).join(', ')+'. Emitir nova nota somente para peças ainda pendentes?'))return;
   if(returnDraft9985?.owner===owner){alert('Outra nota foi aberta durante a consulta.');return}
   openReturnDraft9985({...seed,direction});
@@ -421,7 +424,8 @@ function clearRouteReturns9985(stop,removeLines){
 }
 async function routeReturns9985(stop,loc,autoInclude){
  const host=stop?.querySelector('.ops-route-returns9985');if(!host||!['Facção','Confecção'].includes(loc?.type))return;
- const owner=returnSession9985(),gen=(stop.__returnGeneration9985||0)+1;stop.__returnGeneration9985=gen;stop.__returnVerified9986=false;if(!owner){host.textContent='Devoluções: sessão não confirmada.';return}
+ const owner=returnSession9985(),gen=(stop.__returnGeneration9985||0)+1;stop.__returnGeneration9985=gen;stop.__returnVerified9986=false;stop.__returnPending9986=null;if(!owner){host.textContent='Devoluções: sessão não confirmada.';return}
+ if(routeLocations().filter(x=>sid(x.id)===sid(loc.id)).length!==1){host.textContent='Devoluções não conferidas: identidade compartilhada ou indisponível. Confira o cadastro do destino.';return}
  const valid=()=>host.isConnected&&owner&&owner===returnSession9985()&&gen===stop.__returnGeneration9985&&stop.dataset.routeLocationKey9534===sid(loc.type)+'|'+sid(loc.id)&&routeLocationKey9778(routeResolveLocation9778(stop.querySelector('.ops-route-loc')))===routeLocationKey9778(loc);
  const previous=new Map([...host.querySelectorAll('[data-route-item9249]')].map(n=>[n.dataset.key,n.dataset.line]));
  // Retain known return lines even when a refresh is interrupted or the person changes.
@@ -593,11 +597,26 @@ window.routeRefreshAssigned9683=async function(btn){
 window.routeRefreshAll9684=async function(btn){
  const host=document.getElementById('opsRouteStops'),notice=document.getElementById('opsRouteRefreshAllStatus9684');
  if(!host||!notice||btn.disabled)return;
- const stops=[...host.querySelectorAll('.ops-route-stop')].filter(stop=>stop.dataset.routeLocationKey9534?.startsWith('Facção|'));
- if(!stops.length){notice.textContent='Nenhuma facção selecionada para conferir.';return}
- btn.disabled=true;let checked=0;
- try{for(const stop of stops){if(!host.isConnected||!btn.isConnected)return;const one=stop.querySelector('button[data-route-refresh9684]');if(!one||one.disabled||!stop.isConnected)continue;notice.textContent='Consultando '+(checked+1)+' de '+stops.length+' paradas…';await window.routeRefreshAssigned9683(one);checked++}
- if(host.isConnected)notice.textContent=checked+' parada(s) consultada(s). Confira o resultado individual de cada local antes de salvar; nenhuma rota foi gravada.';
+ const stops=[...host.querySelectorAll('.ops-route-stop')].filter(stop=>/^(Facção|Confecção)\|/.test(stop.dataset.routeLocationKey9534||''));
+ if(!stops.length){notice.textContent='Nenhuma facção ou confecção selecionada para conferir.';return}
+ btn.disabled=true;let checked=0,verifiedReturns=0;
+ try{
+  for(const stop of stops){
+   if(!host.isConnected||!btn.isConnected)return;
+   if(!stop.isConnected)continue;
+   const loc=routeResolveLocation9778(stop.querySelector('.ops-route-loc'));
+   const key=loc?routeLocationKey9778(loc):'';
+   if(!loc||stop.dataset.routeLocationKey9534!==sid(loc.type)+'|'+sid(loc.id))continue;
+   notice.textContent='Consultando '+(checked+1)+' de '+stops.length+' paradas…';
+   const one=stop.querySelector('button[data-route-refresh9684]');
+   if(loc.type==='Facção'&&one&&!one.disabled)await window.routeRefreshAssigned9683(one);
+   if(!host.isConnected||!btn.isConnected)return;
+   if(!stop.isConnected||routeLocationKey9778(routeResolveLocation9778(stop.querySelector('.ops-route-loc')))!==key)continue;
+   // Explicit refresh preserves previous removals; new notes remain available for operator selection.
+   await routeReturns9985(stop,loc,false);checked++;
+   if(stop.isConnected&&routeLocationKey9778(routeResolveLocation9778(stop.querySelector('.ops-route-loc')))===key&&stop.__returnVerified9986===true)verifiedReturns++;
+  }
+  if(host.isConnected)notice.textContent=checked+' parada(s) consultada(s). Devoluções conferidas: '+verifiedReturns+' de '+stops.length+'. Confira o resultado individual de cada local antes de salvar; nenhuma rota foi gravada.';
  }finally{if(btn.isConnected)btn.disabled=false}
 };
 window.routeLocationChanged9249=function(select){
@@ -659,7 +678,7 @@ function openRouteEditor(r,resume=null){
  const draftId=sid(initial?.id||('route-'+Date.now()+'-'+Math.floor(Math.random()*10000)));
  const createdAt=initial?.createdAt||new Date().toISOString();
  let saveBusy=false,lastAttempt=resume?clone(resume):null;
- const body='<div class="grid"><div class="field"><label>Data</label><input id="opsRouteDate" type="date" value="'+escSafe(initial?.date||today())+'"></div><div class="field"><label>Responsável / motorista</label><input id="opsRouteDriver" value="'+escSafe(initial?.driver||'')+'"></div><div class="field"><label>Status</label><select id="opsRouteStatus"><option>Planejada</option><option>Em rota</option><option>Concluída</option></select></div></div><div class="field"><label>Anotações gerais</label><textarea id="opsRouteGeneral" rows="3">'+escSafe(initial?.notes||'')+'</textarea></div><div id="opsRouteStops">'+(initial?.stops||[]).map(routeStopHtml).join('')+'</div><button type="button" class="secondary" onclick="addRouteStop9249()">+ Adicionar parada</button><button type="button" class="secondary" onclick="routeRefreshAll9684(this)">Atualizar todas as facções</button><div id="opsRouteRefreshAllStatus9684" class="sub" role="status" aria-live="polite"></div>'+
+ const body='<div class="grid"><div class="field"><label>Data</label><input id="opsRouteDate" type="date" value="'+escSafe(initial?.date||today())+'"></div><div class="field"><label>Responsável / motorista</label><input id="opsRouteDriver" value="'+escSafe(initial?.driver||'')+'"></div><div class="field"><label>Status</label><select id="opsRouteStatus"><option>Planejada</option><option>Em rota</option><option>Concluída</option></select></div></div><div class="field"><label>Anotações gerais</label><textarea id="opsRouteGeneral" rows="3">'+escSafe(initial?.notes||'')+'</textarea></div><div id="opsRouteStops">'+(initial?.stops||[]).map(routeStopHtml).join('')+'</div><button type="button" class="secondary" onclick="addRouteStop9249()">+ Adicionar parada</button><button type="button" class="secondary" onclick="routeRefreshAll9684(this)">Atualizar todas as facções e confecções</button><div id="opsRouteRefreshAllStatus9684" class="sub" role="status" aria-live="polite"></div>'+
  '<div class="toolbar" style="margin-top:12px"><button type="button" class="secondary" id="opsRouteVerify9534">🔍 Verificar gravação na nuvem</button><button class="primary modalSave">Salvar rota</button></div>'+
  '<div id="opsRouteCloudStatus9534" role="status" aria-live="polite" class="sub" style="margin-top:10px">A rota só será considerada salva depois da confirmação da nuvem.</div>';
  async function finalizeIfConfirmed(attempt,reason){
