@@ -373,3 +373,13 @@ test('logged out session cannot run a scheduled full verification',()=>{
  assert.equal(calls.length,0);assert.equal(ctx.scheduledFull,null);
  assert.match(recovery,/hlgb:logout[^\n]+scheduledFull=null/);
 });
+
+test('module recovery requests join the scheduled full synchronization',()=>{
+ const {ctx,calls,drain}=schedulerRuntime();
+ ctx.token=()=> 'synthetic-token';ctx.sid=String;
+ assert.equal(ctx.requestRecovery('hub',500),true);
+ assert.equal(ctx.requestRecovery('transport',80),true);
+ ctx.scheduleCatchup('focus');drain();
+ assert.deepEqual(calls,[['recovery-hub',true]]);
+ ctx.token=()=>'';assert.equal(ctx.requestRecovery('no-auth'),false);
+});
