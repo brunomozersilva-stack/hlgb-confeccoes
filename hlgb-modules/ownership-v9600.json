@@ -19,6 +19,8 @@
     "hlgb-modules/producao/joint-cut-discovery-v9629.js",
     "hlgb-modules/producao/fabric-remnant-policy-v9630.js",
     "hlgb-modules/producao/production-planning-v9661.js",
+    "hlgb-modules/producao/joint-lot-cloud-v9970.js",
+    "hlgb-modules/producao/remnant-cloud-v9971.js",
     "hlgb-modules/producao/production-planning-view-v9661.js",
     "hlgb-modules/producao/corte-consumo-core-v9624.js",
     "release-cut-material-usage.js",
@@ -164,6 +166,7 @@
     "release-hub-payroll-paid-date-v9515.js",
     "release-cut-step-queues-v9528.js",
     "release-notes-live-sync-v9563.js",
+    "hlgb-modules/financeiro/client-balance-cloud-v9972.js",
     "release-notes-receivables-v9564.js",
     "release-acerto-returns-v9565.js",
     "release-faction-manual-payment-v9566.js",
@@ -186,6 +189,7 @@
     "hlgb-modules/financeiro/live-personnel-finance-view-v9656.js",
     "hlgb-modules/financeiro/rh-planning-v9636.js",
     "hlgb-modules/financeiro/rh-live-view-v9667.js",
+    "hlgb-modules/financeiro/employee-occurrences-v9969.js",
     "hlgb-modules/financeiro/attendance-transport-preview-v9658.js",
     "hlgb-modules/financeiro/attendance-transport-view-v9658.js",
     "hlgb-modules/financeiro/worker-registry-v9659.js",
@@ -267,7 +271,9 @@
       "release-separation-commit-v9319.js",
       "release-production-operations-v9378-preview.js",
       "release-production-operations-v9380-preview-patch.js",
-      "hlgb-modules/producao/separacao-progresso-v9617.js"
+      "hlgb-modules/producao/separacao-progresso-v9617.js",
+      "hlgb-modules/producao/joint-lot-cloud-v9970.js",
+      "hlgb-modules/producao/remnant-cloud-v9971.js"
     ],
     "faccoes-acertos": [
       "release-faction-ledger-preservation-v9597.js",
@@ -322,7 +328,8 @@
       "hlgb-modules/financeiro/payroll-preview-adapter-v9634.js",
       "hlgb-modules/financeiro/payroll-calendar-transport-workers-v9645.js",
       "hlgb-modules/financeiro/hub-personnel-forecast-reconcile-v9650.js",
-      "hlgb-modules/financeiro/live-personnel-finance-view-v9656.js"
+      "hlgb-modules/financeiro/live-personnel-finance-view-v9656.js",
+      "hlgb-modules/financeiro/client-balance-cloud-v9972.js"
     ],
     "folha-pessoal": [
       "hlgb-modules/financeiro/payroll-provision-core-v9649.js",
@@ -342,7 +349,8 @@
       "hlgb-modules/financeiro/worker-registry-v9659.js",
       "hlgb-modules/financeiro/worker-registry-view-v9659.js",
       "hlgb-modules/financeiro/rh-planning-v9636.js",
-      "hlgb-modules/financeiro/rh-live-view-v9667.js"
+      "hlgb-modules/financeiro/rh-live-view-v9667.js",
+      "hlgb-modules/financeiro/employee-occurrences-v9969.js"
     ],
     "compras-estoque": [
       "release-material-tools.js",
@@ -415,7 +423,7 @@
       "release-ui-actions-v9402.js"
     ]
   },
-  "notes": "HLGB Comercial: 190 scripts únicos, baseline preservado; módulo de recuperação dirigida v97.05 aprovado para integração mediante testes.",
+  "notes": "HLGB Comercial: 194 scripts únicos; inventário atualizado com quatro módulos já publicados; baseline histórico preservado.",
   "criticalFileBlobs": {
     "app9240.html": "08da3bd98d7972a9e8008f2b9e518aa523be0b37",
     "release-cutter-planner.js": "a56f2c79df19ebb1cd86544a13976a97538d6a4e",
@@ -628,7 +636,11 @@
     "hlgb-modules/producao/production-planning-view-v9661.js",
     "hlgb-modules/financeiro/rh-planning-v9636.js",
     "hlgb-modules/financeiro/rh-live-view-v9667.js",
-    "hlgb-modules/producao/cut-single-product-link-v9705.js"
+    "hlgb-modules/producao/cut-single-product-link-v9705.js",
+    "hlgb-modules/producao/joint-lot-cloud-v9970.js",
+    "hlgb-modules/producao/remnant-cloud-v9971.js",
+    "hlgb-modules/financeiro/client-balance-cloud-v9972.js",
+    "hlgb-modules/financeiro/employee-occurrences-v9969.js"
   ],
   "extractionChanges": {
     "release-separation-commit-v9319.js": {
@@ -666,5 +678,11 @@
       "coreBlob": "0fb6fd9f5932a1ea7b62d0f281559b131c7c5e05",
       "scope": "Somente gramagem, conversão, peças/kg, custo/peça e lucro extra com fallback literal; não modifica registros ou persistência"
     }
+  },
+  "currentCommercialCheckpoint": {
+    "ref": "865bc9117e40c38064ab192752ed5a0bda1bcb26",
+    "previousMonolith": "08da3bd98d7972a9e8008f2b9e518aa523be0b37",
+    "currentMonolith": "4eb43264750e6399948a7e1608e7fe6b19bafae3",
+    "scope": "Atualização explícita do checkpoint comercial após mudanças já integradas: carga/WAL e defeitos; não altera o monólito nem os hashes históricos preservados."
   }
 }

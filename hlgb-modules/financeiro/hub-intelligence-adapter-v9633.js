@@ -270,5 +270,26 @@
   if(categories.size>maxCategories)actions.push({code:'review-category-count',count:categories.size});
   return {state:'observed-incomplete',weeks:allWeeks,categories:categoryRows,categoryCount:categories.size,observedWeeks,overdue,actions,officialBaseline:null,canPublish:false};
  }
- return {inspect,reserveScenario,supplierPlan};
+
+ // Drafts are explicitly excluded from the accounting ledger. Exact source identities and revisions are mandatory.
+ function supplierDraft(plan,remote,options){
+  const {reference,supplierId,frequency,firstDate,createdAt,hubIds,confirmed}=options||{};
+  if(!plan||plan.state!=='simulation-only'||plan.existingDebt||plan.issues.length||!plan.pendingObserved||!plan.notes.length||!confirmed||!/^[-a-f0-9]{36}$/i.test(reference||'')||!Array.isArray(remote?.purchases)||!Array.isArray(remote?.hub)||!Array.isArray(hubIds)||new Set(hubIds).size!==hubIds.length)return null;
+  const active=r=>r&&r.deleted_at==null&&Number.isSafeInteger(Number(r.revision))&&Number(r.revision)>0&&r.data&&id(r.data.id)===id(r.entity_id);
+  const chosen=[];
+  for(const n of plan.notes){const rr=remote.purchases.filter(r=>id(r.entity_id)===n.id);if(rr.length!==1||!active(rr[0]))return null;const r=rr[0],p=r.data;
+   if(id(p.supplierId)!==id(supplierId)||id(p.invoiceNumber)!==n.invoice||!['Pendente','Parcial','Em aberto','Vencido','Aberto','A pagar'].includes(p.status)||cents(p.total)!==n.gross||cents(p.paid??p.paidAmount??0)!==n.paid||date(p.date)!==n.date||date(p.dueDate)!==n.dueDate||p.supplierDebtId)return null;
+   chosen.push({...n,revision:Number(r.revision)});
+  }
+  if(remote.purchases.length!==chosen.length)return null;
+  const hub=[];
+  for(const key of hubIds){const rr=remote.hub.filter(r=>id(r.entity_id)===key);if(rr.length!==1||!active(rr[0]))return null;const r=rr[0],p=r.data,v=cents(p.value);
+   if(p.flow!=='Saída'||p.status!=='Previsto'||!date(p.date)||v===null||v<=0||p.sourceType||p.sourceId||p.kind?.startsWith?.('hub_settings'))return null;
+   hub.push({id:key,revision:Number(r.revision),date:p.date,amount:v,description:String(p.description||p.category||'')});
+  }
+  const hubTotal=hub.reduce((n,x)=>n+x.amount,0);
+  if(hubTotal>plan.balance||plan.schedule.reduce((n,x)=>n+x.amount,0)!==plan.balance)return null;
+  return {id:'supplier-draft-'+reference,active:false,status:'Rascunho',kind:'supplier_negotiation_draft_v10002',supplierId:id(supplierId),supplierName:plan.supplierName,originalValue:plan.balance/100,grossCents:plan.gross,paidCents:plan.paid,balanceCents:plan.balance,frequency,firstDate,notesSnapshot:chosen,hubSnapshot:hub,hubMatchedCents:hubTotal,unmatchedCents:plan.balance-hubTotal,schedule:plan.schedule,createdAt,canPublish:false};
+ }
+ return {inspect,reserveScenario,supplierPlan,supplierDraft};
 });

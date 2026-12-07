@@ -106,3 +106,15 @@ const assert=require('node:assert/strict');const api=require('../hlgb-modules/fi
  assert.equal(api.supplierPlan(c,{...i,frequency:'fortnightly'}).schedule[1].date,'2027-02-15');
  console.log('PASS Hub Geral: monthly coverage, reserve, calendar weeks, overdue and supplier schedule without writes');
 })();
+
+(function draftTests(){
+ const a=require('node:assert/strict'),api=require('../hlgb-modules/financeiro/hub-intelligence-adapter-v9633.js'),p={id:'n1',supplierId:'s',invoiceNumber:'100',status:'Pendente',total:100,date:'2026-12-01',dueDate:'2026-12-15'};
+ const c={allowed:true,purchases:[p],suppliers:[{id:'s',name:'Fornecedor'}],debts:[],transactions:[],pendingEvidence:{state:'observed',ids:[]}},i={supplierId:'s',frequency:'weekly',installments:2,firstDate:'2026-12-15'},plan=api.supplierPlan(c,i);
+ const h={id:'h1',flow:'Saída',status:'Previsto',date:'2026-12-15',value:70,description:'Fornecedor'},remote={purchases:[{entity_id:'n1',data:p,revision:3}],hub:[{entity_id:'h1',data:h,revision:4}]},o={reference:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',supplierId:'s',frequency:'weekly',firstDate:i.firstDate,createdAt:'2026-12-07T12:00:00Z',hubIds:['h1'],confirmed:true};
+ const before=JSON.stringify(remote),draft=api.supplierDraft(plan,remote,o);a.equal(draft.active,false);a.equal(draft.status,'Rascunho');a.equal(draft.hubMatchedCents,7000);a.equal(draft.unmatchedCents,3000);a.equal(draft.notesSnapshot[0].revision,3);a.equal(draft.schedule.reduce((n,x)=>n+x.amount,0),10000);a.equal(JSON.stringify(remote),before);
+ a.equal(api.supplierDraft(plan,{...remote,hub:[{...remote.hub[0],data:{...h,status:'Realizado'}}]},o),null);
+ a.equal(api.supplierDraft(plan,{...remote,purchases:[{...remote.purchases[0],data:{...p,total:101}}]},o),null);
+ a.equal(api.supplierDraft(plan,remote,{...o,hubIds:['h1','h1']}),null);
+ a.equal(api.supplierDraft({...plan,pendingObserved:false},remote,o),null);
+ console.log('PASS draft identity, revision, exact totals and no accounting changes');
+})();
