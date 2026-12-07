@@ -168,7 +168,7 @@ async function pruneConfirmed(force=false,max=8){
 async function pruneConfirmedFor(targets){
  if(window.__HLGB_AUTH_READY!==true||scanBusy||window.hlgbWalConfirmedReplay9333?.state?.busy||navigator.onLine===false||!loggedIn())return {removed:0,skipped:true};
  if(!Array.isArray(targets)||!targets.length||targets.length>501||targets.some(x=>!x||!['factionPayments','hubFinanceEntries'].includes(x.module)||!sid(x.id).trim()))throw Error('Identidades de pagamento inválidas');
- const owner=actor(),stillAuthorized=()=>window.__HLGB_AUTH_READY===true&&loggedIn()&&actor()===owner&&navigator.onLine!==false&&!window.hlgbWalConfirmedReplay9333?.state?.busy;
+ const owner=actor(),epoch=scanEpoch,stillAuthorized=()=>scanEpoch===epoch&&window.__HLGB_AUTH_READY===true&&loggedIn()&&actor()===owner&&navigator.onLine!==false&&!window.hlgbWalConfirmedReplay9333?.state?.busy;
  const wanted=new Set(targets.map(x=>x.module+'|'+sid(x.id))),removed=[],kept=[],errors=[];
  scanBusy=true;
  try{
@@ -214,6 +214,7 @@ function install(){
   window.hlgb955FlushSilent=wrapped;installed=true;stamp();return true;
 }
 function maintain(){install();stamp()}
+window.addEventListener('hlgb:logout',()=>{scanEpoch++;scanCursor='';scanActor='';lastScanAt=0});
 if(paymentCheckOnly){
  window.hlgbPaymentWalCheck={pruneConfirmedFor};
  return;
@@ -223,7 +224,6 @@ window.hlgbWalSingleAuthority9339={version:V,status:()=>({installed,calls,lastAt
 setTimeout(()=>pruneConfirmed(true,8).then(()=>window.hlgbWalConfirmedReplay9333?.run?.('v9349-after-confirmed-prune',true)).catch(()=>{}),1200);
 setTimeout(()=>pruneConfirmed(true,8).then(()=>window.hlgbWalConfirmedReplay9333?.run?.('v9349-late-confirmed-prune',true)).catch(()=>{}),15000);
 let tries=0;const t=setInterval(()=>{tries++;maintain();if(tries>=40)clearInterval(t)},500);
-window.addEventListener('hlgb:logout',()=>{scanEpoch++;scanCursor='';scanActor='';lastScanAt=0});
 window.addEventListener('online',()=>{maintain();pruneConfirmed(true,8).catch(()=>{})});
 window.addEventListener('focus',()=>{maintain();pruneConfirmed(false,8).catch(()=>{})});
 console.info('[HLGB] v'+V+' autoridade única do WAL ativa com confirmação remota antes da poda');
