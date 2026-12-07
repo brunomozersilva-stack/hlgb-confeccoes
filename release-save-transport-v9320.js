@@ -107,7 +107,12 @@ function userEditing(){
  try{if(document.querySelector('#modal.show'))return true;const a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/i.test(a.tagName)&&a.closest?.('#appShell'))}catch(e){return false}
 }
 let retryTimer=null,automaticRecoveryDelegated=0,manualRecoveryScheduled=0;
+const centralAutomaticReasons9320=new Set(['login','boot','late-boot','focus','visible','online']);
 function scheduleRecovery(reason='transport',delay=500){
+ // Não deixar um evento automático cancelar um retry manual já agendado.
+ if(centralAutomaticReasons9320.has(reason)&&typeof window.hlgbSyncRecovery9301?.requestRecovery==='function'){
+  automaticRecoveryDelegated++;return;
+ }
  clearTimeout(retryTimer);retryTimer=setTimeout(async()=>{
   retryTimer=null;installCloudTransport();installRealtimeSingleton();
   if(navigator.onLine===false||userEditing()||pendingCounts().total===0)return;
@@ -116,7 +121,7 @@ function scheduleRecovery(reason='transport',delay=500){
    // Login, foco, online e visibilidade já são tratados pela autoridade central.
    // O watchdog de transporte não deve iniciar uma segunda conferência completa.
    if(typeof r?.requestRecovery==='function'){
-    if(['login','boot','late-boot','focus','visible','online'].includes(reason)){automaticRecoveryDelegated++;return}
+    if(centralAutomaticReasons9320.has(reason)){automaticRecoveryDelegated++;return}
     if(r.requestRecovery('v9320-'+reason,80)===true){manualRecoveryScheduled++;return}
     return;
    }
