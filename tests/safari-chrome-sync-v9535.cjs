@@ -304,3 +304,28 @@ test('malformed RPC and REST cannot replace the local module with an empty list'
  await assert.rejects(()=>ctx.hlgbRecordLoadBundle({preserveLocal:false}),/lista válida/);
  assert.equal(ctx.db.orders[0].id,'local');
 });
+
+test('full merge reads the normalized queue once per module and preserves explicit restore and WAL identities',async()=>{
+ const ctx=runtime();let reads=0;
+ const original=ctx.hlgbRecordPendingRead;
+ ctx.hlgbRecordPendingRead=()=>{reads++;return original()};
+ ctx.db.orders=[{id:'pending',name:'local'},{id:'restore',name:'local restore'}];
+ ctx.__storage.set('hlgb_records_pending_v91',JSON.stringify({modules:{orders:[
+  {id:'pending',data:{id:'pending'}},{id:'restore',data:{restore:true}}
+ ]}}));
+ ctx.__storage.set('hlgb_durable_wal_v1',JSON.stringify({entries:{'products|p':{module:'products',id:'p'}}}));
+ ctx.hlgbPendingExplicitRestore917=d=>d?.restore===true;
+ assert.ok(ctx.hlgbRecordPendingIdentitySet9535().has('products::p'));
+ assert.equal(reads,1);
+ ctx.hlgbRecordLoadDirect=async()=>({modules:['orders','products'],rows:[
+  record('orders','pending',2,{id:'pending',name:'remote'}),
+  {...record('orders','restore',2,{id:'restore'}),deleted_at:'2026-12-04'},
+  record('orders','new',1,{id:'new'})
+ ],server_time:''});
+ reads=0;
+ await ctx.hlgbRecordLoadBundle({preserveLocal:true});
+ assert.equal(reads,2,'normalized queue read once per module');
+ assert.deepEqual(Array.from(ctx.db.orders,x=>x.id),['pending','restore','new']);
+ assert.equal(ctx.db.orders[0].name,'local');
+ assert.ok(ctx.__storage.has('hlgb_records_pending_v91'));
+});
