@@ -11707,22 +11707,27 @@ async function hlgbRecordLoadDirect(since=null){
     for(let pageNo=0,offset=0;pageNo<maxPages;pageNo++,offset+=pageSize){
       let packet=await cloudRequest("rpc/hlgb_load_records_page",{method:"POST",body:JSON.stringify({p_offset:offset,p_limit:pageSize,p_since:since||null})});
       if(Array.isArray(packet)&&packet.length===1)packet=packet[0];
-      const page=Array.isArray(packet?.rows)?packet.rows:[];
-      if(!packet||typeof packet!=="object")throw new Error("O pacote paginado não respondeu corretamente.");
+      // Uma resposta parcial/malformada nunca é prova de lista vazia.
+      // Se o contrato da RPC falhar, descarte o lote e use o fallback REST.
+      if(!packet||typeof packet!=="object"||!Array.isArray(packet.rows)||typeof packet.has_more!=="boolean")
+        throw new Error("O pacote paginado não respondeu corretamente.");
+      const page=packet.rows;
+      if(page.length>pageSize||(packet.has_more&&page.length!==pageSize))
+        throw new Error("A paginação RPC retornou quantidade incompatível com a continuação.");
       rows.push(...page);serverTime=String(packet.server_time||serverTime||"");
-      if(packet.has_more!==true||page.length<pageSize){complete=true;break}
+      if(!packet.has_more){complete=true;break}
     }
     if(!complete)throw new Error("A carga por registros excedeu o limite de segurança sem chegar ao fim.");
     rpcSucceeded=true;
   }catch(rpcPageError){
     console.warn("HLGB: RPC paginado indisponível; tentando leitura REST paginada.",rpcPageError);
-    rows.length=0;complete=false;
+    rows.length=0;complete=false;serverTime="";
     for(let pageNo=0,offset=0;pageNo<maxPages;pageNo++,offset+=pageSize){
       // No full load, o fallback espelha o RPC e lê só ativos. Isso impede milhares
       // de tombstones históricos de ocuparem as primeiras páginas e esconderem dados ativos.
       const filter=since?`&updated_at=gte.${encodeURIComponent(since)}`:"&deleted_at=is.null";
-      const page=await cloudRequest(`hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at,updated_by${filter}&order=updated_at.asc&limit=${pageSize}&offset=${offset}`,{method:"GET"});
-      if(!Array.isArray(page))throw new Error("A leitura REST paginada não retornou uma lista de registros.");
+      const page=await cloudRequest(`hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at,updated_by${filter}&order=updated_at.asc,module.asc,entity_id.asc&limit=${pageSize}&offset=${offset}`,{method:"GET"});
+      if(!Array.isArray(page)||page.length>pageSize)throw new Error("A leitura REST paginada não retornou uma lista válida de registros.");
       rows.push(...page);
       if(page.length<pageSize){complete=true;break}
     }
@@ -11741,7 +11746,7 @@ async function hlgbRecordLoadDirect(since=null){
     let completeGap=false;
     for(let pageNo=0;pageNo<maxPages;pageNo++){
      const pg=await cloudRequest(query+"&limit="+pageSize+"&offset="+(pageNo*pageSize),{method:"GET"});
-     if(!Array.isArray(pg))throw new Error("Leitura complementar de módulos (rotas/etiquetas) não foi confirmada.");
+     if(!Array.isArray(pg)||pg.length>pageSize)throw new Error("Leitura complementar de módulos (rotas/etiquetas) não foi confirmada.");
      rows.push(...pg);
      if(pg.length<pageSize){completeGap=true;break}
     }
