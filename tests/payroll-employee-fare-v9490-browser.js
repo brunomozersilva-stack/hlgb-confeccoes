@@ -126,7 +126,8 @@ const engine=process.env.HLGB_BROWSER==='webkit'?webkit:chromium;
   await page.evaluate(()=>window.renderEmployees());assert.equal(await rows.count(),1);assert.equal(await page.locator('#employeeTable tbody tr:visible [data-hlgb-employee-fare-9490]').count(),1);
   await filters.locator('input').fill('');await filters.locator('select').selectOption('name-asc');assert.match(await rows.first().textContent(),/Ana/);
   assert.equal(await page.evaluate(()=>JSON.stringify(window.db.employees)),baseline);
-  await page.evaluate(()=>window.dispatchEvent(new Event('hlgb:logout')));assert.equal(await filters.count(),0);
+  await page.evaluate(()=>{window.dispatchEvent(new Event('hlgb:logout'));window.hlgbPayrollSaveStability9296.install();window.renderEmployees()});assert.equal(await filters.count(),0,'delayed install or rerender cannot restore logged-out filter');
+  await page.evaluate(()=>{window.dispatchEvent(new Event('hlgb:authenticated'));window.renderEmployees()});assert.equal(await filters.count(),1,'authenticated session restores the filter');assert.equal(await filters.locator('input').inputValue(),'');
   assert.equal(errors.length,0,errors.join(' | '));
   console.log('PASS v94.90 '+(process.env.HLGB_BROWSER||'chromium')+': employee and payroll visible passage buttons, isolated cloud ACK, zero/reset, other month, failed cloud, paid protected');
  }finally{await browser.close()}

@@ -472,6 +472,8 @@ function injectEmployeeFareButtons(){
 }
 /* Cadastro: projeção somente visual. Preserva ações e não modifica db.employees. */
 const employeeListState={query:'',sort:'name-asc'};
+// Delayed compatibility installs must not restore the registry after logout.
+let employeeRegistryLoggedOut9751=false;
 function employeeRegistryOrder(rows,query,sort){
  const fold=v=>sid(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim();
  const day=v=>{const s=sid(v),n=Date.parse(s+'T00:00:00Z');return /^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===s?s:null};
@@ -487,7 +489,7 @@ function employeeRegistryOrder(rows,query,sort){
  });
 }
 function employeeRegistryAllowed(){
- try{return window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('funcionarios')===true}catch(_){return false}
+ try{return !employeeRegistryLoggedOut9751&&window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('funcionarios')===true}catch(_){return false}
 }
 function applyEmployeeRegistryFilters(){
  const host=document.getElementById('employeeTable'),panel=document.getElementById('hlgbEmployeeRegistryFilters9751');
@@ -551,6 +553,7 @@ function install(){
 install();setTimeout(install,400);setTimeout(install,1600);setTimeout(install,5000);
 window.hlgbPayrollSaveStability9296={version:V,install,edit:editPayrollRowShared,togglePaid:togglePayrollPaidShared,generate:generatePayrollMonthShared,reconcileMonth,ensureFareControls,installFareCalculator,manualFare,saveEmployeeFare,fareMonthInfo,employeeFarePanel,injectEmployeeFareButtons,wrapEmployeeEditor,wrapEmployeeList,employeeRegistryOrder,mountEmployeeRegistryFilters,saveEmployeeConfirmedFromModal,employeeSaveState};
 window.HLGB_PAYROLL_SAVE_STABILITY_9296=V;
-window.addEventListener?.('hlgb:logout',()=>{employeeListState.query='';employeeListState.sort='name-asc';document.getElementById('hlgbEmployeeRegistryFilters9751')?.remove()});
+window.addEventListener?.('hlgb:logout',()=>{employeeRegistryLoggedOut9751=true;employeeListState.query='';employeeListState.sort='name-asc';document.getElementById('hlgbEmployeeRegistryFilters9751')?.remove()});
+window.addEventListener?.('hlgb:authenticated',()=>{if(window.__HLGB_AUTH_READY===true){employeeRegistryLoggedOut9751=false;mountEmployeeRegistryFilters()}});
 console.info('[HLGB] Folha v'+V+' — compartilhada e confirmada na nuvem');
 })();
