@@ -11606,11 +11606,11 @@ function hlgbRecordSnapshotRows(module,rows){
 }
 function hlgbRecordPendingRead(){try{return JSON.parse(localStorage.getItem(HLGB_RECORD_PENDING_KEY)||"null")}catch(e){return null}}
 // Unifica identidades pendentes normalizadas e WAL durável, sem modificar a fila.
-function hlgbRecordPendingIdentitySet9535(pendingSnapshot){
+function hlgbRecordPendingIdentitySet9535(){
  const ids=new Set();
  try{
   // A chamada externa sem argumento continua consultando a fila atual.
-  const p=arguments.length?pendingSnapshot:hlgbRecordPendingRead();
+  const p=arguments.length?arguments[0]:hlgbRecordPendingRead();
   for(const [module,ops] of Object.entries(p?.modules||{})){
    if(!Array.isArray(ops))continue;
    for(const op of ops)if(op?.id!=null)ids.add(String(module)+"::"+String(op.id));
