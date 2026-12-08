@@ -39,4 +39,18 @@ const ids=[...markup.matchAll(/<section id="([^"]+)" class="page\b/g)].map(m=>m[
  console.log('HLGB_MOBILE_COMMERCIAL_MARKUP '+JSON.stringify({engine:engine.name(),pages:ids.length,checks:ids.length*8,findings:report,scope:'static-only; no authenticated or dynamic data'}));
  // Findings remain visible, not classified as passed functional operations.
  assert.equal(report.length,0,'Uncontained mobile controls or document overflow in commercial markup: '+JSON.stringify(report));
+ // Preserve existing handlers and separate cross-page entry; hide only exact duplicate purchase button.
+ const purchase=source.match(/<section id="compras" class="page">[\s\S]*?<\/section>/)?.[0];
+ assert(purchase);await page.setContent('<!doctype html><style>.page{display:block}</style>'+purchase+'<section id="financeiro"><button onclick="newPurchase()">Nova compra no Financeiro</button></section>');
+ await page.evaluate(()=>{window.purchaseClicks=0;window.newPurchase=()=>window.purchaseClicks++});
+ await page.addScriptTag({content:fs.readFileSync('release-purchase-checkers.js','utf8')});
+ for(const width of [390,1280]){
+  await page.setViewportSize({width,height:780});
+  const canonical=page.locator('#compras > div > button.btn.primary[onclick="newPurchase()"]'),duplicate=page.locator('#compras > .panel > .toolbar > button[onclick="newPurchase()"]');
+  assert(await canonical.isVisible());assert(!(await duplicate.isVisible()));assert(await page.locator('#financeiro button').isVisible());
+  await canonical.click();await page.evaluate(()=>document.body.setAttribute('data-hlgb-show-legacy-shortcuts','true'));assert(await duplicate.isVisible());
+  await duplicate.click();await page.evaluate(()=>document.body.removeAttribute('data-hlgb-show-legacy-shortcuts'));
+  await canonical.evaluate(b=>b.disabled=true);assert(await duplicate.isVisible(),'fallback when primary unavailable');await canonical.evaluate(b=>b.disabled=false);
+ }
+ assert.equal(await page.evaluate(()=>window.purchaseClicks),4,'same business handler invoked exactly once per click');
  }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

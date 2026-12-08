@@ -55,7 +55,16 @@ if(typeof oldRender==='function'&&!oldRender.__hlgbCheckersV1){
  const w=function(){const r=oldRender.apply(this,arguments);setTimeout(decorate,0);return r};w.__hlgbCheckersV1=true;w.__original=oldRender;window.renderPurchases=w;
 }
 window.hlgbPurchaseCheckers={people,nameFor,decorate};
-function boot(){try{decorate()}catch(e){console.warn('[HLGB conferentes compra]',e)}}try{if(typeof hlgbAfterLogin==='function')hlgbAfterLogin(()=>setTimeout(boot,900),0)}catch(e){}setTimeout(boot,1600);
+function installShortcutStyle10009(){
+ if(document.getElementById('hlgbPurchaseShortcuts10009'))return;
+ const st=document.createElement('style');st.id='hlgbPurchaseShortcuts10009';
+ // Only the exact same-page shortcut is redundant. Keep the Finance shortcut and original handlers.
+ // Restore the original visual arrangement by setting the body attribute or removing this style.
+ st.textContent='body:not([data-hlgb-show-legacy-shortcuts="true"]) #compras:has(>div[style="margin:12px 0"]:not([hidden]):not([aria-hidden="true"]) > button.btn.primary[onclick="newPurchase()"]:not([hidden]):not(:disabled):not([aria-hidden="true"]):not([style])) > .panel > .toolbar > button[onclick="newPurchase()"]{display:none!important}';
+ (document.head||document.documentElement).appendChild(st);
+}
+installShortcutStyle10009();
+function boot(){try{installShortcutStyle10009();decorate()}catch(e){console.warn('[HLGB conferentes compra]',e)}}try{if(typeof hlgbAfterLogin==='function')hlgbAfterLogin(()=>setTimeout(boot,900),0)}catch(e){}setTimeout(boot,1600);
 window.HLGB_PURCHASE_CHECKERS_GUARD=V;
 console.info('[HLGB] dois conferentes obrigatórios em notas de compra ativos');
 })();
