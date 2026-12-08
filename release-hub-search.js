@@ -38,7 +38,7 @@ function ensurePanel(){
  bindPanel(panel);return panel;
 }
 function readUi(){state.query=document.getElementById('hubSearchName9248')?.value||'';state.start=document.getElementById('hubSearchStart9248')?.value||'';state.end=document.getElementById('hubSearchEnd9248')?.value||'';state.flow=document.getElementById('hubSearchFlow9248')?.value||'';state.status=document.getElementById('hubSearchStatus9248')?.value||'';state.showAll=!!document.getElementById('hubSearchShowAll9248')?.checked}
-function scheduleRender(){clearTimeout(renderTimer);renderTimer=setTimeout(()=>{readUi();render()},160)}
+function scheduleRender(){readUi();clearTimeout(renderTimer);renderTimer=setTimeout(()=>{renderTimer=null;render()},160)}
 function buildNames(){
  const dl=document.getElementById('hubSearchNames9248');if(!dl)return;const seen=new Set(),out=[];
  for(const e of rows()){for(const v of [e?.person,e?.origin,e?.supplier,e?.client]){const x=sid(v).trim(),k=norm(x);if(!x||!k||seen.has(k))continue;seen.add(k);out.push(x)}}
@@ -47,7 +47,7 @@ function buildNames(){
 function bindPanel(panel){
  if(panel.dataset.light9279)return;panel.dataset.light9279='1';
  const ids=['hubSearchStart9248','hubSearchEnd9248','hubSearchFlow9248','hubSearchStatus9248','hubSearchShowAll9248'];for(const id of ids){const el=document.getElementById(id);if(el)el.addEventListener('change',scheduleRender)}
- const q=document.getElementById('hubSearchName9248');if(q){q.addEventListener('input',scheduleRender);q.addEventListener('focus',buildNames)}
+ const q=document.getElementById('hubSearchName9248');if(q){q.addEventListener('input',scheduleRender);q.addEventListener('change',scheduleRender);q.addEventListener('search',scheduleRender);q.addEventListener('focus',buildNames)}
  const clear=document.getElementById('hubSearchClear9248');if(clear)clear.onclick=()=>window.hlgbHubSearchClear9248();
  const results=document.getElementById('hubSearchResults9248');if(results)results.addEventListener('click',async ev=>{const b=ev.target?.closest?.('button[data-hub-search-action]');if(!b)return;ev.preventDefault();const id=sid(b.dataset.hubId),kind=b.dataset.hubSearchAction;if(kind==='payroll'){openPayrollSource10008(id);return}if(kind==='edit'){const fn=window.hlgbHubEditor9275?.open||window.hlgbHubEditor9270?.open||window.editHubFinanceEntry;if(typeof fn==='function')await fn(id)}else if(kind==='toggle'&&typeof window.toggleHubFinanceEntry==='function')await window.toggleHubFinanceEntry(id);else if(kind==='delete'&&typeof window.deleteHubFinanceEntry==='function'){await window.deleteHubFinanceEntry(id);namesBuilt=false;render()}},false);
 }
@@ -74,7 +74,7 @@ function render(){
 window.hlgbHubSearchApply9248=function(){readUi();render()};
 window.hlgbHubSearchClear9248=function(){state.query='';state.start='';state.end='';state.flow='';state.status='';state.showAll=false;render()};
 window.hlgbHubVisibleRows9955=rows;window.hlgbHubSearchFilterRows=filterRows;window.hlgbHubSearchTotals=totals;window.hlgbHubSearchState=state;window.hlgbRenderHubSearch9248=render;
-function boot(){try{ensurePanel();render()}catch(e){console.warn('[HLGB Hub Search '+V+']',e)}}
+function boot(){try{const existing=document.getElementById('hubSearchPanel9248');ensurePanel();if(existing)readUi();render()}catch(e){console.warn('[HLGB Hub Search '+V+']',e)}}
 setTimeout(boot,900);try{if(typeof hlgbAfterLogin==='function')hlgbAfterLogin(()=>setTimeout(boot,650),0)}catch(e){}
 window.HLGB_HUB_SEARCH_GUARD=V;console.info('[HLGB] pesquisa do Hub v'+V+' ativa — processamento sob demanda');
 })();

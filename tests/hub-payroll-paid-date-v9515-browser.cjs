@@ -17,6 +17,10 @@ const engine=process.env.HLGB_BROWSER==='webkit'?webkit:chromium;
   assert.equal(await page.evaluate(()=>window.__syncWrites),0,'no legacy write');
   await page.waitForFunction(()=>document.getElementById('hubSearchPanel9248'));
   await page.locator('#hubSearchName9248').fill('Folha paga');
+  await page.waitForFunction(()=>window.hlgbHubSearchState.query==='Folha paga');
+  // Reproduce a late render while the user is typing; it must retain the query.
+  await page.evaluate(()=>window.hlgbRenderHubSearch9248());
+  assert.equal(await page.locator('#hubSearchName9248').inputValue(),'Folha paga');
   const shortcut=page.getByRole('button',{name:'Abrir Folha da competência'}).first();await shortcut.waitFor();
   await page.evaluate(()=>window.__allowPayroll=false);
   await shortcut.click();assert.equal(await page.locator('#payrollMonth').inputValue(),'','revoked permission cannot navigate');
