@@ -150,3 +150,16 @@ assert(api.compareCut9712({id:'a',meta:{priority:'Urgente',orderDate:'2026-12-03
 assert(api.compareCut9712({id:'a',meta:{priority:'Urgente',orderDate:'2026-11-01'}},{id:'b',meta:{priority:'Urgente',orderDate:'2026-12-03'}},'')<0);
 assert(api.matchesCut9709(priced,{minQty:99,maxQty:100}));assert(!api.matchesCut9709(priced,{minQty:101}));assert(!api.matchesCut9709(unknown,{minQty:0}));
 console.log('PASS queue priority, order date and quantity filters');
+
+// Regression: completed cuts' destination controls are essential, never hidden by extra sections.
+{
+ const panel=(id,heading)=>({id,dataset:{},style:{display:'none'},querySelector:()=>({textContent:heading}),contains:n=>n===box||n===search});
+ const box={childNodes:[{}]},search={},native=panel('','Atribuição de corte para produção'),tracking=panel('cutTracking9173','Produção aguardando destino'),extra=panel('','Cortes do dia');
+ const page={querySelectorAll:()=>[native,tracking,extra],contains:p=>p===tracking||p===native};
+ const elements={corte:page,cutAssignmentQueue:{closest:()=>native},cutTracking9173:tracking,cutTrackRows9173:box,cutTrackSearch9173:search};
+ context.document.getElementById=id=>elements[id]||null;context.window.__HLGB_AUTH_READY=true;context.canOpenPage=()=>true;context.window.openCutAssignment=()=>{};context.window.hlgbCutStepQueues9528={};
+ context.localStorage.getItem=()=>null;api.applyExtraState();assert.equal(tracking.style.display,'');assert.equal(native.style.display,'none');assert.equal(extra.style.display,'none');
+ box.childNodes=[];api.applyExtraState();assert.equal(native.style.display,'');assert.equal(tracking.style.display,'none');
+ box.childNodes=[{}];context.localStorage.getItem=()=>'1';api.applyExtraState();assert.equal(tracking.style.display,'');assert.equal(native.style.display,'none');
+ assert(src.includes('Atribuir local de produção / facção'));console.log('PASS destination always visible with legacy fallback and no double list');
+}

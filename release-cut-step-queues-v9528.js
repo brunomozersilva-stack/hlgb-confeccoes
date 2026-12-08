@@ -206,7 +206,7 @@ function trackingView9954(box,rows,search){
   const orderCell=el('div','#'+r.order,row);if(r.c.finishedAt||r.c.date)el('small',sid(r.c.finishedAt||r.c.date).slice(0,10).split('-').reverse().join('/'),orderCell);const m=el('div',r.model,row);m.className='cut-track9173-model';el('small',r.client,m);el('div',Number(r.p?.planned??r.c.pieces??0).toLocaleString('pt-BR')+' pç',row);el('div',r.dest,row);
   const actions=el('div','',row);actions.dataset.hlgbTrackingActions9954='1';
   if(r.p&&isAwaiting(r.p)){
-   const b=el('button','Escolher local',actions);b.type='button';b.className='primary';
+   const b=el('button','Escolher local / facção',actions);b.type='button';b.className='primary';
    b.onclick=()=>{const fresh=currentProduction({id:r.p.id});if(!fresh||!isAwaiting(fresh)||pendingAssignedByCut(fresh)){alert('A produção mudou. Confira a fila atual.');return}window.openCutAssignment?.(fresh.id)};
   }else{const b=el('button','Ver em Produção',actions);b.type='button';b.className='secondary';b.onclick=()=>window.openProduction9173?.(encodeURIComponent(r.model))}
   nodes.push(row);
@@ -265,6 +265,7 @@ function updateTrackingTitle(){
  }
  button.textContent=showAlreadyAssigned?'Ver somente pendências':'Mostrar já atribuídos — histórico completo';
  button.setAttribute('aria-pressed',String(showAlreadyAssigned));
+ window.hlgbCutOrganization?.applyExtraState?.();
 }
 const oldRender=window.renderCutTracking9173;
 if(typeof oldRender==='function'&&!oldRender.__hlgbStepQueue9528){
@@ -419,7 +420,8 @@ for(const name of ['renderProduction','renderProductionHub']){
  const wrapped=function(){const out=original.apply(this,arguments);decorateDestinationPrint9940();return out};
  wrapped.__original=original;window[name]=wrapped;
 }
-window.hlgbCutStepQueues9528={version:V,productionCut9954,addPostCutActions9954,trackingView9954,hasDestination,assigned,isAwaiting,
+function openPending10010(){showAlreadyAssigned=false;const input=document.getElementById('cutTrackSearch9173');if(input)input.value='';window.renderCutTracking9173?.()}
+window.hlgbCutStepQueues9528={version:V,openPending10010,productionCut9954,addPostCutActions9954,trackingView9954,hasDestination,assigned,isAwaiting,
  pendingTrackingRow,trackingSources,waitingTrackingRows,pendingAssignedByCut,pendingProductionRows,updateTrackingTitle,
  status:()=>({...queueEvidence9709}),selectorStatus9713:()=>({...selectorEvidence9713}),decorateSelector9713,refreshOpenDestination9846,
  showAssigned:()=>showAlreadyAssigned,originalPending:oldPending,signature9940,samePaint9940,rememberPaint9943,queueVisible9940};
