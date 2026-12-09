@@ -61,13 +61,13 @@ async function persist(){
   if(paid&&date>=HUB_CUTOFF)await saveRecord('hubFinanceEntries',{id:hubId(groupId),flow:'Saída',description:'Pagamento avulso de facção — '+factionName,value:total,date,category:'Facções',subcategory:'Pagamento avulso',person:factionName,status:'Realizado',acceptedMethods:method?[method]:[],paymentMethod:method,realizedAt:date,note:(note?note+' · ':'')+lines.map(x=>x.productName+' '+x.quantity+'x').join(', '),sourceType:'faction_manual_payment',sourceId:groupId,createdAt,updatedAt:now()});
   return {groupId,total,saved};
 }
+// The old button is only an entry point. Never open or save through an incomplete legacy form.
 function openForm(){
-  const factionOptions=factions().map(n=>'<option value="'+escSafe(n)+'"></option>').join('');
-  openModal('Pagamento avulso de facção','<div class="grid"><div class="field"><label>Facção</label><input id="hlgbMfpFaction" list="hlgbMfpFactions" placeholder="Escolha ou digite a facção"><datalist id="hlgbMfpFactions">'+factionOptions+'</datalist></div><div class="field"><label>Data</label><input id="hlgbMfpDate" type="date" value="'+today()+'"></div><div class="field"><label>Status</label><select id="hlgbMfpStatus"><option>Pendente</option><option>Pago</option></select></div><div class="field"><label>Forma de pagamento</label><input id="hlgbMfpMethod" placeholder="Pix, dinheiro..."></div></div><div style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><b>Produtos / serviços</b><button type="button" class="secondary" onclick="hlgbFactionManualAddLine()">+ Adicionar produto</button></div><div id="hlgbManualFactionLines"></div></div><div class="field" style="margin-top:10px"><label>Observação</label><input id="hlgbMfpNote" placeholder="Ex.: retrabalho, serviço extra..."></div><div style="margin-top:12px;font-size:18px"><b>Total: <span id="hlgbMfpGrandTotal">R$ 0,00</span></b></div><button type="button" class="primary modalSave">☁️ Salvar pagamento avulso</button>',async()=>{
-    const btn=document.querySelector('#modal .modalSave');if(btn){btn.disabled=true;btn.textContent='☁️ Salvando…'}
-    try{await persist();closeModal();try{renderFactionPayments?.()}catch(e){}try{renderHubFinance?.()}catch(e){}return true}catch(e){if(btn){btn.disabled=false;btn.textContent='☁️ Salvar pagamento avulso'}alert(String(e?.message||e));return false}
-  });
-  setTimeout(()=>addLine(),0);
+ const api=window.hlgbFactionManual9566;
+ if(typeof api?.openForm==='function')return api.openForm();
+ window.hlgbFactionFeatureGuard9598?.check?.();
+ alert('O formulário completo de pagamento avulso ainda não carregou. Use Reativar ferramentas de pagamento. Não refaça um lançamento pelo formulário antigo.');
+ return false;
 }
 function injectButton(){
   const root=document.getElementById('factionPaymentTable');if(!root||document.getElementById('hlgbFactionManualPaymentBtn'))return;
@@ -75,7 +75,7 @@ function injectButton(){
   const btn=document.createElement('button');btn.id='hlgbFactionManualPaymentBtn';btn.type='button';btn.className='primary';btn.textContent='➕ Pagamento avulso';btn.onclick=openForm;
   const h=panel.querySelector('h2,h3');if(h)h.insertAdjacentElement('afterend',btn);else panel.insertBefore(btn,panel.firstChild);
 }
-window.openHlgbFactionManualPayment=openForm;window.hlgbFactionManualAddLine=addLine;window.hlgbFactionManualPayment={lineData,persist,factions,products};
+if(typeof window.hlgbFactionManual9566?.openForm!=='function')window.openHlgbFactionManualPayment=openForm;window.hlgbFactionManualAddLine=addLine;window.hlgbFactionManualPayment={lineData,persist,factions,products};
 const old=window.renderFactionPayments;if(typeof old==='function'&&!old.__hlgbManualPaymentV1){const w=function(){const r=old.apply(this,arguments);setTimeout(injectButton,0);return r};w.__hlgbManualPaymentV1=true;w.__original=old;window.renderFactionPayments=w}
 try{if(typeof hlgbAfterLogin==='function')hlgbAfterLogin(()=>setTimeout(injectButton,1000),0)}catch(e){}setTimeout(injectButton,1800);
 window.HLGB_FACTION_MANUAL_PAYMENT_GUARD=V;

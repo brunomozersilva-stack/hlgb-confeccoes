@@ -884,7 +884,7 @@ function rowHtml(kind='product',id=makeId('fmpli')){
  return '<div class="fm66-line panel" data-id="'+esc(id)+'" data-kind="'+esc(kind)+'" style="margin:10px 0;padding:12px;border:1px solid #e2d4de">'+
   '<div style="display:flex;justify-content:space-between;align-items:center"><b>'+label+'</b><button type="button" class="secondary fm66-remove">Remover</button></div>'+
   '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:10px 0">'+
-  '<div class="field" style="grid-column:span 2"><label>'+(prod?'Buscar produto (nome, código ou SKU)':'Vincular produto (opcional)')+'</label>'+
+  '<div class="field" style="grid-column:1/-1;min-width:0"><label>'+(prod?'Buscar produto (nome, código ou SKU)':'Vincular produto (opcional)')+'</label>'+
    '<input class="fm66-search" autocomplete="off" placeholder="Digite para localizar um modelo" aria-label="Pesquisar produto" aria-autocomplete="list" role="combobox">'+
    '<input class="fm66-product-id" type="hidden"><div class="fm66-suggestions" role="listbox" style="display:none;max-height:195px;overflow:auto;border:1px solid #ddd;border-radius:7px;background:#fff"></div>'+
    '<div class="fm66-hint sub">'+(prod?'Selecione um produto cadastrado ou marque Modelo não cadastrado.':'Vincule um modelo, informe um modelo avulso ou registre apenas travetada.')+'</div></div>'+
@@ -1027,6 +1027,7 @@ function addLine(kind='product',existingRow=null){
  host.insertAdjacentHTML('beforeend',rowHtml(kind,existingRow?.id||makeId('fmpli')));
  const row=host.lastElementChild;
  row.querySelector('.fm66-search').addEventListener('focus',()=>renderProductsFor(row,row.querySelector('.fm66-search').value));
+ row.querySelector('.fm66-search').addEventListener('click',()=>renderProductsFor(row,row.querySelector('.fm66-search').value));
  row.querySelector('.fm66-search').addEventListener('keydown',e=>{
   if(e.key==='Escape'){row.querySelector('.fm66-suggestions').style.display='none';return}
   if(e.key==='Enter'){
@@ -1210,7 +1211,7 @@ function modalHtml(){
  return '<div id="fm66-root" style="max-width:100%;overflow-x:hidden">'+
   '<div class="sub">Escolha Facção, Embalagem ou Travetada. Para pagar mão de obra de uma peça ainda não cadastrada, clique + Produto e marque Modelo não cadastrado; informe nome, quantidade e valor da facção, sem exigir preço de venda ao cliente. A peça avulsa não cria nota nem entra no catálogo/estoque.</div>'+
   '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:12px">'+
-  '<div class="field"><label>Atividade</label><select id="fm66-mode"><option value="faccao">Facção / Costura</option><option value="embalagem">Embalagem</option><option value="travetada">Travetada (serviço exclusivo)</option></select></div>'+ 
+  '<div class="field" style="grid-column:1/-1"><label for="fm66-mode">Atividade do pagamento</label><div id="fm66-mode-shortcuts" style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px"><button type="button" class="secondary" data-fm66-mode="faccao">Facção / Costura</button><button type="button" class="secondary" data-fm66-mode="embalagem">Embalagem</button><button type="button" class="secondary" data-fm66-mode="travetada">Travetada</button></div><select id="fm66-mode"><option value="faccao">Facção / Costura</option><option value="embalagem">Embalagem</option><option value="travetada">Travetada (serviço exclusivo)</option></select></div>'+ 
   '<div class="field"><label>Facção, embaladeira ou travetador</label><input id="fm66-faction" role="combobox" aria-label="Buscar facção ou embaladeira" autocomplete="off" aria-autocomplete="list" placeholder="Busque a pessoa cadastrada">'+
   '<div id="fm66-faction-suggestions" role="listbox" style="display:none;max-height:180px;overflow-y:auto;border:1px solid #ddd;border-radius:7px;background:white"></div></div>'+
   '<div class="field"><label>Data</label><input type="date" id="fm66-date" value="'+today+'"></div>'+
@@ -1236,7 +1237,7 @@ function modalHtml(){
   '<div id="fm66-rates-inline" class="panel" style="padding:12px;margin:12px 0;display:none"><b>⚙️ Tabela de serviços</b>'+
   '<p class="sub">Valores aplicados nos próximos lançamentos. A travetada tem uma taxa própria; nenhuma nota antiga será modificada.</p>'+
   '<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:7px">'+
-  [['packCamisolaV9577','Camisola (R$/peça)',tariffs.embalagem.camisola],['packDollV9577','Doll (R$/peça)',tariffs.embalagem.doll],['packCalcinhaV9577','Calcinha (R$/peça)',tariffs.embalagem.calcinha],['travetaUnitValue','Travetada (R$/peça)',tariffs.travetaUnit]].map(([k,label,value])=>
+  [['packCamisolaV9577','Camisola (R$/peça)',tariffs.embalagem.camisola],['packDollV9577','Doll (R$/peça)',tariffs.embalagem.doll],['packCalcinhaV9577','Calcinha (R$/peça)',tariffs.embalagem.calcinha],['travetaUnitValue','Travetada (R$/ponto)',tariffs.travetaUnit]].map(([k,label,value])=>
   '<div class="field"><label>'+esc(label)+'</label><input class="fm77-rate" data-rate="'+k+'" type="number" min="0" step="0.01" value="'+(value==null?'':Number(value).toFixed(2))+'"></div>').join('')+
   '</div><button class="secondary" id="fm66-save-rates" type="button">☁️ Salvar tabela de preços</button><div id="fm66-rates-message" role="status" class="sub"></div></div>'+
   '<div class="field" style="margin-top:12px"><label>Observação geral</label><textarea id="fm66-note" rows="2" maxlength="1500" placeholder="Ex.: serviço extra ou acerto combinado"></textarea></div>'+
@@ -1286,7 +1287,8 @@ function openForm(groupId='',options={}){
  });
  const faction=document.getElementById('fm66-faction');
  if(faction){
-  faction.addEventListener('focus',()=>renderFactionList(faction.value));
+  faction.addEventListener('focus',()=>{if(!faction.readOnly)renderFactionList(faction.value)});
+  faction.addEventListener('click',()=>{if(!faction.readOnly)renderFactionList(faction.value)});
   faction.addEventListener('input',()=>renderFactionList(faction.value));
   faction.addEventListener('keydown',e=>{
    if(e.key==='Escape'){document.getElementById('fm66-faction-suggestions').style.display='none';return}
@@ -1333,10 +1335,21 @@ function openForm(groupId='',options={}){
   }catch(err){if(feedback)feedback.textContent='⚠ '+sid(err?.message||err)}
   finally{btn.disabled=false}
  });
- document.getElementById('fm66-mode')?.addEventListener('change',e=>{
+ const activity=document.getElementById('fm66-mode');let previousMode='faccao';
+ const modeButtons=()=>document.querySelectorAll('#fm66-mode-shortcuts [data-fm66-mode]');
+ const syncModes=()=>{for(const b of modeButtons()){b.disabled=!!activity?.disabled;b.setAttribute('aria-pressed',String(b.dataset.fm66Mode===activity?.value));b.className=b.dataset.fm66Mode===activity?.value?'primary':'secondary'}};
+ for(const b of modeButtons())b.addEventListener('click',()=>{if(!activity||activity.disabled||activity.value===b.dataset.fm66Mode)return;activity.value=b.dataset.fm66Mode;activity.dispatchEvent(new Event('change',{bubbles:true}))});
+ activity?.addEventListener('change',e=>{
   const mode=e.target.value,host=document.getElementById('fm66-lines');
-  if(host)host.innerHTML='';
-  faction.value='';
+  if(e.target.disabled||!['faccao','embalagem','travetada'].includes(mode)){e.target.value=previousMode;syncModes();return}
+  if(mode===previousMode)return;
+  const filled=!!faction?.value.trim()||Array.from(host?.querySelectorAll('.fm66-line')||[]).some(row=>{const v=lineFromDom(row);return !!(v.productId||v.manualProductName||v.description||v.note||Number(v.quantity)!==1||v.unregistered||row.dataset.priceOrigin==='manual'||Number(v.travetaDiscountUnit)>0)});
+  if(filled&&!window.confirm('Trocar a atividade limpa a pessoa e os itens ainda não salvos deste formulário. Continuar?')){e.target.value=previousMode;syncModes();return}
+  previousMode=mode;
+  if(host)host.replaceChildren();
+  if(faction)faction.value='';
+  const suggestions=document.getElementById('fm66-faction-suggestions');if(suggestions){suggestions.style.display='none';suggestions.replaceChildren()}
+  syncModes();
   document.getElementById('fm66-add-product').style.display=mode==='faccao'?'':'none';
   document.getElementById('fm66-add-traveta').style.display=mode==='embalagem'?'none':'';
   document.getElementById('fm66-add-service').style.display=mode==='faccao'?'':'none';
@@ -1381,6 +1394,7 @@ function openForm(groupId='',options={}){
   if(scope){const d=document.getElementById('fm9875-delivery');d.min=scope.weekStart;d.max=new Date(Date.parse(scope.weekStart+'T00:00:00Z')+6*86400000).toISOString().slice(0,10);document.getElementById('fm66-faction').value=scope.name;document.getElementById('fm66-status').value='Pendente';document.getElementById('fm66-status').disabled=true;document.getElementById('fm66-mode').disabled=true;}
   document.getElementById('fm66-faction').readOnly=true;
  }
+ previousMode=activity?.value||'faccao';syncModes();
  return true;
 }
 function receiptGroups(){
