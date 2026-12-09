@@ -20,6 +20,12 @@ on:
   push:
     branches: [main]
     paths:
+      - 'release-faction-manual-payment.js'
+      - 'release-faction-manual-payment-v9566.js'
+      - 'release-faction-feature-guard-v9598.js'
+      - 'tests/faction-preco-acerto-v95102-browser.cjs'
+      - 'tests/faction-manual-v9566-fixture.html'
+      - 'tests/faction-feature-guard-v9598.cjs'
       - 'release-faction-acerto-consolidated-v95102.js'
       - 'release-faction-payee-settlement-v95104.js'
       - 'hlgb-modules/financeiro/settlement-history-v9653.js'
