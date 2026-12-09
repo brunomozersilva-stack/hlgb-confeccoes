@@ -30,6 +30,18 @@ async function submit(page,{name,qty,price,date}){
    {waitUntil:'domcontentloaded'});
   await page.evaluate(()=>{window.__factionReportAllowed=true;window.__factionActor9913='fixture-a';window.currentUser=()=>({id:window.__factionActor9913});window.canOpenPage=area=>window.__factionReportAllowed&&['faccoes','pagamentosFaccoes'].includes(area)});
   await page.addScriptTag({url:'http://127.0.0.1:4173/release-faction-acerto-consolidated-v95102.js'});
+  // Mount the same guard used by commercial boot alongside the complete manual form.
+  await page.evaluate(()=>{const table=document.getElementById('factionPaymentTable');const area=table.parentElement;area.id='pagamentosFaccoes';area.classList.add('page','active')});
+  await page.addScriptTag({url:'http://127.0.0.1:4173/hlgb-modules/financeiro/settlement-history-v9653.js'});
+  await page.addScriptTag({url:'http://127.0.0.1:4173/hlgb-modules/financeiro/settlement-history-view-v9654.js'});
+  await page.addScriptTag({url:'http://127.0.0.1:4173/release-faction-feature-guard-v9598.js'});
+  await page.evaluate(()=>window.hlgbFactionFeatureGuard9598.check());
+  await page.waitForFunction(()=>document.getElementById('hlgb-settlement-history-9654-faccao'));
+  await page.evaluate(()=>{for(let i=0;i<3;i++)window.hlgbFactionFeatureGuard9598.check()});
+  assert(await page.evaluate(()=>{const c=document.getElementById('hlgb-unified-acertos-v95102'),m=document.getElementById('fm66-receipts');return !!(c.compareDocumentPosition(m)&Node.DOCUMENT_POSITION_FOLLOWING)}));
+  assert.equal(await page.locator('#hlgbGohlgb-unified-acertos-v95102').count(),1);
+  assert.equal(await page.locator('#hlgbGohlgb-settlement-history-9654-faccao').count(),1);
+  assert.equal(await page.evaluate(()=>window.__written.length),0);
   await submit(page,{name:'Camisola avulsa sem preço comercial',qty:10,price:1.2,date:'2026-11-13'});
   await submit(page,{name:'Conjunto avulso sem cadastro comercial',qty:5,price:3,date:'2026-11-13'});
   const first=await page.evaluate(()=>{

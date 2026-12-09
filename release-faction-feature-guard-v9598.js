@@ -4,7 +4,9 @@
 'use strict';
 if(window.hlgbFactionFeatureGuard9598)return;
 const PAGE='pagamentosFaccoes', BAR='hlgbFactionTools9598', LIST='fm66-receipts';
-const status={checks:0,ready:false,panelVisible:false,lastError:''};
+const CONSOLIDATED='hlgb-unified-acertos-v95102',HISTORY='hlgb-settlement-history-9654-faccao';
+const status={checks:0,ready:false,panelVisible:false,consolidatedVisible:false,historyVisible:false,lastError:''};
+function permitted10012(){try{return window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('pagamentosFaccoes')===true&&canOpenPage('faccoes')===true}catch(_){return false}}
 const api=()=>window.hlgbFactionManual9566;
 const root=()=>document.getElementById(PAGE);
 const byId=id=>document.getElementById(id);
@@ -15,7 +17,7 @@ function createBar(page){
  bar.id=BAR;bar.className='panel';
  bar.style.cssText='margin:12px 0;padding:12px;border:1px solid #d7c9e7';
  const heading=document.createElement('strong');
- heading.textContent='Pagamentos avulsos — edição, comprovantes e acertos';
+ heading.textContent='Central de pagamentos e acertos de facções';
  const actions=document.createElement('div');
  actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:10px 0';
  const newButton=document.createElement('button');
@@ -50,7 +52,13 @@ function createBar(page){
  const info=document.createElement('div');
  info.id='hlgbFactionToolsStatus9598';info.className='sub';
  info.setAttribute('role','status');
- actions.append(newButton,details,reload);
+ const shortcut=(label,id)=>{const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=label;button.id='hlgbGo'+id;button.addEventListener('click',()=>{
+  if(!permitted10012())return;
+  check();
+  const node=byId(id);if(node&&root()?.contains(node)){node.scrollIntoView?.({block:'start'});return}
+  report('Painel ainda indisponível nesta sessão. Não refaça pagamentos; confira as ferramentas e o diagnóstico.');
+ });return button};
+ actions.append(newButton,details,reload,shortcut('Acerto consolidado / semanal',CONSOLIDATED),shortcut('Histórico individual de acertos',HISTORY));
  bar.append(heading,actions,info);
  page.insertBefore(bar,page.firstChild);
  return bar;
@@ -79,10 +87,18 @@ function check(){
   feature.install?.();
   feature.renderReceipts();
   const panel=byId(LIST);
-  if(panel&&page.contains(panel)){
-   // A lista estava depois da tabela antiga: colocá-la imediatamente sob o cabeçalho.
-   if(bar.nextElementSibling!==panel)page.insertBefore(panel,bar.nextSibling);
+  // Keep the consolidated working view ABOVE the long list of individual receipts.
+  // Move existing nodes only; never rebuild inputs, alter values or grant access.
+  if(permitted10012())window.hlgbFactionAcertoUnified95102?.render?.();
+  const consolidated=permitted10012()?byId(CONSOLIDATED):null,history=permitted10012()?byId(HISTORY):null;
+  let after=bar;
+  for(const section of [consolidated,panel].filter(n=>n&&page.contains(n))){
+   if(after.nextElementSibling!==section)page.insertBefore(section,after.nextSibling);
+   after=section;
   }
+  status.consolidatedVisible=!!consolidated&&page.contains(consolidated);
+  status.historyVisible=!!history&&page.contains(history);
+  for(const id of [CONSOLIDATED,HISTORY]){const button=byId('hlgbGo'+id);if(button)button.style.display=permitted10012()?'':'none';}
   status.checks++;
   status.ready=true;status.panelVisible=!!panel&&page.contains(panel);
   if(reload)reload.style.display='none';
@@ -90,7 +106,7 @@ function check(){
   if(cloud&&cloud.cloudPayments>cloud.localPayments){
    report('⚠ A nuvem possui mais registros que esta sessão ('+cloud.cloudPayments+' na nuvem / '+cloud.localPayments+' locais). Não refaça pagamentos. Faça a conferência segura antes de editar.');
   }else if(status.panelVisible){
-   report('Ferramentas carregadas. Edição de pendentes, comprovantes PDF, ajustes e compensações aparecem na lista abaixo, conforme a situação do lançamento.');
+   report(permitted10012()&&!status.consolidatedVisible?'⚠ Avulso carregado, mas o acerto consolidado ainda não está disponível nesta sessão. Não refaça pagamentos.':'Ferramentas carregadas. Use os atalhos de acerto semanal, pagamentos avulsos e histórico. Os valores e permissões originais foram preservados.');
   }else report('⚠ Módulo carregado, mas a lista não foi montada. Confira a tela e não refaça pagamentos.');
   return status.panelVisible;
  }catch(e){

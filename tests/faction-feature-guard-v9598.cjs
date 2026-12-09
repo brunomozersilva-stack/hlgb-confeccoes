@@ -33,11 +33,11 @@ function fixture(withModule){
  const doc={readyState:'loading',head:new Element('head'),
   getElementById:id=>elements.get(id)||null,createElement:tag=>new Element(tag),
   addEventListener(){}};
- const window={hlgbFactionLedgerPreservation9597:{status:()=>({cloudPayments:30,localPayments:0})},
+ const window={__HLGB_AUTH_READY:true,hlgbFactionLedgerPreservation9597:{status:()=>({cloudPayments:30,localPayments:0})},
   addEventListener(){},hlgbAfterLogin(){},db:{factionPayments:[]}};
  if(withModule)window.hlgbFactionManual9566={openForm(){calls.open++},install(){calls.install++},
   renderReceipts(){calls.render++}};
- const ctx={window,document:doc,setTimeout(){},Date,console,String,Number};
+ const ctx={window,document:doc,setTimeout(){},Date,console,String,Number,canOpenPage:()=>true};
  vm.createContext(ctx);vm.runInContext(guard,ctx);
  return {doc,page,table,receipts,window,calls};
 }
@@ -97,3 +97,5 @@ test('module missing warns without changing data or presenting a false restored 
  assert.equal(x.page.children.filter(v=>v.id==='fm66-receipts').length,1);
  assert.deepEqual(x.window.db.factionPayments,[]);
 });
+
+test('all panels coexist; consolidated stays above avulso after periodic repair, history reachable, zero writes',()=>{const x=fixture(true),w=x.window,api=w.hlgbFactionFeatureGuard9598;const consolidated=x.doc.createElement('section');consolidated.id='hlgb-unified-acertos-v95102';const history=x.doc.createElement('section');history.id='hlgb-settlement-history-9654-faccao';x.page.append(consolidated,history);w.hlgbFactionAcertoUnified95102={render(){}};assert(api.check());assert.deepEqual(x.page.children.map(v=>v.id),['hlgbFactionTools9598',consolidated.id,'fm66-receipts','factionPaymentTable',history.id]);for(let i=0;i<4;i++)api.check();assert.equal(x.page.children.filter(n=>n===consolidated).length,1);assert.equal(api.status().consolidatedVisible,true);assert.equal(api.status().historyVisible,true);x.doc.getElementById('hlgbGo'+history.id).handlers.click[0]();assert(x.calls.scrolled);assert.deepEqual(w.db.factionPayments,[])});
