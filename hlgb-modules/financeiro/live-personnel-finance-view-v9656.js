@@ -80,11 +80,16 @@ function mountHubGeneral10001(host,active){
  }
  btn.onclick=()=>{if(!active())return;panel.hidden=!panel.hidden;btn.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)void draw();else{epoch++;out.replaceChildren()}};
  refresh.onclick=()=>void draw();month.onchange=reserve.onchange=()=>void draw();
- const debt=el('details','',panel);debt.className='panel';el('summary','Planejar dívida por fornecedor — simulação',debt);
+ const debt=el('details','',panel);debt.className='panel';el('summary','Dívidas de fornecedores — cadastrar saldo total e planejar pagamento',debt);
  const debtControls=el('div','',debt);debtControls.className='toolbar';const supplier=el('select','',debtControls);supplier.setAttribute('aria-label','Fornecedor para planejar dívida');
+ const debtMode=el('select','',debtControls);debtMode.setAttribute('aria-label','Origem do valor da dívida');for(const [value,label] of [['manual','Informar valor total da dívida'],['notes','Calcular pelas notas em aberto']])el('option',label,debtMode).value=value;
+ const manualAmount=input('Valor total devido (R$)','number','',debtControls);manualAmount.min='0.01';manualAmount.step='0.01';manualAmount.setAttribute('aria-label','Valor total da dívida');
+ const manualReason=input('Referência do saldo / observação','text','',debtControls);manualReason.maxLength=500;manualReason.placeholder='Ex.: saldo confirmado pelo fornecedor';manualReason.setAttribute('aria-label','Referência do saldo total');
+ const manualFields=()=>debtMode.value==='manual'?{manualTotal:manualAmount.value,manualReason:manualReason.value}:{};
  const freq=el('select','',debtControls);freq.setAttribute('aria-label','Periodicidade de pagamento');for(const [value,label] of [['weekly','Semanal'],['fortnightly','Quinzenal (15 dias)'],['monthly','Mensal']]){const o=el('option',label,freq);o.value=value}
  const count=input('Parcelas','number','6',debtControls);count.min='1';count.max='120';const first=input('Primeiro pagamento','date',today(),debtControls);
- const simulate=el('button','Simular consolidação das notas em aberto',debtControls);simulate.type='button';simulate.className='secondary';const debtOut=el('div','',debt);debtOut.setAttribute('aria-live','polite');let debtEpoch=0;
+ const simulate=el('button','Simular planejamento de pagamento',debtControls);simulate.type='button';simulate.className='secondary';const debtOut=el('div','',debt);debtOut.setAttribute('aria-live','polite');let debtEpoch=0;
+ const debtShortcut=el('button','Dívidas de fornecedores',nav);debtShortcut.type='button';debtShortcut.className='secondary';debtShortcut.onclick=()=>{if(!active())return;if(panel.hidden)btn.click();debt.open=true;debt.scrollIntoView?.({block:'start'})};
  const allowed=()=>active()&&can('financeiro')&&can('compras')&&can('fornecedores');
  const writable=()=>allowed()&&typeof hlgbRecordCanWrite==='function'&&hlgbRecordCanWrite('supplierDebts')===true;
  const request=(path,opts)=>{if(!allowed())throw Error('permission');const fn=typeof cloudRequest==='function'?cloudRequest:root.cloudRequest;if(typeof fn!=='function')throw Error('connection');return fn(path,opts)};
@@ -105,12 +110,13 @@ function mountHubGeneral10001(host,active){
     const status=p.status,managed=p.supplierAgreementV10003?.role==='agreement',item=el('details','',histOut);
     el('summary',p.supplierName+' · '+money(managed?p.remainingCents:p.balanceCents)+' · '+status,item);
     el('p','Valor negociado '+money(p.balanceCents)+' · Notas '+p.notesSnapshot.length+' · Previsões conferidas '+money(p.hubMatchedCents)+' · Saldo originalmente sem vínculo '+money(p.unmatchedCents),item);
+    if(p.manualTotalV10013===true)el('p','Dívida total informada: '+money(p.balanceCents)+' · Saldo das notas originais: '+money(p.notesBalanceCents)+' · Referência: '+String(p.manualReason||''),item);
     const noteDetails=el('details','',item);el('summary','Notas originais preservadas',noteDetails);for(const n of p.notesSnapshot)el('p','Nota '+n.invoice+' · '+money(n.balance),noteDetails);
     const feedback=el('p','',item);feedback.setAttribute('role','status');
     if(!managed&&status==='Rascunho'){
      for(const x of p.schedule)el('p',x.number+'ª · '+labelDate(x.date)+' · '+money(x.amount),item);
      el('p','Ao efetivar, as notas passam a Renegociada, as previsões selecionadas são encerradas sem perder o valor original e as parcelas entram no Hub. Nenhum pagamento é efetuado.',item);
-     const chk=el('input','',el('label','Conferi as notas e TODAS as previsões existentes deste acordo. Confirmo a dívida renegociada.',item));chk.type='checkbox';
+     const chk=el('input','',el('label','Conferi o saldo total, as notas incluídas e TODAS as previsões existentes. Confirmo que este é o total devido, sem dupla contagem.',item));chk.type='checkbox';
      let unmatched=null;if(p.unmatchedCents>0){unmatched=el('input','',el('label','Confirmo que '+money(p.unmatchedCents)+' não está lançado em outras previsões ou títulos financeiros.',item));unmatched.type='checkbox'}
      const activate=el('button','Efetivar dívida e lançar parcelas',item);activate.type='button';activate.className='primary';
      const update=()=>activate.disabled=!valid()||!writable()||!chk.checked||!!unmatched&&!unmatched.checked;chk.onchange=update;if(unmatched)unmatched.onchange=update;update();
@@ -152,22 +158,24 @@ function mountHubGeneral10001(host,active){
 
  const resetSuppliers=()=>{supplier.replaceChildren();debtOut.replaceChildren();debtEpoch++;if(!allowed())return;const p=el('option','Selecione o fornecedor',supplier);p.value='';for(const row of (deps.read('suppliers')||[]).filter(x=>x&&x.id!=null&&x.name&&!x.deleted_at&&!x.deletedAt&&!x.deleted&&!x._deleted).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR'))){const o=el('option',String(row.name),supplier);o.value=String(row.id)}};
  debt.ontoggle=()=>{if(debt.open)resetSuppliers()};
- for(const x of [supplier,freq,count,first])x.onchange=()=>{debtEpoch++;debtOut.replaceChildren()};
+ for(const x of [supplier,freq,count,first,debtMode,manualAmount,manualReason])x.onchange=()=>{debtEpoch++;debtOut.replaceChildren();manualAmount.parentElement.hidden=manualReason.parentElement.hidden=debtMode.value!=='manual'};
+ for(const x of [manualAmount,manualReason])x.oninput=()=>{debtEpoch++;debtOut.replaceChildren()};
  simulate.onclick=async()=>{const token=++debtEpoch;debtOut.replaceChildren();if(!allowed()){el('p','Acesso às compras e ao financeiro necessário.',debtOut);return}try{await root.hlgbWalIdbGuard9536?.probe?.()}catch(_){}if(!allowed()||token!==debtEpoch||!debt.open)return;
-  const p=root.HLGBHubIntelligenceAdapter9633?.supplierPlan({allowed:true,purchases:deps.read('purchases'),suppliers:deps.read('suppliers'),debts:deps.read('supplierDebts'),transactions:deps.read('supplierDebtTransactions'),pendingEvidence:pendingEvidence()},{supplierId:supplier.value,frequency:freq.value,installments:Number(count.value),firstDate:first.value});
-  if(p?.state!=='simulation-only'){el('p','Confira fornecedor, quantidade de parcelas e data.',debtOut);return}
-  el('h4',p.supplierName+' — '+p.notes.length+' nota(s) em aberto',debtOut);el('p','Valor bruto '+money(p.gross)+' · Já pago '+money(p.paid)+' · Saldo a negociar '+money(p.balance),debtOut);
+  const p=root.HLGBHubIntelligenceAdapter9633?.supplierPlan({allowed:true,purchases:deps.read('purchases'),suppliers:deps.read('suppliers'),debts:deps.read('supplierDebts'),transactions:deps.read('supplierDebtTransactions'),pendingEvidence:pendingEvidence()},{supplierId:supplier.value,frequency:freq.value,installments:Number(count.value),firstDate:first.value,...manualFields()});
+  if(p?.state!=='simulation-only'){el('p','Confira fornecedor, valor total, referência do saldo, quantidade de parcelas e data.',debtOut);return}
+  el('h4',p.supplierName+' — '+money(p.balance)+' de dívida',debtOut);el('p','Notas em aberto: '+p.notes.length+' · Valor bruto '+money(p.gross)+' · Já pago nas notas '+money(p.paid)+' · Saldo total a negociar '+money(p.balance),debtOut);
+  if(p.manualTotalV10013)el('p','Saldo informado: '+money(p.balance)+' · Saldo das notas: '+money(p.notesBalanceCents)+' · Diferença informada: '+money(p.balance-p.notesBalanceCents)+' · Referência: '+p.manualReason+'. O total informado substitui o saldo das notas incluídas, não é somado a ele.',debtOut);
   if(p.existingDebt)el('p','Já existe dívida cadastrada para este fornecedor. Conferir vínculo antes de consolidar para não duplicar valores.',debtOut);
   if(p.issues.length||!p.pendingObserved)el('p',p.issues.length+' nota(s) em revisão · '+(p.pendingObserved?'fila local consultada':'fila local não confirmada')+'. Total parcial.',debtOut);
   const detail=el('details','',debtOut);el('summary','Notas originais incluídas na simulação',detail);for(const n of p.notes)el('p','Nota '+n.invoice+' · '+(n.dueDate?labelDate(n.dueDate):'sem vencimento')+' · Bruto '+money(n.gross)+' · Em aberto '+money(n.balance),detail);
   el('h4','Parcelas sugeridas sem juros',debtOut);for(const x of p.schedule)el('p',x.number+'ª · '+labelDate(x.date)+' · '+money(x.amount),debtOut);
   el('p','Simulação: nenhuma nota foi baixada, movida ou modificada. A consolidação definitiva exige vínculo transacional com as notas e os lançamentos financeiros.',debtOut);
-  if(!p.notes.length||p.existingDebt||p.issues.length)return;
+  if((!p.notes.length&&!p.manualTotalV10013)||p.existingDebt||p.issues.length)return;
   const reconcile=el('details','',debtOut);el('summary','Conferir previsões do Hub e salvar rascunho',reconcile);
   el('p','Selecione somente lançamentos previstos que correspondam às notas acima. A seleção não altera o Hub. Previsões sem vínculo precisam de conferência manual.',reconcile);
   const search=input('Buscar previsão por descrição, categoria ou data','search',p.supplierName,reconcile),list=el('div','',reconcile),summary=el('p','',reconcile),selected=new Map();
   const safeRow=x=>x&&x.id!=null&&x.flow==='Saída'&&x.status==='Previsto'&&!x.sourceType&&!x.sourceId&&!x.deleted&&!x.deletedAt&&!x.deleted_at&&!x._deleted&&!x.tombstone&&!x.pendingSync&&!x.walPending&&!x.unverified&&Number.isFinite(Number(x.value))&&Number(x.value)>0;
-  const status=el('p','',reconcile);status.setAttribute('role','status');const confirmation=el('label','Conferi as notas e as previsões selecionadas. Quero salvar apenas o plano, sem modificar o financeiro.',reconcile),confirmed=el('input','',confirmation);confirmed.type='checkbox';
+  const status=el('p','',reconcile);status.setAttribute('role','status');const confirmation=el('label','Conferi o saldo total, as notas e as previsões selecionadas. Quero salvar apenas o plano, sem modificar o financeiro.',reconcile),confirmed=el('input','',confirmation);confirmed.type='checkbox';
   const save=el('button','Salvar plano de renegociação',reconcile);save.type='button';save.className='primary';let offset=0,busy=false,payload=null;
   const eligible=()=>allowed()&&token===debtEpoch&&debt.open&&reconcile.open;
   const fmt=x=>String(x.description||x.category||'')+' · '+String(x.date||'')+' · '+money(Math.round(Number(x.value)*100));
@@ -177,7 +185,7 @@ function mountHubGeneral10001(host,active){
   reconcile.ontoggle=()=>{if(reconcile.open)redraw()};search.oninput=()=>{offset=0;redraw()};confirmed.onchange=sum;sum();
   save.onclick=async()=>{if(!eligible()||!writable()||!confirmed.checked||busy||sum()>p.balance)return;busy=true;sum();try{
    if(!payload){await root.hlgbWalIdbGuard9536?.probe?.();if(!eligible()||!writable())throw Error('permission');const pe=pendingEvidence();if(pe.state!=='observed')throw Error('pending');
-    const fresh=root.HLGBHubIntelligenceAdapter9633.supplierPlan({allowed:true,purchases:deps.read('purchases'),suppliers:deps.read('suppliers'),debts:deps.read('supplierDebts'),transactions:deps.read('supplierDebtTransactions'),pendingEvidence:pe},{supplierId:supplier.value,frequency:freq.value,installments:Number(count.value),firstDate:first.value});
+    const fresh=root.HLGBHubIntelligenceAdapter9633.supplierPlan({allowed:true,purchases:deps.read('purchases'),suppliers:deps.read('suppliers'),debts:deps.read('supplierDebts'),transactions:deps.read('supplierDebtTransactions'),pendingEvidence:pe},{supplierId:supplier.value,frequency:freq.value,installments:Number(count.value),firstDate:first.value,...manualFields()});
     if(JSON.stringify(fresh)!==JSON.stringify(p))throw Error('changed');
     const ids=new Set(pe.ids.map(x=>String(x).replace('|','::')));if([...selected.keys()].some(k=>ids.has('hubFinanceEntries::'+k)))throw Error('pending');
     const read=async(module,key)=>{const rows=await request('hlgb_records?select=entity_id,data,revision,deleted_at&module=eq.'+module+'&entity_id=eq.'+encodeURIComponent(key)+'&deleted_at=is.null&limit=2',{method:'GET'});if(!eligible()||!Array.isArray(rows)||rows.length!==1)throw Error('source');return rows[0]};

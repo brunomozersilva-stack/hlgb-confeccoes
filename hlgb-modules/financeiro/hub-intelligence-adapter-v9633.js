@@ -29,7 +29,7 @@
  // Purchase grouping is a simulation only: no debt, note, payment or accounting mutation.
  function supplierPlan(context,input){
   if(context?.allowed!==true)return {state:'unavailable',reason:'permission'};
-  const {purchases,suppliers,debts,transactions,pendingEvidence}=context, {supplierId,frequency,installments,firstDate}=input||{};
+  const {purchases,suppliers,debts,transactions,pendingEvidence}=context, {supplierId,frequency,installments,firstDate,manualTotal,manualReason}=input||{};
   const key=id(supplierId),count=Number(installments);
   if(!key||!Array.isArray(purchases)||!Array.isArray(suppliers)||!Array.isArray(debts)||!Array.isArray(transactions)||!['weekly','fortnightly','monthly'].includes(frequency)||!Number.isInteger(count)||count<1||count>120||!date(firstDate))return {state:'unavailable',reason:'invalid-input'};
   const matches=suppliers.filter(x=>!deleted(x)&&id(x.id)===key);if(matches.length!==1)return {state:'unavailable',reason:'supplier-identity'};
@@ -48,11 +48,16 @@
    notes.push({id:k,invoice,date:date(p.date),dueDate:date(p.dueDate),gross:total,paid,balance:total-paid});
   }
   const existingDebt=debts.some(d=>!deleted(d)&&d.active!==false&&id(d.supplierId)===key);
-  const gross=notes.reduce((n,p)=>n+p.gross,0),paid=notes.reduce((n,p)=>n+p.paid,0),balance=gross-paid;
+  const gross=notes.reduce((n,p)=>n+p.gross,0),paid=notes.reduce((n,p)=>n+p.paid,0),notesBalance=gross-paid;
+  const manual=manualTotal!==undefined&&manualTotal!==null;
+  const reason=manual?String(manualReason||'').trim():'';
+  const balance=manual?cents(manualTotal):notesBalance;
+  if(manual&&(balance===null||balance<=0||reason.length<3||reason.length>500))return {state:'unavailable',reason:'manual-total'};
+  if(!Number.isSafeInteger(balance)||balance<0)return {state:'unavailable',reason:'invalid-balance'};
   const step=frequency==='weekly'?7:15,origin=Date.parse(firstDate+'T00:00:00Z'),[y,m,d]=firstDate.split('-').map(Number),schedule=[];
   const actualCount=Math.min(count,balance);
   for(let i=0;i<actualCount;i++){let due;if(frequency==='monthly'){const monthStart=new Date(Date.UTC(y,m-1+i,1)),yy=monthStart.getUTCFullYear(),mm=monthStart.getUTCMonth(),last=new Date(Date.UTC(yy,mm+1,0)).getUTCDate();due=new Date(Date.UTC(yy,mm,Math.min(d,last))).toISOString().slice(0,10)}else due=new Date(origin+i*step*86400000).toISOString().slice(0,10);schedule.push({number:i+1,date:due,amount:Math.floor(balance/actualCount)+(i<balance%actualCount?1:0)})}
-  return {state:'simulation-only',supplierName:String(matches[0].name||''),notes,gross,paid,balance,schedule,issues,existingDebt,pendingObserved:pendingEvidence?.state==='observed',canPublish:false};
+  return {state:'simulation-only',supplierName:String(matches[0].name||''),notes,gross,paid,balance,...(manual?{manualTotalV10013:true,notesBalanceCents:notesBalance,manualReason:reason}:{}),schedule,issues,existingDebt,pendingObserved:pendingEvidence?.state==='observed',canPublish:false};
  }
 
  function inspect(context,options){
@@ -274,7 +279,7 @@
  // Drafts are explicitly excluded from the accounting ledger. Exact source identities and revisions are mandatory.
  function supplierDraft(plan,remote,options){
   const {reference,supplierId,frequency,firstDate,createdAt,hubIds,confirmed}=options||{};
-  if(!plan||plan.state!=='simulation-only'||plan.existingDebt||plan.issues.length||!plan.pendingObserved||!plan.notes.length||!confirmed||!/^[-a-f0-9]{36}$/i.test(reference||'')||!Array.isArray(remote?.purchases)||!Array.isArray(remote?.hub)||!Array.isArray(hubIds)||new Set(hubIds).size!==hubIds.length)return null;
+  if(!plan||plan.state!=='simulation-only'||plan.existingDebt||plan.issues.length||!plan.pendingObserved||(!plan.notes.length&&plan.manualTotalV10013!==true)||!confirmed||!/^[-a-f0-9]{36}$/i.test(reference||'')||!Array.isArray(remote?.purchases)||!Array.isArray(remote?.hub)||!Array.isArray(hubIds)||new Set(hubIds).size!==hubIds.length)return null;
   const active=r=>r&&r.deleted_at==null&&Number.isSafeInteger(Number(r.revision))&&Number(r.revision)>0&&r.data&&id(r.data.id)===id(r.entity_id);
   const chosen=[];
   for(const n of plan.notes){const rr=remote.purchases.filter(r=>id(r.entity_id)===n.id);if(rr.length!==1||!active(rr[0]))return null;const r=rr[0],p=r.data;
@@ -289,7 +294,8 @@
   }
   const hubTotal=hub.reduce((n,x)=>n+x.amount,0);
   if(hubTotal>plan.balance||plan.schedule.reduce((n,x)=>n+x.amount,0)!==plan.balance)return null;
-  return {id:'supplier-draft-'+reference,active:false,status:'Rascunho',kind:'supplier_negotiation_draft_v10002',supplierId:id(supplierId),supplierName:plan.supplierName,originalValue:plan.balance/100,grossCents:plan.gross,paidCents:plan.paid,balanceCents:plan.balance,frequency,firstDate,notesSnapshot:chosen,hubSnapshot:hub,hubMatchedCents:hubTotal,unmatchedCents:plan.balance-hubTotal,schedule:plan.schedule,createdAt,canPublish:false};
+  if(plan.manualTotalV10013===true&&(!Number.isSafeInteger(plan.balance)||plan.balance<=0||plan.notesBalanceCents!==chosen.reduce((n,x)=>n+x.balance,0)||typeof plan.manualReason!=='string'||plan.manualReason.trim().length<3||plan.manualReason.length>500))return null;
+  return {id:'supplier-draft-'+reference,active:false,status:'Rascunho',kind:'supplier_negotiation_draft_v10002',supplierId:id(supplierId),supplierName:plan.supplierName,originalValue:plan.balance/100,grossCents:plan.gross,paidCents:plan.paid,balanceCents:plan.balance,...(plan.manualTotalV10013===true?{manualTotalV10013:true,notesBalanceCents:plan.notesBalanceCents,manualReason:plan.manualReason}:{}),frequency,firstDate,notesSnapshot:chosen,hubSnapshot:hub,hubMatchedCents:hubTotal,unmatchedCents:plan.balance-hubTotal,schedule:plan.schedule,createdAt,canPublish:false};
  }
  return {inspect,reserveScenario,supplierPlan,supplierDraft};
 });
