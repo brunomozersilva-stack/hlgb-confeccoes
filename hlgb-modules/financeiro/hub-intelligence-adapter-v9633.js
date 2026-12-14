@@ -320,6 +320,12 @@
   }
   return {...plan,schedule,customDatesV10015:true,payrollPolicyV10015:policy,payrollHolidaysV10015:[...new Set(holidays)].sort(),payrollWarningsV10015:warnings};
  }
+ // A successful fresh WAL observation may change only the evidence flag, not the negotiated data.
+ function sameSupplierPlan10016(before,after){
+  if(before?.state!=='simulation-only'||after?.state!=='simulation-only'||after.pendingObserved!==true||after.issues?.length||after.existingDebt)return false;
+  const comparable=x=>{const {pendingObserved,...business}=x;return JSON.stringify(business)};
+  return comparable(before)===comparable(after);
+ }
  function supplierDraft(plan,remote,options){
   const {reference,supplierId,frequency,firstDate,createdAt,hubIds,confirmed}=options||{};
   if(!plan||plan.state!=='simulation-only'||plan.existingDebt||plan.issues.length||!plan.pendingObserved||(!plan.notes.length&&plan.manualTotalV10013!==true)||!confirmed||!/^[-a-f0-9]{36}$/i.test(reference||'')||!Array.isArray(remote?.purchases)||!Array.isArray(remote?.hub)||!Array.isArray(hubIds)||new Set(hubIds).size!==hubIds.length)return null;
@@ -341,5 +347,5 @@
   if(plan.manualTotalV10013===true&&(!Number.isSafeInteger(plan.balance)||plan.balance<=0||plan.notesBalanceCents!==chosen.reduce((n,x)=>n+x.balance,0)||typeof plan.manualReason!=='string'||plan.manualReason.trim().length<3||plan.manualReason.length>500))return null;
   return {id:'supplier-draft-'+reference,active:false,status:'Rascunho',kind:'supplier_negotiation_draft_v10002',supplierId:id(supplierId),supplierName:plan.supplierName,originalValue:plan.balance/100,grossCents:plan.gross,paidCents:plan.paid,balanceCents:plan.balance,...(plan.manualTotalV10013===true?{manualTotalV10013:true,notesBalanceCents:plan.notesBalanceCents,manualReason:plan.manualReason}:{}),...(sourceDebt?{sourceDebtV10014:sourceDebt}:{}),...(plan.customDatesV10015===true?{customDatesV10015:true,payrollPolicyV10015:plan.payrollPolicyV10015,payrollHolidaysV10015:plan.payrollHolidaysV10015}:{}),frequency,firstDate,notesSnapshot:chosen,hubSnapshot:hub,hubMatchedCents:hubTotal,unmatchedCents:plan.balance-hubTotal,schedule:plan.schedule,createdAt,canPublish:false};
  }
- return {inspect,reserveScenario,supplierPlan,supplierDraft,registeredDebt,payrollWeek10015,customizeSupplierSchedule10015};
+ return {inspect,reserveScenario,supplierPlan,supplierDraft,registeredDebt,payrollWeek10015,customizeSupplierSchedule10015,sameSupplierPlan10016};
 });
