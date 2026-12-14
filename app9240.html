@@ -467,6 +467,11 @@ main{min-width:0;}
 <div class="panel">
   <h2>✅ Checklist de envio / recebimento por local</h2>
   <div class="sub">Cada atribuição de produção gera um checklist de matéria-prima. Em facções, o comprovante também mostra quantidade, valor por peça e total previsto do serviço.</div>
+  <div class="toolbar" style="flex-wrap:wrap;align-items:flex-end">
+    <div class="field" style="flex:1;min-width:180px"><label for="destinationChecklistSearch10018">Buscar checklist por modelo, cliente, pedido, local ou quantidade</label><input type="search" id="destinationChecklistSearch10018" placeholder="Ex.: Leticia Dell 240 ou pedido 43" oninput="renderDestinationChecklists()"></div>
+    <button type="button" class="secondary" onclick="document.getElementById('destinationChecklistSearch10018').value='';renderDestinationChecklists()">Limpar busca</button>
+  </div>
+  <div id="destinationChecklistCount10018" class="sub" role="status"></div>
   <div id="destinationChecklistTable"></div>
 </div>
 </section>
@@ -13275,10 +13280,16 @@ function hlgb916CreateMaterialChecklist(prod,dest,unitPrice,serviceName){
 }
 function renderDestinationChecklists(){
   let el=document.getElementById("destinationChecklistTable");if(!el)return;hlgb916EnsureData();
-  let rows=db.materialChecklists.slice().sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
-  el.innerHTML=rows.length?table(["Data","Destino","Modelo","Peças","Materiais","Valor facção","Status","Ações"],rows.map(c=>[
-    c.createdAt?fmtDate(String(c.createdAt).slice(0,10)):"-",esc(c.destinationName||"-"),esc(c.productName||"-"),(+c.qty||0).toLocaleString("pt-BR"),`${(c.materials||[]).filter(x=>x.checked).length}/${(c.materials||[]).length} conferidos`,c.destinationType==="F"?`${money(c.unitPrice)}/pç · <b>${money(c.total)}</b>`:"-",`<span class="badge ${c.status==="Conferido"?"ok":"warn"}">${esc(c.status||"Pendente")}</span>`,`<button type="button" class="primary" onclick="openMaterialChecklist(${c.id})">Conferir</button> <button type="button" class="secondary" onclick="printMaterialChecklist(${c.id})">🖨️ Imprimir</button>`
-  ])):'<div class="empty">Nenhum checklist gerado ainda. Ele será criado quando um corte for atribuído a um local.</div>';
+  const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),terms=norm(document.getElementById('destinationChecklistSearch10018')?.value).replace(/#/g,'').split(/\s+/).filter(Boolean);
+  const live=x=>x&&!x.deleted&&!x.deleted_at&&!x.deletedAt&&!x._deleted&&!x.tombstone;
+  const orders=new Map();for(const o of (db.orders||[]).filter(live)){const id=String(o.id);orders.set(id,orders.has(id)?null:o)}
+  const products=new Map();for(const p of (db.products||[]).filter(live)){const id=String(p.id);products.set(id,products.has(id)?null:p)}
+  const orderFor=c=>orders.get(String(c.orderId)),productFor=c=>products.get(String(c.productId));
+  let all=db.materialChecklists.filter(live),rows=all.filter(c=>{const o=orderFor(c),p=productFor(c);return terms.every(t=>norm([c.id,c.cutId,c.productionId,c.orderId,o?.orderNumber?'pedido '+o.orderNumber:'',o?.client,c.productName,p?.name,p?.code,c.destinationName,c.qty,c.status,c.createdAt].join(' ')).includes(t))}).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
+  const count=document.getElementById('destinationChecklistCount10018');if(count)count.textContent=rows.length+' de '+all.length+' checklists encontrados.';
+  el.innerHTML=rows.length?table(["Data","Destino","Modelo / cliente / pedido","Peças","Materiais","Valor facção","Status","Ações"],rows.map(c=>[
+    c.createdAt?fmtDate(String(c.createdAt).slice(0,10)):"-",esc(c.destinationName||"-"),esc(c.productName||"-")+'<div class="sub">'+esc([orderFor(c)?.client,orderFor(c)?.orderNumber?'Pedido '+orderFor(c).orderNumber:c.orderId?'Pedido '+c.orderId:''].filter(Boolean).join(' · '))+'</div>',(+c.qty||0).toLocaleString("pt-BR"),`${(c.materials||[]).filter(x=>x.checked).length}/${(c.materials||[]).length} conferidos`,c.destinationType==="F"?`${money(c.unitPrice)}/pç · <b>${money(c.total)}</b>`:"-",`<span class="badge ${c.status==="Conferido"?"ok":"warn"}">${esc(c.status||"Pendente")}</span>`,`<button type="button" class="primary" onclick="openMaterialChecklist(${c.id})">Conferir</button> <button type="button" class="secondary" onclick="printMaterialChecklist(${c.id})">🖨️ Imprimir</button>`
+  ])):'<div class="empty">'+(terms.length?'Nenhum checklist corresponde à busca. Limpe os filtros e tente pelo modelo ou cliente.':'Nenhum checklist gerado ainda. Ele será criado quando um corte for atribuído a um local.')+'</div>';
 }
 function hlgb916CheckAllMaterials(){document.querySelectorAll('.destinationMaterialCheck').forEach(x=>x.checked=true)}
 function openMaterialChecklist(id){

@@ -270,7 +270,7 @@ function mountHistorySearch9652(host,options={}){
  const choices=el('div','',box),filters=el('div','',box),results=el('div','',box);
  filters.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
  function filterField(title,type){const l=el('label',title+' ',filters),x=el('input','',l);x.type=type;x.setAttribute('aria-label',title);x.style.maxWidth='100%';return x}
- const from=filterField('Histórico de','date'),to=filterField('Histórico até','date'),order=filterField('ID do pedido','text');
+ const from=filterField('Histórico de','date'),to=filterField('Histórico até','date'),order=filterField('Número ou ID do pedido','text');
  const originLabel=el('label','Origem ',filters),origin=el('select','',originLabel);for(const [k,name] of [['','Todas'],['orders','Pedidos'],['cuts','Corte'],['production','Produção'],['factions','Facções'],['materialChecklists','Checklists'],['defectReturns','Defeitos e retrabalho'],['factionPayments','Pagamentos']]){const o=el('option',name,origin);o.value=k}
  const refresh=el('button','Atualizar histórico',filters);refresh.type='button';let offset=0,selected=sid(options.selected||''),selectedName=sid(one('products',selected)?.name||''),eventOffset=0,cutOffset=0;if(selectedName)input.value=selectedName;
  function drawEvents(openEvents=false){results.replaceChildren();if(!selected)return;const p=historySearchPermissions9652();if(!p.allowed){el('p','Acesso indisponível.',results);return}if(from.value&&to.value&&from.value>to.value){el('p','A data inicial deve ser anterior à final.',results);return}const scope={...p,from:from.value,to:to.value,orderId:order.value.trim()},x=api.timeline(database(),selected,{...scope,source:origin.value,offset:eventOffset,limit:30});
@@ -283,7 +283,7 @@ function mountHistorySearch9652(host,options={}){
    const line=(parent,label,value)=>{const row=el('p','',parent);row.style.margin='4px 0';el('strong',label+': ',row);el('span',value,row)};
    for(const g of z.rows){
     const d=el('details','',sheet);d.className='panel';d.style.cssText='margin:8px 0;overflow-wrap:anywhere;min-width:0';
-    el('summary',[g.date||'Sem data','Corte '+g.cutId,g.client,g.status,fmt(g.cutQuantity,'pç')].filter(Boolean).join(' · '),d).style.cursor='pointer';
+    el('summary',[g.date||'Sem data',g.orderNumber?'Pedido '+g.orderNumber:'Corte '+g.cutId,g.client,g.status,fmt(g.cutQuantity,'pç')].filter(Boolean).join(' · '),d).style.cursor='pointer';
     line(d,'Pedido',g.orderNumber||g.orderId||'Sem vínculo');line(d,'Cliente',g.client||'Não registrado');line(d,'Responsáveis',g.people.join(' · ')||'Não registrado');
     line(d,'Planejado',fmt(g.planned,'pç'));line(d,'Cortado',fmt(g.cutQuantity,'pç'));
     if(g.grade.length)line(d,'Grade',g.grade.map(v=>[v.color,v.size,fmt(v.qty,'pç')].filter(Boolean).join(' ')).join(' · '));
@@ -308,7 +308,7 @@ function mountHistorySearch9652(host,options={}){
     }
     if(scope.modules.includes('materialChecklists')){
      const checks=g.events.filter(e=>e.source==='materialChecklists');el('h4','Checklists registrados nesta remessa · '+checks.length,d);
-     for(const e of checks){const found=arr('materialChecklists').filter(c=>sid(c.id)===sid(e.sourceId));if(found.length!==1)continue;const c=found[0],card=el('details','',d);el('summary',[c.destinationName||e.destination||'Checklist',c.status||''].filter(Boolean).join(' · '),card);line(card,'Conferido por',c.receivedBy||'Não registrado');line(card,'Recebimento',c.receivedAt||'Não registrado');for(const m of (Array.isArray(c.materials)?c.materials:[]))line(card,(m.checked?'✓ ':'○ ')+(m.name||'Material'),fmt(m.qty,m.unit));if(!Array.isArray(c.materials)||!c.materials.length)el('p','Materiais não registrados nesta folha.',card)}
+     for(const e of checks){const found=arr('materialChecklists').filter(c=>sid(c.id)===sid(e.sourceId));if(found.length!==1)continue;const c=found[0],card=el('details','',d);el('summary',[c.destinationName||e.destination||'Checklist',c.status||''].filter(Boolean).join(' · '),card);const printCheck=el('button','Imprimir checklist de envio / recebimento',card);printCheck.type='button';printCheck.className='secondary';printCheck.onclick=()=>{const perm=historySearchPermissions9652();if(!perm.allowed||!perm.modules.includes('materialChecklists')||arr('materialChecklists').filter(x=>sid(x.id)===sid(c.id)).length!==1||typeof window.printMaterialChecklist!=='function')return;window.printMaterialChecklist(c.id)};line(card,'Conferido por',c.receivedBy||'Não registrado');line(card,'Recebimento',c.receivedAt||'Não registrado');for(const m of (Array.isArray(c.materials)?c.materials:[]))line(card,(m.checked?'✓ ':'○ ')+(m.name||'Material'),fmt(m.qty,m.unit));if(!Array.isArray(c.materials)||!c.materials.length)el('p','Materiais não registrados nesta folha.',card)}
      if(!checks.length)el('p','Nenhum checklist de destino com vínculo comprovado neste corte.',d);
     }
    }

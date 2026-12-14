@@ -23,7 +23,7 @@
    if(c.hiddenByModelSplitV1||c.modelSplitParentV1)continue;
    const ids=gradeIds(c),grades=new Map();
    for(const g of cutGrade(c)){const k=sid(g.productId||g.product_id)||(ids.length===1?ids[0]:'');if(!k)continue;const a=grades.get(k)||[];a.push(g.color,g.size);grades.set(k,a)}
-   for(const id of ids)add(id,[c.id,c.cutNumber,c.status,c.cutterName,c.cutter2Name,...(grades.get(id)||[])]);
+   for(const id of ids)add(id,[c.id,c.cutNumber,c.status,c.cutterName,c.cutter2Name,c.client,ids.length===1?c.pieces:'',...(grades.get(id)||[])]);
   }
   if(opts.modules?.includes('production'))for(const r of uniqueRecords(db.production))add(sid(r.productId||r.product_id),[r.id,r.productionLocationName,r.factionName,r.stage,r.color,r.size]);
   if(opts.modules?.includes('defectReturns'))for(const r of uniqueRecords(db.defectReturns))add(sid(r.productId||r.product_id),[r.id,r.locationName,r.reason,r.color,r.size,r.action,r.status]);
@@ -85,7 +85,7 @@
    }
    if(unknown)issues.push('unlinked-product:'+source+':'+unknown);
   }
-  const filtered=rows.filter(r=>(!opts.orderId||r.orderId===sid(opts.orderId))&&(!opts.from||r.date&&r.date>=opts.from)&&(!opts.to||r.date&&r.date<=opts.to)&&(!opts.source||r.source===opts.source)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||a.eventId.localeCompare(b.eventId));
+  const filtered=rows.filter(r=>(!opts.orderId||r.orderId===sid(opts.orderId)||selected.has('orders')&&sid(orders.get(r.orderId)?.orderNumber)===sid(opts.orderId))&&(!opts.from||r.date&&r.date>=opts.from)&&(!opts.to||r.date&&r.date<=opts.to)&&(!opts.source||r.source===opts.source)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||a.eventId.localeCompare(b.eventId));
   const offset=Number.isSafeInteger(opts.offset)&&opts.offset>=0?opts.offset:0,limit=Number.isSafeInteger(opts.limit)?Math.max(1,Math.min(200,opts.limit)):50;
   return {state:'local-observation',rows:all?filtered:filtered.slice(offset,offset+limit),total:filtered.length,offset,limit,issues:unique(issues),completeCloud:false};
  }
