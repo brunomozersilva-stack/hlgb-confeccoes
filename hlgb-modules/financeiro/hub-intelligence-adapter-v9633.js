@@ -295,6 +295,31 @@
  }
 
  // Drafts are explicitly excluded from the accounting ledger. Exact source identities and revisions are mandatory.
+ function payrollWeek10015(day,holidays,calendar){
+  if(!date(day)||!Array.isArray(holidays)||holidays.some(h=>!date(h))||typeof calendar?.due!=='function')return null;
+  const [y,m]=day.split('-').map(Number),weeks=[];
+  for(const offset of [-1,0,1]){const month=new Date(Date.UTC(y,m-1+offset,1)),year=month.getUTCFullYear(),competence=new Date(Date.UTC(year,month.getUTCMonth()-1,1)).toISOString().slice(0,7);
+   const fixed=['01-01','04-21','05-01','09-07','10-12','11-02','11-15','11-20','12-25'].map(x=>year+'-'+x);
+   try{const c=calendar.due({competence,asOf:day,holidays:[...new Set([...holidays,...fixed])]});for(const d of [c.fifthDay,c.candidateOperationalDate])if(date(d))weeks.push({week:weekly.monday(d),fifthDay:c.fifthDay})}catch(_){return null}
+  }
+  const match=weeks.find(x=>x.week===weekly.monday(day));return {protected:!!match,fifthDay:match?.fifthDay||null};
+ }
+ function customizeSupplierSchedule10015(plan,{policy,holidays=[],asOf,dates}={},calendar){
+  if(plan?.state!=='simulation-only'||!['allow','avoid'].includes(policy)||!date(asOf)||!Array.isArray(holidays)||holidays.length>500||holidays.some(h=>!date(h))||!Array.isArray(plan.schedule))return null;
+  if(dates!==undefined&&(!Array.isArray(dates)||dates.length!==plan.schedule.length))return null;
+  const schedule=[],warnings=[];let prior='';
+  for(let i=0;i<plan.schedule.length;i++){
+   const original=plan.schedule[i];let due=dates===undefined?original.date:dates[i];if(!date(due)||due<asOf)return null;
+   if(dates===undefined&&policy==='avoid'){
+    let attempts=0;while(attempts++<520){const w=payrollWeek10015(due,holidays,calendar);if(!w)return null;if(!w.protected&&(!prior||weekly.monday(due)>weekly.monday(prior)))break;due=new Date(Date.parse(due+'T00:00:00Z')+7*86400000).toISOString().slice(0,10)}
+    if(attempts>520)return null;
+   }
+   if(prior&&due<=prior)return null;const w=payrollWeek10015(due,holidays,calendar);if(!w||policy==='avoid'&&w.protected)return null;
+   if(w.protected)warnings.push({number:original.number,date:due,fifthDay:w.fifthDay});
+   schedule.push({...original,date:due});prior=due;
+  }
+  return {...plan,schedule,customDatesV10015:true,payrollPolicyV10015:policy,payrollHolidaysV10015:[...new Set(holidays)].sort(),payrollWarningsV10015:warnings};
+ }
  function supplierDraft(plan,remote,options){
   const {reference,supplierId,frequency,firstDate,createdAt,hubIds,confirmed}=options||{};
   if(!plan||plan.state!=='simulation-only'||plan.existingDebt||plan.issues.length||!plan.pendingObserved||(!plan.notes.length&&plan.manualTotalV10013!==true)||!confirmed||!/^[-a-f0-9]{36}$/i.test(reference||'')||!Array.isArray(remote?.purchases)||!Array.isArray(remote?.hub)||!Array.isArray(hubIds)||new Set(hubIds).size!==hubIds.length)return null;
@@ -314,7 +339,7 @@
   const hubTotal=hub.reduce((n,x)=>n+x.amount,0);
   if(hubTotal>plan.balance||plan.schedule.reduce((n,x)=>n+x.amount,0)!==plan.balance)return null;
   if(plan.manualTotalV10013===true&&(!Number.isSafeInteger(plan.balance)||plan.balance<=0||plan.notesBalanceCents!==chosen.reduce((n,x)=>n+x.balance,0)||typeof plan.manualReason!=='string'||plan.manualReason.trim().length<3||plan.manualReason.length>500))return null;
-  return {id:'supplier-draft-'+reference,active:false,status:'Rascunho',kind:'supplier_negotiation_draft_v10002',supplierId:id(supplierId),supplierName:plan.supplierName,originalValue:plan.balance/100,grossCents:plan.gross,paidCents:plan.paid,balanceCents:plan.balance,...(plan.manualTotalV10013===true?{manualTotalV10013:true,notesBalanceCents:plan.notesBalanceCents,manualReason:plan.manualReason}:{}),...(sourceDebt?{sourceDebtV10014:sourceDebt}:{}),frequency,firstDate,notesSnapshot:chosen,hubSnapshot:hub,hubMatchedCents:hubTotal,unmatchedCents:plan.balance-hubTotal,schedule:plan.schedule,createdAt,canPublish:false};
+  return {id:'supplier-draft-'+reference,active:false,status:'Rascunho',kind:'supplier_negotiation_draft_v10002',supplierId:id(supplierId),supplierName:plan.supplierName,originalValue:plan.balance/100,grossCents:plan.gross,paidCents:plan.paid,balanceCents:plan.balance,...(plan.manualTotalV10013===true?{manualTotalV10013:true,notesBalanceCents:plan.notesBalanceCents,manualReason:plan.manualReason}:{}),...(sourceDebt?{sourceDebtV10014:sourceDebt}:{}),...(plan.customDatesV10015===true?{customDatesV10015:true,payrollPolicyV10015:plan.payrollPolicyV10015,payrollHolidaysV10015:plan.payrollHolidaysV10015}:{}),frequency,firstDate,notesSnapshot:chosen,hubSnapshot:hub,hubMatchedCents:hubTotal,unmatchedCents:plan.balance-hubTotal,schedule:plan.schedule,createdAt,canPublish:false};
  }
- return {inspect,reserveScenario,supplierPlan,supplierDraft,registeredDebt};
+ return {inspect,reserveScenario,supplierPlan,supplierDraft,registeredDebt,payrollWeek10015,customizeSupplierSchedule10015};
 });
