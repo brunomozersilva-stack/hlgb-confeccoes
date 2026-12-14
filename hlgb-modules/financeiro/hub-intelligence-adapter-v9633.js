@@ -27,10 +27,26 @@
   return {state:'partial-local',month,start,end:last,...total,expenses,reservePercent,reserve,target,remaining,progressPercent:target?Math.round(total.received/target*1000)/10:null,remainingDays:days,dailyTarget:days?Math.ceil(remaining/days):null,expectedNotOverdue:total.expected-overdueIn,gapAfterExpected:Math.max(0,remaining-(total.expected-overdueIn)),overdueIn,overdueOut,priorOverdueOut,priorOverdueIn,weeks,categories:[...categories.values()].map(c=>({...c,total:c.paid+c.open})).sort((a,b)=>b.total-a.total),canPublish:false};
  }
  // Purchase grouping is a simulation only: no debt, note, payment or accounting mutation.
+ function registeredDebt(context,supplierId){
+  const key=id(supplierId),rows=(context?.debts||[]).filter(d=>!deleted(d)&&d.active!==false&&id(d.supplierId)===key);
+  if(rows.length!==1)return null;const d=rows[0];if(d.supplierAgreementV10003||d.kind||!id(d.id)||d.pendingSync||d.walPending||d.unverified)return null;
+  const original=cents(d.originalValue);if(original===null||original<=0)return null;
+  const pending=new Set((context.pendingEvidence?.ids||[]).map(x=>String(x).replace('|','::')));
+  if(pending.has('supplierDebts::'+id(d.id)))return null;
+  let balance=original;const history=[],seen=new Set();
+  for(const tx of (context.transactions||[]).filter(x=>!deleted(x)&&id(x.debtId)===id(d.id))){
+   const k=id(tx.id);if(!k||seen.has(k)||pending.has('supplierDebtTransactions::'+k)||tx.pendingSync||tx.walPending||tx.unverified)return null;seen.add(k);
+   if(tx.status==='Cancelado')continue;
+   const amount=cents(tx.value);if(amount===null||amount<=0||!['Pagamento','Abatimento','Juros','Acréscimo'].includes(tx.type))return null;
+   balance+=['Pagamento','Abatimento'].includes(tx.type)?-amount:amount;history.push({id:k,type:tx.type,amount});
+  }
+  if(!Number.isSafeInteger(balance)||balance<=0)return null;
+  return {id:id(d.id),original,balance,history:history.sort((a,b)=>a.id.localeCompare(b.id))};
+ }
  function supplierPlan(context,input){
   if(context?.allowed!==true)return {state:'unavailable',reason:'permission'};
-  const {purchases,suppliers,debts,transactions,pendingEvidence}=context, {supplierId,frequency,installments,firstDate,manualTotal,manualReason}=input||{};
-  const key=id(supplierId),count=Number(installments);
+  const {purchases,suppliers,debts,transactions,pendingEvidence}=context, {supplierId,frequency,installments,firstDate,manualTotal,manualReason,useRegisteredDebt,installmentValue}=input||{};
+  const key=id(supplierId);let count=Number(installments);const byValue=installmentValue!==undefined&&installmentValue!==null,cap=byValue?cents(installmentValue):null;if(byValue){if(cap===null||cap<=0)return {state:'unavailable',reason:'installment-value'};count=1}
   if(!key||!Array.isArray(purchases)||!Array.isArray(suppliers)||!Array.isArray(debts)||!Array.isArray(transactions)||!['weekly','fortnightly','monthly'].includes(frequency)||!Number.isInteger(count)||count<1||count>120||!date(firstDate))return {state:'unavailable',reason:'invalid-input'};
   const matches=suppliers.filter(x=>!deleted(x)&&id(x.id)===key);if(matches.length!==1)return {state:'unavailable',reason:'supplier-identity'};
   const pending=new Set((pendingEvidence?.ids||[]).map(x=>String(x).replace('|','::'))),seen=new Map(),notes=[],issues=[];
@@ -47,17 +63,19 @@
    const paid=paidA??paidB??0;if(paid>total){issues.push('Pagamento acima do valor da nota.');continue}if(total===paid)continue;
    notes.push({id:k,invoice,date:date(p.date),dueDate:date(p.dueDate),gross:total,paid,balance:total-paid});
   }
-  const existingDebt=debts.some(d=>!deleted(d)&&d.active!==false&&id(d.supplierId)===key);
+  const registered=useRegisteredDebt===true?registeredDebt(context,key):null;if(useRegisteredDebt===true&&!registered)return {state:'unavailable',reason:'registered-debt-review'};
+  const existingDebt=debts.some(d=>!deleted(d)&&d.active!==false&&id(d.supplierId)===key&&id(d.id)!==registered?.id);
   const gross=notes.reduce((n,p)=>n+p.gross,0),paid=notes.reduce((n,p)=>n+p.paid,0),notesBalance=gross-paid;
-  const manual=manualTotal!==undefined&&manualTotal!==null;
-  const reason=manual?String(manualReason||'').trim():'';
-  const balance=manual?cents(manualTotal):notesBalance;
+  const manual=!!registered||manualTotal!==undefined&&manualTotal!==null;
+  const reason=registered?'Saldo da dívida cadastrada '+registered.id:manual?String(manualReason||'').trim():'';
+  const balance=registered?registered.balance:manual?cents(manualTotal):notesBalance;
   if(manual&&(balance===null||balance<=0||reason.length<3||reason.length>500))return {state:'unavailable',reason:'manual-total'};
   if(!Number.isSafeInteger(balance)||balance<0)return {state:'unavailable',reason:'invalid-balance'};
   const step=frequency==='weekly'?7:15,origin=Date.parse(firstDate+'T00:00:00Z'),[y,m,d]=firstDate.split('-').map(Number),schedule=[];
+  if(byValue){count=Math.ceil(balance/cap);if(count>120)return {state:'unavailable',reason:'too-many-installments'}}
   const actualCount=Math.min(count,balance);
-  for(let i=0;i<actualCount;i++){let due;if(frequency==='monthly'){const monthStart=new Date(Date.UTC(y,m-1+i,1)),yy=monthStart.getUTCFullYear(),mm=monthStart.getUTCMonth(),last=new Date(Date.UTC(yy,mm+1,0)).getUTCDate();due=new Date(Date.UTC(yy,mm,Math.min(d,last))).toISOString().slice(0,10)}else due=new Date(origin+i*step*86400000).toISOString().slice(0,10);schedule.push({number:i+1,date:due,amount:Math.floor(balance/actualCount)+(i<balance%actualCount?1:0)})}
-  return {state:'simulation-only',supplierName:String(matches[0].name||''),notes,gross,paid,balance,...(manual?{manualTotalV10013:true,notesBalanceCents:notesBalance,manualReason:reason}:{}),schedule,issues,existingDebt,pendingObserved:pendingEvidence?.state==='observed',canPublish:false};
+  for(let i=0;i<actualCount;i++){let due;if(frequency==='monthly'){const monthStart=new Date(Date.UTC(y,m-1+i,1)),yy=monthStart.getUTCFullYear(),mm=monthStart.getUTCMonth(),last=new Date(Date.UTC(yy,mm+1,0)).getUTCDate();due=new Date(Date.UTC(yy,mm,Math.min(d,last))).toISOString().slice(0,10)}else due=new Date(origin+i*step*86400000).toISOString().slice(0,10);schedule.push({number:i+1,date:due,amount:byValue?Math.min(cap,balance-i*cap):Math.floor(balance/actualCount)+(i<balance%actualCount?1:0)})}
+  return {state:'simulation-only',supplierName:String(matches[0].name||''),notes,gross,paid,balance,...(manual?{manualTotalV10013:true,notesBalanceCents:notesBalance,manualReason:reason}:{}),...(registered?{registeredDebt:registered}:{}),schedule,issues,existingDebt,pendingObserved:pendingEvidence?.state==='observed',canPublish:false};
  }
 
  function inspect(context,options){
@@ -281,7 +299,8 @@
   const {reference,supplierId,frequency,firstDate,createdAt,hubIds,confirmed}=options||{};
   if(!plan||plan.state!=='simulation-only'||plan.existingDebt||plan.issues.length||!plan.pendingObserved||(!plan.notes.length&&plan.manualTotalV10013!==true)||!confirmed||!/^[-a-f0-9]{36}$/i.test(reference||'')||!Array.isArray(remote?.purchases)||!Array.isArray(remote?.hub)||!Array.isArray(hubIds)||new Set(hubIds).size!==hubIds.length)return null;
   const active=r=>r&&r.deleted_at==null&&Number.isSafeInteger(Number(r.revision))&&Number(r.revision)>0&&r.data&&id(r.data.id)===id(r.entity_id);
-  const chosen=[];
+  const chosen=[];let sourceDebt=null;
+  if(plan.registeredDebt){const r=remote.sourceDebt,p=plan.registeredDebt;if(!active(r)||id(r.entity_id)!==p.id||id(r.data.supplierId)!==id(supplierId)||r.data.active===false||r.data.supplierAgreementV10003||r.data.kind||cents(r.data.originalValue)!==p.original||p.balance!==plan.balance)return null;sourceDebt={...p,revision:Number(r.revision)}}
   for(const n of plan.notes){const rr=remote.purchases.filter(r=>id(r.entity_id)===n.id);if(rr.length!==1||!active(rr[0]))return null;const r=rr[0],p=r.data;
    if(id(p.supplierId)!==id(supplierId)||id(p.invoiceNumber)!==n.invoice||!['Pendente','Parcial','Em aberto','Vencido','Aberto','A pagar'].includes(p.status)||cents(p.total)!==n.gross||cents(p.paid??p.paidAmount??0)!==n.paid||date(p.date)!==n.date||date(p.dueDate)!==n.dueDate||p.supplierDebtId)return null;
    chosen.push({...n,revision:Number(r.revision)});
@@ -295,7 +314,7 @@
   const hubTotal=hub.reduce((n,x)=>n+x.amount,0);
   if(hubTotal>plan.balance||plan.schedule.reduce((n,x)=>n+x.amount,0)!==plan.balance)return null;
   if(plan.manualTotalV10013===true&&(!Number.isSafeInteger(plan.balance)||plan.balance<=0||plan.notesBalanceCents!==chosen.reduce((n,x)=>n+x.balance,0)||typeof plan.manualReason!=='string'||plan.manualReason.trim().length<3||plan.manualReason.length>500))return null;
-  return {id:'supplier-draft-'+reference,active:false,status:'Rascunho',kind:'supplier_negotiation_draft_v10002',supplierId:id(supplierId),supplierName:plan.supplierName,originalValue:plan.balance/100,grossCents:plan.gross,paidCents:plan.paid,balanceCents:plan.balance,...(plan.manualTotalV10013===true?{manualTotalV10013:true,notesBalanceCents:plan.notesBalanceCents,manualReason:plan.manualReason}:{}),frequency,firstDate,notesSnapshot:chosen,hubSnapshot:hub,hubMatchedCents:hubTotal,unmatchedCents:plan.balance-hubTotal,schedule:plan.schedule,createdAt,canPublish:false};
+  return {id:'supplier-draft-'+reference,active:false,status:'Rascunho',kind:'supplier_negotiation_draft_v10002',supplierId:id(supplierId),supplierName:plan.supplierName,originalValue:plan.balance/100,grossCents:plan.gross,paidCents:plan.paid,balanceCents:plan.balance,...(plan.manualTotalV10013===true?{manualTotalV10013:true,notesBalanceCents:plan.notesBalanceCents,manualReason:plan.manualReason}:{}),...(sourceDebt?{sourceDebtV10014:sourceDebt}:{}),frequency,firstDate,notesSnapshot:chosen,hubSnapshot:hub,hubMatchedCents:hubTotal,unmatchedCents:plan.balance-hubTotal,schedule:plan.schedule,createdAt,canPublish:false};
  }
- return {inspect,reserveScenario,supplierPlan,supplierDraft};
+ return {inspect,reserveScenario,supplierPlan,supplierDraft,registeredDebt};
 });
