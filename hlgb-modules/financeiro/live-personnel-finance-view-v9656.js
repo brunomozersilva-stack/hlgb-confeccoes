@@ -156,7 +156,7 @@ function mountHubGeneral10001(host,active){
  }
  history.ontoggle=()=>{if(history.open)void loadHistory();else{histEpoch++;histOut.replaceChildren()}};
 
- const resetSuppliers=()=>{supplier.replaceChildren();debtOut.replaceChildren();debtEpoch++;if(!allowed())return;const p=el('option','Selecione o fornecedor',supplier);p.value='';for(const row of (deps.read('suppliers')||[]).filter(x=>x&&x.id!=null&&x.name&&!x.deleted_at&&!x.deletedAt&&!x.deleted&&!x._deleted).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR'))){const o=el('option',String(row.name),supplier);o.value=String(row.id)}};
+ const resetSuppliers=()=>{const previous=supplier.value;supplier.replaceChildren();debtOut.replaceChildren();debtEpoch++;if(!allowed())return;const p=el('option','Selecione o fornecedor',supplier);p.value='';for(const row of (deps.read('suppliers')||[]).filter(x=>x&&x.id!=null&&x.name&&!x.deleted_at&&!x.deletedAt&&!x.deleted&&!x._deleted).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR'))){const o=el('option',String(row.name),supplier);o.value=String(row.id)}if(Array.from(supplier.options).some(o=>o.value===previous))supplier.value=previous};
  debt.ontoggle=()=>{if(debt.open)resetSuppliers()};
  for(const x of [supplier,freq,count,first,debtMode,manualAmount,manualReason])x.onchange=()=>{debtEpoch++;debtOut.replaceChildren();manualAmount.parentElement.hidden=manualReason.parentElement.hidden=debtMode.value!=='manual'};
  for(const x of [manualAmount,manualReason])x.oninput=()=>{debtEpoch++;debtOut.replaceChildren()};
