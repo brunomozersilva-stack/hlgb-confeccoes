@@ -6291,6 +6291,7 @@ function updateGradeTotal(){
  let el=document.getElementById("gradeTotal");if(el)el.innerHTML=`<b>Total: ${totalQty.toLocaleString("pt-BR")} peças</b> — ${Object.entries(byColor).map(([c,q])=>esc(c)+": "+q).join(" • ")}`;
 }
 function newOrder(){
+ const orderId=Date.now();let saving10022=false;
  openModal("Novo pedido / grade",`
  <div class="grid">
    <div class="field"><label>Nº do pedido</label><input id="mordernumber" type="number" min="1" value="${nextAvailableOrderNumber()}"><div class="sub">Pode alterar manualmente.</div></div>
@@ -6306,18 +6307,27 @@ function newOrder(){
    <div id="gradeTotal" class="order-grand-total"></div>
  </div>
  <div class="total">Valor estimado: <span id="orderTotal">R$ 0,00</span></div>
- <button type="button" class="primary modalSave" onclick="modalSave()">💾 Salvar pedido</button>`,()=>{
+ <button type="button" class="primary modalSave">💾 Salvar pedido</button>`,async()=>{
+   if(saving10022)return false;
    let c=db.clients.find(x=>x.id===+mclient.value),items=collectGradeItems();
    if(!c){alert("Selecione o cliente.");return}
    if(!items.length){alert("Digite pelo menos uma quantidade na grade.");return}
    let total=0;items.forEach(it=>total+=(suggestedPrice(c.id,it.productId)||0)*it.qty);
    let summary=items.map(it=>`${it.qty} ${db.products.find(p=>+p.id===+it.productId)?.name||""} ${it.color} Tam ${it.size}`).join(" | ");
-   let orderId=Date.now();
    let orderNumber=+document.getElementById("mordernumber")?.value||nextAvailableOrderNumber();
    if((db.orders||[]).some(x=>String(x.orderNumber)===String(orderNumber))){alert("Esse número de pedido já existe. Escolha outro número.");return}
-   db.orders.push({id:orderId,orderNumber,client:c.name,clientId:c.id,date:mdate.value,projectionDeliveryDate:"",projectionPlannedAt:"",total,status:"Separação / compra de material",workflowV9130:true,materialPurchaseConfirmed:false,priority:document.getElementById("mpriority")?.value||"Padrão",items:summary,qty:items.reduce((a,x)=>a+x.qty,0),grade:items});
-   if(!db.config)db.config={};db.config.nextOrderNumber=Math.max(+db.config.nextOrderNumber||1,orderNumber+1);
-   closeModal();save();alert("Pedido salvo e liberado imediatamente para o Corte. A compra e a separação de material continuam em paralelo e não bloqueiam os cortadores.");
+   const draft={id:orderId,orderNumber,client:c.name,clientId:c.id,date:mdate.value,projectionDeliveryDate:"",projectionPlannedAt:"",total,status:"Separação / compra de material",workflowV9130:true,materialPurchaseConfirmed:false,priority:document.getElementById("mpriority")?.value||"Padrão",items:summary,qty:items.reduce((a,x)=>a+x.qty,0),grade:items};
+   const callback=window.modalSave,btn=document.querySelector('#modal .modalSave');saving10022=true;
+   if(btn){btn.disabled=true;btn.textContent='Conferindo na nuvem…'}
+   try{
+    if(typeof window.hlgbNewOrderProof10022?.confirmOrder!=='function')throw Error('Proteção de pedidos ainda indisponível. Mantenha a grade aberta.');
+    await window.hlgbNewOrderProof10022.confirmOrder(draft);
+    if(window.modalSave===callback)closeModal();
+    try{save()}catch(e){console.warn('[HLGB] pedido confirmado; atualização de corte pendente',e)}
+    alert('Pedido confirmado na nuvem com a grade completa. Confira a etapa de corte.');
+    return true;
+   }catch(e){alert(String(e?.message||e));return false}
+   finally{saving10022=false;if(btn?.isConnected){btn.disabled=false;btn.textContent='💾 Salvar pedido'}window.hlgbNewOrderProof10022?.refresh?.()}
  });
  setTimeout(()=>updateOrderMatrixTotal(),0);
 }
@@ -13432,7 +13442,7 @@ function hubFinanceManualSync(){alert("O botão de sincronização está prepara
     if(use){try{updateOrderMatrixTotal()}catch(e){}}else hlgb922RecalcAdHoc();
   };
 
-  function saveNewAdHoc(){
+  async function saveNewAdHoc(orderId){
     let c=(db.clients||[]).find(x=>+x.id===+(document.getElementById('mclient')?.value||0));
     let useGrade=(document.getElementById('adHocGradeMode')?.value||'no')==='yes';
     let grade=[],lines=[];
@@ -13449,20 +13459,26 @@ function hubFinanceManualSync(){alert("O botão de sincronização está prepara
     }
     let orderNumber=+document.getElementById('mordernumber')?.value||nextAvailableOrderNumber();
     if((db.orders||[]).some(x=>String(x.orderNumber)===String(orderNumber))){alert('Esse número de pedido já existe. Escolha outro número.');return}
-    let orderId=Date.now(),qty=grade.reduce((a,x)=>a+(+x.qty||0),0),total=grade.reduce((a,x)=>a+(clientPrice(x.productId)*(+x.qty||0)),0);
+    let qty=grade.reduce((a,x)=>a+(+x.qty||0),0),total=grade.reduce((a,x)=>a+(clientPrice(x.productId)*(+x.qty||0)),0);
     let summary=useGrade
       ? grade.map(it=>`${it.qty} ${productById(it.productId)?.name||''} ${it.color||''}${it.size?` Tam ${it.size}`:''}`.trim()).join(' | ')
       : lines.map(x=>`${x.qty} ${x.product?.name||'Produto'}`).join(' | ');
     let o={id:orderId,orderNumber,client:c?.name||'Sem cliente',clientId:c?.id||null,date:document.getElementById('mdate')?.value||isoDate(new Date()),projectionDeliveryDate:'',projectionPlannedAt:'',total,status:'Separação / compra de material',workflowV9130:true,materialPurchaseConfirmed:false,priority:document.getElementById('mpriority')?.value||'Padrão',items:summary,qty,totalQty:qty,grade,isAdHoc:true,noGrade:!useGrade};
-    db.orders=Array.isArray(db.orders)?db.orders:[];db.orders.push(o);
-    if(!db.config)db.config={};db.config.nextOrderNumber=Math.max(+db.config.nextOrderNumber||1,orderNumber+1);
-    closeModal();save();
-    try{renderOrders();renderCuts();renderProjection()}catch(e){}
-    alert('Pedido avulso salvo. Ele seguirá o mesmo fluxo de um pedido normal.');
+    const callback=window.modalSave,btn=document.querySelector('#modal .modalSave');
+    if(btn?.disabled)return false;
+    if(btn){btn.disabled=true;btn.textContent='Conferindo na nuvem…'}
+    try{
+      if(typeof window.hlgbNewOrderProof10022?.confirmOrder!=='function')throw Error('Proteção de pedidos ainda indisponível. Mantenha o formulário aberto.');
+      await window.hlgbNewOrderProof10022.confirmOrder(o);
+      if(window.modalSave===callback)closeModal();
+      try{save();renderOrders();renderCuts();renderProjection()}catch(e){console.warn('[HLGB] pedido avulso confirmado; atualização pendente',e)}
+      alert('Pedido avulso confirmado na nuvem. Confira a etapa de corte.');return true;
+    }catch(e){alert(String(e?.message||e));return false}
+    finally{if(btn?.isConnected){btn.disabled=false;btn.textContent='💾 Salvar pedido avulso'}window.hlgbNewOrderProof10022?.refresh?.()}
   }
 
   window.newAdHocOrder=function(){
-    let today=isoDate(new Date());
+    let today=isoDate(new Date()),orderId=Date.now();
     openModal('Pedido avulso',`
       <div class="sub">Funciona como um pedido normal: cliente, entrega, status, prioridade, corte, produção, projeção e nota. A única diferença é que a grade pode ser opcional.</div>
       <div class="grid" style="margin-top:12px">
@@ -13483,7 +13499,7 @@ function hubFinanceManualSync(){alert("O botão de sincronização está prepara
         <button type="button" class="secondary" onclick="addOrderMatrixProduct()">+ Adicionar outro produto</button>
         <div id="gradeTotal" class="order-grand-total"></div><div class="total">Valor estimado: <span id="orderTotal">R$ 0,00</span></div>
       </div>
-      <button type="button" class="primary modalSave">💾 Salvar pedido avulso</button>`,saveNewAdHoc);
+      <button type="button" class="primary modalSave">💾 Salvar pedido avulso</button>`,()=>saveNewAdHoc(orderId));
     setTimeout(()=>hlgb922RecalcAdHoc(),20);
   };
 
