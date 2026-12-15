@@ -135,14 +135,18 @@ async function finishChild(id){
  });
 }
 function gradeMini(c,o,ambiguous){
- const done=isFinal(c),grade=(Array.isArray(c.actualCutGrade)&&c.actualCutGrade.length?c.actualCutGrade:c.originalGrade)||[];
+ const done=isFinal(c),source=Array.isArray(c.actualCutGrade)&&c.actualCutGrade.length?c.actualCutGrade:Array.isArray(c.originalGrade)&&c.originalGrade.length?c.originalGrade:done?[]:modelGrade(o,c.productId);
+ const grade=source.filter(g=>g&&(!g.productId||sid(g.productId)===sid(c.productId))&&q(g.qty)>0);
  const sizes=[...new Set(grade.map(g=>g.size).filter(Boolean))],colors=[...new Set(grade.map(g=>g.color||'-'))];
- const rows=colors.map(color=>'<tr><td>'+escSafe(color)+'</td>'+sizes.map(sz=>'<td>'+q(grade.filter(g=>String(g.color||'-')===String(color)&&String(g.size||'')===String(sz)).reduce((a,g)=>a+q(g.qty),0))+'</td>').join('')+'</tr>').join('');
+ const sizeOrder=['PP','P','M','G','GG','XG','G1','G2','G3','G4'];
+ sizes.sort((a,b)=>(sizeOrder.includes(a)?sizeOrder.indexOf(a):100)-(sizeOrder.includes(b)?sizeOrder.indexOf(b):100)||sid(a).localeCompare(sid(b),'pt-BR',{numeric:true}));
+ const cell=(color,sz)=>grade.filter(g=>String(g.color||'-')===String(color)&&String(g.size||'')===String(sz)).reduce((a,g)=>a+q(g.qty),0);
+ const rows=colors.map(color=>'<tr><td>'+escSafe(color)+'</td>'+sizes.map(sz=>'<td>'+cell(color,sz)+'</td>').join('')+'<td><b>'+sizes.reduce((n,sz)=>n+cell(color,sz),0)+'</b></td></tr>').join('')+'<tr><th>Total</th>'+sizes.map(sz=>'<th>'+colors.reduce((n,color)=>n+cell(color,sz),0)+'</th>').join('')+'<th>'+grade.reduce((n,g)=>n+q(g.qty),0)+'</th></tr>';
  const print='<button type="button" class="secondary hlgb-native-cut-print9822" onclick="hlgbPrintSplitCut9822(\''+escSafe(c.id)+'\')">Imprimir folha de pedido do corte</button>';
  
  const edit=done?'':'<button type="button" class="secondary hlgbAdjustSplitGradeBtn" '+(ambiguous?'disabled title="Corte duplicado: conferência necessária" ':'')+'onclick="hlgbOpenSplitGradeAdjust(\''+escSafe(c.id)+'\')">Ajustar grade</button>';
  return '<div data-hlgb-grade-group9711="1" style="margin-top:6px;min-width:0"><div class="toolbar">' +edit+print+'</div><details><summary>'+(done?'📐 Ver grade realmente cortada':'📐 Grade do modelo')+'</summary>'+
- (sizes.length?'<div style="overflow:auto"><table><thead><tr><th>Cor</th>'+sizes.map(sz=>'<th>'+escSafe(sz)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="sub">Grade não disponível para conferência.</div>')+
+ (sizes.length?'<div style="overflow-x:auto;min-width:0;max-width:100%;box-sizing:border-box"><table style="width:100%;min-width:0;table-layout:auto"><thead><tr><th>Cor</th>'+sizes.map(sz=>'<th>'+escSafe(sz)+'</th>').join('')+'<th>Total</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="sub">Grade não disponível para conferência.</div>')+
  '</details></div>';
 }
 // v95.19: somente visual; nenhum status é alterado ou removido do banco de dados.
