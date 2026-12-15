@@ -64,8 +64,10 @@ async function splitOrder(orderId,{automatic=false}={}){
  const proof=await cloud('hlgb_records?select=module,entity_id,data,deleted_at&or=(and(module.eq.orders,entity_id.eq.'+encodeURIComponent(sid(o.id))+'),and(module.eq.cuts,entity_id.eq.'+encodeURIComponent(sid(parent.id))+'))&deleted_at=is.null',{method:'GET'});
  const storedOrder=Array.isArray(proof)&&proof.find(x=>x.module==='orders'&&sid(x.entity_id)===sid(o.id)&&!x.deleted_at);
  const storedParent=Array.isArray(proof)&&proof.find(x=>x.module==='cuts'&&sid(x.entity_id)===sid(parent.id)&&!x.deleted_at);
- if(!storedOrder||!storedParent||sid(storedParent.data?.orderId)!==sid(o.id)||JSON.stringify(storedOrder.data?.grade)!==JSON.stringify(o.grade))throw Error('Pedido ou corte original não confirmado na nuvem com a mesma grade. Nenhum corte novo foi criado.');
- if(window.__HLGB_AUTH_READY!==true||window.hlgbRecordPendingIdentitySet9535?.().has('orders::'+sid(o.id))||order(o.id)!==o)throw Error('Pedido alterado durante a conferência.');
+ const gradeKey=rows=>JSON.stringify((Array.isArray(rows)?rows:[]).map(g=>JSON.stringify([sid(g?.productId),sid(g?.color),sid(g?.size),q(g?.qty)])).sort());
+ if(!storedOrder||!storedParent||sid(storedParent.data?.orderId)!==sid(o.id)||gradeKey(storedOrder.data?.grade)!==gradeKey(o.grade))throw Error('Pedido ou corte original não confirmado na nuvem com a mesma grade. Nenhum corte novo foi criado.');
+ const pendingAfter=window.hlgbRecordPendingIdentitySet9535?.();
+ if(window.__HLGB_AUTH_READY!==true||!(pendingAfter instanceof Set)||pendingAfter.has('orders::'+sid(o.id))||pendingAfter.has('cuts::'+sid(parent.id))||order(o.id)!==o||gradeKey(storedOrder.data?.grade)!==gradeKey(o.grade))throw Error('Pedido alterado durante a conferência.');
  const savedChildren=[];
  for(const pid of ids){
   const grade=modelGrade(o,pid),pieces=modelPieces(o,pid),p=product(pid);
