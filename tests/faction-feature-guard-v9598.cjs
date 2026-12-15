@@ -99,3 +99,20 @@ test('module missing warns without changing data or presenting a false restored 
 });
 
 test('all panels coexist; consolidated stays above avulso after periodic repair, history reachable, zero writes',()=>{const x=fixture(true),w=x.window,api=w.hlgbFactionFeatureGuard9598;const consolidated=x.doc.createElement('section');consolidated.id='hlgb-unified-acertos-v95102';const history=x.doc.createElement('section');history.id='hlgb-settlement-history-9654-faccao';x.page.append(consolidated,history);w.hlgbFactionAcertoUnified95102={render(){}};assert(api.check());assert.deepEqual(x.page.children.map(v=>v.id),['hlgbFactionTools9598',consolidated.id,'fm66-receipts','factionPaymentTable',history.id]);for(let i=0;i<4;i++)api.check();assert.equal(x.page.children.filter(n=>n===consolidated).length,1);assert.equal(api.status().consolidatedVisible,true);assert.equal(api.status().historyVisible,true);x.doc.getElementById('hlgbGo'+history.id).handlers.click[0]();assert(x.calls.scrolled);assert.deepEqual(w.db.factionPayments,[])});
+
+test('legacy financial summaries are collapsed only with a complete modern central and remain accessible',()=>{
+ const x=fixture(true),w=x.window,api=w.hlgbFactionFeatureGuard9598;
+ const cards=x.doc.createElement('div');cards.id='factionPaymentCards';x.page.append(cards);
+ const consolidated=x.doc.createElement('section');consolidated.id='hlgb-unified-acertos-v95102';
+ const history=x.doc.createElement('section');history.id='hlgb-settlement-history-9654-faccao';
+ x.page.append(consolidated,history);w.hlgbFactionAcertoUnified95102={render(){}};
+ x.page.classList={contains:s=>s==='active'};
+ api.check();assert.notEqual(cards.style.display,'none','missing modules must not hide original consultation');
+ w.hlgbFactionRates9577={};w.hlgbFactionPayeeSettlement95104={};w.HLGBSettlementHistory9653={};w.HLGBSettlementHistoryView9654={};
+ assert(api.check());assert.equal(cards.style.display,'none');
+ const toggle=x.doc.getElementById('hlgbLegacyPaymentToggle10020');
+ toggle.handlers.click[0]();assert.equal(cards.style.display,'');assert.equal(toggle.attributes['aria-expanded'],'true');
+ toggle.handlers.click[0]();assert.equal(cards.style.display,'none');
+ delete w.hlgbFactionPayeeSettlement95104;api.check();assert.equal(cards.style.display,'');
+ assert.deepEqual(w.db.factionPayments,[]);
+});
