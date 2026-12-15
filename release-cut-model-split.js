@@ -55,6 +55,17 @@ async function splitOrder(orderId,{automatic=false}={}){
  const ids=modelIds(o);if(ids.length<2)return [];
  if(hasCompleteSplit(o))return splitChildren(o.id);
  const parent=parentCut(o);if(!parent)return [];
+ // An order that exists only on this browser must never spawn cloud cuts.
+ // Read both original records before automatic or manual splitting.
+ const cloud=window.cloudRequest;
+ if(window.__HLGB_AUTH_READY!==true||typeof cloud!=='function')throw Error('Sessão online indisponível. Preserve o pedido local e sincronize antes de separar os modelos.');
+ const pending=window.hlgbRecordPendingIdentitySet9535?.();
+ if(!(pending instanceof Set)||pending.has('orders::'+sid(o.id))||pending.has('cuts::'+sid(parent.id)))throw Error('Pedido ou corte original com alteração local pendente. Confirme na nuvem antes de separar.');
+ const proof=await cloud('hlgb_records?select=module,entity_id,data,deleted_at&or=(and(module.eq.orders,entity_id.eq.'+encodeURIComponent(sid(o.id))+'),and(module.eq.cuts,entity_id.eq.'+encodeURIComponent(sid(parent.id))+'))&deleted_at=is.null',{method:'GET'});
+ const storedOrder=Array.isArray(proof)&&proof.find(x=>x.module==='orders'&&sid(x.entity_id)===sid(o.id)&&!x.deleted_at);
+ const storedParent=Array.isArray(proof)&&proof.find(x=>x.module==='cuts'&&sid(x.entity_id)===sid(parent.id)&&!x.deleted_at);
+ if(!storedOrder||!storedParent||sid(storedParent.data?.orderId)!==sid(o.id)||JSON.stringify(storedOrder.data?.grade)!==JSON.stringify(o.grade))throw Error('Pedido ou corte original não confirmado na nuvem com a mesma grade. Nenhum corte novo foi criado.');
+ if(window.__HLGB_AUTH_READY!==true||window.hlgbRecordPendingIdentitySet9535?.().has('orders::'+sid(o.id))||order(o.id)!==o)throw Error('Pedido alterado durante a conferência.');
  const savedChildren=[];
  for(const pid of ids){
   const grade=modelGrade(o,pid),pieces=modelPieces(o,pid),p=product(pid);
