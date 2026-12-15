@@ -111,6 +111,7 @@ function install(){
  }
 }
 function refresh(){closeUnauthorized();install()}
+root.hlgbRefreshSettlementHistory9654=refresh;
 let operationalPending9845=false;
 function scheduleOperational9845(){
  if(operationalPending9845)return;
