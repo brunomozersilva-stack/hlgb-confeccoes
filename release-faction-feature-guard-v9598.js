@@ -8,6 +8,49 @@ const CONSOLIDATED='hlgb-unified-acertos-v95102',HISTORY='hlgb-settlement-histor
 const status={checks:0,ready:false,panelVisible:false,consolidatedVisible:false,historyVisible:false,lastError:''};
 function permitted10012(){try{return window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('pagamentosFaccoes')===true&&canOpenPage('faccoes')===true}catch(_){return false}}
 const api=()=>window.hlgbFactionManual9566;
+const modules10020=[
+ ['release-faction-service-rates-v9577.js',()=>!!window.hlgbFactionRates9577],
+ ['release-faction-manual-payment-v9566.js',()=>typeof api()?.openForm==='function'&&typeof api()?.renderReceipts==='function'],
+ ['release-faction-acerto-consolidated-v95102.js',()=>typeof window.hlgbFactionAcertoUnified95102?.render==='function'],
+ ['release-faction-payee-settlement-v95104.js',()=>!!window.hlgbFactionPayeeSettlement95104],
+ ['hlgb-modules/financeiro/settlement-history-v9653.js',()=>!!window.HLGBSettlementHistory9653],
+ ['hlgb-modules/financeiro/settlement-history-view-v9654.js',()=>!!window.HLGBSettlementHistoryView9654]
+];
+let recovering10020=false,attempted10020=false,legacyOpen10020=false;
+const active10020=()=>permitted10012()&&root()?.classList?.contains('active')===true;
+async function recover10020(manual=false){
+ if(recovering10020||!active10020()||(!manual&&attempted10020))return;
+ if(!modules10020.some(([,ready])=>!ready())){check();return}
+ recovering10020=true;attempted10020=true;
+ const button=byId('hlgbFactionReload9598');if(button)button.disabled=true;
+ report('Recuperando módulos de pagamentos e acertos, sem alterar lançamentos.');
+ try{
+  for(const [file,ready] of modules10020){
+   if(!active10020())break;if(ready())continue;
+   await new Promise(resolve=>{
+    const script=document.createElement('script'),rev=window.HLGB_RUNTIME_RELEASE_9994?.assetRevision||'';
+    script.src='./'+file+'?fresh='+encodeURIComponent(rev)+'&recover10020='+Date.now();
+    let finished=false,timer;const finish=()=>{if(finished)return;finished=true;clearTimeout(timer);script.onload=script.onerror=null;if(!ready())script.remove();resolve()};
+    script.onload=finish;script.onerror=finish;timer=setTimeout(finish,12000);document.head.appendChild(script);
+   });
+  }
+ }finally{recovering10020=false;if(button)button.disabled=false;check()}
+}
+function organizeLegacy10020(page,ready){
+ const targets=new Set();
+ for(const id of ['fpPeriodStart','factionPaymentCards','factionPaymentWeeklySummary','factionPaymentSummary','factionPaymentTable']){
+  const n=byId(id);if(!n)continue;
+  const p=id==='factionPaymentCards'?n:n.closest?.('.panel');
+  if(p&&p.parentElement===page&&!p.contains(byId(CONSOLIDATED))&&!p.contains(byId(LIST)))targets.add(p);
+ }
+ for(const p of targets){
+  if(!Object.prototype.hasOwnProperty.call(p.dataset,'hlgbLegacyDisplay10020'))p.dataset.hlgbLegacyDisplay10020=p.style.display||'';
+  const display=ready&&!legacyOpen10020?'none':p.dataset.hlgbLegacyDisplay10020;
+  if(p.style.display!==display)p.style.display=display;
+ }
+ const button=byId('hlgbLegacyPaymentToggle10020');
+ if(button){button.style.display=ready?'':'none';button.textContent=legacyOpen10020?'Ocultar consulta antiga':'Exibir consulta antiga / serviços individuais';button.setAttribute('aria-expanded',String(legacyOpen10020))}
+}
 const root=()=>document.getElementById(PAGE);
 const byId=id=>document.getElementById(id);
 function createBar(page){
@@ -41,13 +84,7 @@ function createBar(page){
  reload.type='button';reload.className='secondary';reload.id='hlgbFactionReload9598';
  reload.textContent='Reativar ferramentas de pagamento';
  reload.addEventListener('click',()=>{
-  if(api()){check();return}
-  reload.disabled=true;report('Recarregando apenas o módulo de pagamentos. Nenhum lançamento será alterado.');
-  const script=document.createElement('script');
-  script.src='./release-faction-manual-payment-v9566.js?recover='+Date.now();
-  script.onload=()=>{reload.disabled=false;check()};
-  script.onerror=()=>{reload.disabled=false;report('Não foi possível carregar o módulo. Preserve os dados locais e consulte o diagnóstico de abertura.')};
-  document.head.appendChild(script);
+  recover10020(true);
  });
  const info=document.createElement('div');
  info.id='hlgbFactionToolsStatus9598';info.className='sub';
@@ -58,7 +95,8 @@ function createBar(page){
   const node=byId(id);if(node&&root()?.contains(node)){node.scrollIntoView?.({block:'start'});return}
   report('Painel ainda indisponível nesta sessão. Não refaça pagamentos; confira as ferramentas e o diagnóstico.');
  });return button};
- actions.append(newButton,details,reload,shortcut('Acerto consolidado / semanal',CONSOLIDATED),shortcut('Histórico individual de acertos',HISTORY));
+ const legacy=document.createElement('button');legacy.id='hlgbLegacyPaymentToggle10020';legacy.type='button';legacy.className='secondary';legacy.textContent='Exibir consulta antiga / serviços individuais';legacy.style.display='none';legacy.addEventListener('click',()=>{if(!permitted10012())return;legacyOpen10020=!legacyOpen10020;check()});
+ actions.append(newButton,details,reload,shortcut('Acerto consolidado / semanal',CONSOLIDATED),shortcut('Histórico individual de acertos',HISTORY),legacy);
  bar.append(heading,actions,info);
  page.insertBefore(bar,page.firstChild);
  return bar;
@@ -79,8 +117,10 @@ function check(){
   const feature=api(),reload=byId('hlgbFactionReload9598');
   if(!feature||typeof feature.renderReceipts!=='function'||typeof feature.openForm!=='function'){
    status.ready=false;status.panelVisible=false;
+   organizeLegacy10020(page,false);
    if(reload)reload.style.display='';
    report('⚠ Ferramentas avançadas não carregaram: edição, comprovante, PDF e acertos não estão disponíveis nesta sessão. Não recrie lançamentos.');
+   if(active10020()&&!attempted10020&&!recovering10020)setTimeout(()=>recover10020(),0);
    return false;
   }
   // Reutiliza o módulo v95.66/v95.88–v95.92. Nunca recria nem modifica pagamento.
@@ -101,12 +141,15 @@ function check(){
   for(const id of [CONSOLIDATED,HISTORY]){const button=byId('hlgbGo'+id);if(button)button.style.display=permitted10012()?'':'none';}
   status.checks++;
   status.ready=true;status.panelVisible=!!panel&&page.contains(panel);
-  if(reload)reload.style.display='none';
+  const missing=active10020()&&modules10020.some(([,ready])=>!ready());
+  organizeLegacy10020(page,permitted10012()&&status.consolidatedVisible&&status.panelVisible&&status.historyVisible&&!missing);
+  if(reload)reload.style.display=missing||permitted10012()&&(!status.consolidatedVisible||!status.historyVisible)?'':'none';
+  if(missing&&!attempted10020&&!recovering10020)setTimeout(()=>recover10020(),0);
   const cloud=window.hlgbFactionLedgerPreservation9597?.status?.();
   if(cloud&&cloud.cloudPayments>cloud.localPayments){
    report('⚠ A nuvem possui mais registros que esta sessão ('+cloud.cloudPayments+' na nuvem / '+cloud.localPayments+' locais). Não refaça pagamentos. Faça a conferência segura antes de editar.');
   }else if(status.panelVisible){
-   report(permitted10012()&&!status.consolidatedVisible?'⚠ Avulso carregado, mas o acerto consolidado ainda não está disponível nesta sessão. Não refaça pagamentos.':'Ferramentas carregadas. Use os atalhos de acerto semanal, pagamentos avulsos e histórico. Os valores e permissões originais foram preservados.');
+   report(permitted10012()&&(!status.consolidatedVisible||!status.historyVisible||missing)?'⚠ Central incompleta nesta sessão. Use Reativar ferramentas de pagamento; não refaça pagamentos.':'Ferramentas carregadas. Use os atalhos de acerto semanal, pagamentos avulsos e histórico. Os valores e permissões originais foram preservados.');
   }else report('⚠ Módulo carregado, mas a lista não foi montada. Confira a tela e não refaça pagamentos.');
   return status.panelVisible;
  }catch(e){
@@ -116,12 +159,26 @@ function check(){
  }finally{busy=false}
 }
 function schedule(){
- [0,500,1600,3500].forEach(ms=>setTimeout(check,ms));
+ [0,500,1600,3500].forEach(ms=>setTimeout(watch10020,ms));
 }
-window.hlgbFactionFeatureGuard9598={version:'95.98',check,status:()=>({...status})};
+let observer10020=null,watched10020=null,scheduled10020=false;
+function watch10020(){
+ const page=root();
+ if(page&&page!==watched10020&&typeof MutationObserver==='function'){
+  observer10020?.disconnect();watched10020=page;
+  observer10020=new MutationObserver(records=>{
+   if(!active10020()||scheduled10020||!records.some(r=>r.type==='attributes'||r.type==='childList'&&(!byId(BAR)||!byId(CONSOLIDATED)||!byId(LIST)||!byId(HISTORY))))return;
+   scheduled10020=true;setTimeout(()=>{scheduled10020=false;check()},100);
+  });
+  observer10020.observe(page,{attributes:true,attributeFilter:['class'],childList:true});
+ }
+ check();
+}
+window.hlgbFactionFeatureGuard9598={version:'100.20',check,recover:()=>recover10020(true),status:()=>({...status})};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',schedule,{once:true});else schedule();
 try{window.hlgbAfterLogin?.(()=>setTimeout(check,350),0)}catch(_){}
-window.addEventListener?.('hlgb:authenticated',()=>setTimeout(check,400));
+window.addEventListener?.('hlgb:authenticated',()=>{attempted10020=false;legacyOpen10020=false;setTimeout(watch10020,400)});
+window.addEventListener?.('hlgb:logout',()=>{attempted10020=false;legacyOpen10020=false;const page=root();if(page)organizeLegacy10020(page,false)});
 window.addEventListener?.('pageshow',()=>setTimeout(check,200));
 document.addEventListener('click',e=>{
  const element=e.target?.closest?.('a,button,[data-page],[onclick]');
