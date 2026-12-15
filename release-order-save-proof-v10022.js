@@ -30,7 +30,7 @@ async function confirmOrder(o){
   if(typeof renew!=='function'||!await renew(false))throw Error('Conexão indisponível. A cópia local do pedido foi preservada.');
   guard();
   const cloud=window.cloudRequest;
-  if(typeof cloud!=='function'||typeof window.hlgbRecordSaveWithRetry!=='function')throw Error('Rotina de gravação indisponível. O rascunho permanece salvo.');
+  if(typeof cloud!=='function'||typeof window.hlgbRecordRpcSave!=='function')throw Error('Rotina de gravação indisponível. O rascunho permanece salvo.');
   const path='hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at,updated_by&module=eq.orders&entity_id=eq.'+encodeURIComponent(id);
   async function lookup(){guard();const rows=await cloud(path,{method:'GET'});guard();if(!Array.isArray(rows)||rows.length>1)throw Error('Resposta de conferência inválida.');return rows[0]||null}
   let row=await lookup();
@@ -38,11 +38,12 @@ async function confirmOrder(o){
   if(!row){
    const used=await cloud('hlgb_records?select=entity_id&module=eq.orders&deleted_at=is.null&data->>orderNumber=eq.'+encodeURIComponent(sid(o.orderNumber)),{method:'GET'});guard();
    if(!Array.isArray(used)||used.some(x=>sid(x.entity_id)!==id))throw Error('Número do pedido ocupado ou não conferido na nuvem. Preserve o rascunho e confira a numeração.');
-   const ack=await window.hlgbRecordSaveWithRetry('orders',id,clone(o),false);guard();
+   // Expected revision zero is create-only; never use the legacy conflict merge for a new order.
+   const ack=await window.hlgbRecordRpcSave('orders',id,clone(o),0,false);guard();
    if(ack?.applied!==true||ack.deleted_at)throw Error('Gravação ainda não confirmada pela nuvem. O rascunho permanece salvo.');
    row=await lookup();
   }
-  if(!row||row.deleted_at||sid(row.entity_id)!==id||!same(row.data,o))throw Error('A releitura não confirmou a grade e o valor. O rascunho permanece salvo.');
+  if(!row||row.module!=='orders'||row.deleted_at||sid(row.entity_id)!==id||!same(row.data,o))throw Error('A releitura não confirmou a grade e o valor. O rascunho permanece salvo.');
   guard();
   const current=(db.orders||[]).find(x=>sid(x.id)===id);
   if(current&&!same(current,row.data))throw Error('O pedido local mudou durante a confirmação. Confira antes de liberar o corte.');
@@ -76,7 +77,7 @@ function refresh(){
 }
 function schedule(){try{refresh()}catch(e){console.warn('[HLGB] rascunhos de pedido',e)}}
 window.hlgbNewOrderProof10022={confirmOrder,list,refresh:schedule,same};
-document.addEventListener('click',()=>setTimeout(schedule,300));
+document.addEventListener('click',e=>{if(e.target?.closest?.('nav, #pedidos, #modal'))setTimeout(schedule,300)});
 window.addEventListener('hlgb:authenticated',schedule);
 window.addEventListener('hlgb:logout',()=>document.getElementById('hlgbOrderDraftPanel10022')?.remove());
 window.addEventListener('pageshow',schedule);setInterval(schedule,4000);
