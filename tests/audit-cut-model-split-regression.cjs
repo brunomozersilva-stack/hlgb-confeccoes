@@ -17,9 +17,17 @@ const context={console,setTimeout(){return 0},db:{
 hlgbRecordSaveWithRetry:async(module,id,row)=>{saved.push({module,id,row:JSON.parse(JSON.stringify(row))});return {applied:true,data:JSON.parse(JSON.stringify(row))}},
 localSaveOnly(){},alert(){},confirm(){return true},hlgbAfterLogin:null};
 context.window.hlgbRecordSaveWithRetry=context.hlgbRecordSaveWithRetry;
+context.window.hlgbRecordPendingIdentitySet9535=()=>new Set();
+let confirmed=false;
+context.window.cloudRequest=async(path,opt)=>{assert.equal(opt.method,'GET');return confirmed?[{module:'orders',entity_id:'o1',data:JSON.parse(JSON.stringify(context.db.orders[0]))},{module:'cuts',entity_id:'parent1',data:JSON.parse(JSON.stringify(context.db.cuts[0]))}]:[]};
+context.Set=Set;
 vm.createContext(context);vm.runInContext(src,context);
 const api=context.window.hlgbCutModelSplit;assert(api);
 (async()=>{
+ await assert.rejects(api.splitOrder('o1'),/Sessão online/);assert.equal(saved.length,0);
+ context.window.__HLGB_AUTH_READY=true;
+ await assert.rejects(api.splitOrder('o1'),/não confirmado/);assert.equal(saved.length,0);
+ confirmed=true;
  const out=await api.splitOrder('o1');
  assert.equal(out.length,2,'one child cut must be created per product');
  assert.equal(api.splitChildren('o1').length,2);
