@@ -69,6 +69,12 @@ async function check(force=false){
    const pending=localPending();
    const cloud=window.cloudRequest;
    if(typeof cloud!=='function')throw new Error('Conexão autenticada indisponível');
+   if(window.__HLGB_AUTH_READY!==true)throw new Error('Sessão online não confirmada. Preserve os dados locais; não recrie pedidos.');
+   const session=typeof cloudEnsureFreshSession==='function'?cloudEnsureFreshSession:window.cloudEnsureFreshSession;
+   if(typeof session!=='function'||!await session(false))throw new Error('Sessão online indisponível. Preserve os dados locais e recupere a sessão antes de sincronizar.');
+   const actor=()=>{try{return String(typeof cloudUser!=='undefined'?cloudUser?.id||'':window.cloudUser?.id||'')}catch(_){return ''}};
+   const owner=actor();if(!owner)throw new Error('Identidade online não confirmada.');
+   const sameSession=()=>window.__HLGB_AUTH_READY===true&&actor()===owner;
    const data=database();
    if(!data||!Array.isArray(data.orders))throw new Error('Lista local de pedidos indisponível');
    const rows=[];
@@ -77,12 +83,16 @@ async function check(force=false){
     const path='hlgb_records?select=module,entity_id,data,deleted_at,revision,updated_at,updated_by'
       +'&module=eq.orders&deleted_at=is.null&order=updated_at.asc,entity_id.asc'
       +'&limit='+PER_PAGE+'&offset='+(page*PER_PAGE);
-    const part=await cloud(path,{method:'GET'});
+    if(!sameSession())throw new Error('Sessão alterada durante a consulta.');
+    let part;
+    try{part=await cloud(path,{method:'GET'})}catch(e){if(!/42501|PGRST303|jwt.*expired/i.test(String(e?.message||e))||!sameSession()||!await session(true)||!sameSession())throw e;part=await cloud(path,{method:'GET'})}
+    if(!sameSession())throw new Error('Sessão alterada durante a consulta.');
     if(!Array.isArray(part))throw new Error('Resposta inválida na leitura de pedidos');
     rows.push(...part);
     if(part.length<PER_PAGE){complete=true;break}
    }
    if(!complete)throw new Error('Lista de pedidos excedeu limite seguro de leitura');
+   if(!sameSession())throw new Error('Sessão alterada antes da atualização local.');
    let added=0,updated=0,protectedCount=0;
    for(const row of rows){
     if(row?.module!=='orders'||row?.deleted_at||row?.entity_id==null||!row.data)continue;
@@ -109,7 +119,7 @@ async function check(force=false){
    return true;
   }catch(e){
    lastCheck=Date.now();
-   latest={...latest,ok:false,checkedAt:new Date().toISOString(),error:String(e?.message||e).slice(0,150)};
+   latest={...latest,ok:false,checkedAt:new Date().toISOString(),error:/42501/i.test(String(e?.message||e))?'Acesso online não confirmado. Preserve os pedidos locais; não exclua nem recadastre.':String(e?.message||e).slice(0,150)};
    console.warn('[HLGB v'+VERSION+'] Pedido não confirmado na leitura direta',e);display();return false;
   }finally{inflight=null;display()}
  })();
