@@ -31,17 +31,17 @@
 'use strict';
 const button=document.getElementById('find'),input=document.getElementById('orderId');
 let missingOrder='',missingCut='';
-const hash=location.hash.slice(1);if(/^\d{10,18}$/.test(hash))input.value=hash;
+const [hash,parentHint]=location.hash.slice(1).split('/');if(/^\d{10,18}$/.test(hash))input.value=hash;
 const status=document.getElementById('status'),list=document.getElementById('matches'),download=document.getElementById('download'),details=document.getElementById('details');
 const sid=v=>String(v==null?'':v);
-const matchTarget=s=>sid(s).includes(missingOrder)||sid(s).includes(missingCut);
+const matchTarget=s=>sid(s).includes(missingOrder)||(!!missingCut&&sid(s).includes(missingCut));
 const records=[],seenRecords=new Set(),linkedOperations=[],seenLinked=new Set(),errors=[],scanned=[];
 let objectCount=0,existingBlob='';
 function captureRelatedOperation(o,from){
  if(!o||Array.isArray(o)||typeof o!=='object')return;
  const module=sid(o.module),id=sid(o.id||o.entity_id),key=sid(o.key);
  const relevant=(module==='orders'&&(id===missingOrder||key==='orders|'+missingOrder||key==='orders::'+missingOrder))||
-  (module==='cuts'&&(id===missingCut||key==='cuts|'+missingCut||key==='cuts::'+missingCut||sid(o.data?.orderId||o.row?.orderId||o.payload?.orderId)===missingOrder));
+  (module==='cuts'&&((!!missingCut&&(id===missingCut||key==='cuts|'+missingCut||key==='cuts::'+missingCut))||sid(o.data?.orderId||o.row?.orderId||o.payload?.orderId)===missingOrder));
  if(!relevant)return;
  const unique=module+'|'+id+'|'+sid(o.opId||'')+'|'+from;
  if(seenLinked.has(unique))return;
@@ -167,7 +167,7 @@ function result(){
  details.textContent='Fontes lidas: '+scanned.length+' · avisos: '+errors.length+(errors.length?' ('+errors.slice(0,3).join(' / ')+')':'')+'.';
 }
 button.addEventListener('click',async()=>{
- missingOrder=input.value.trim();if(!/^\d{10,18}$/.test(missingOrder)){status.textContent='Informe o código interno numérico do pedido.';return}missingCut=String(BigInt(missingOrder)+1n);records.length=0;linkedOperations.length=0;errors.length=0;scanned.length=0;seenRecords.clear();seenLinked.clear();
+ missingOrder=input.value.trim();if(!/^\d{10,18}$/.test(missingOrder)){status.textContent='Informe o código interno numérico do pedido.';return}missingCut=missingOrder===hash&&/^\d{10,18}$/.test(parentHint||'')?parentHint:'';records.length=0;linkedOperations.length=0;errors.length=0;scanned.length=0;seenRecords.clear();seenLinked.clear();
  button.disabled=true;download.hidden=true;status.textContent='Procurando em cópias locais do navegador…';list.textContent='';
  try{local();await allDbs();result()}
  catch(e){status.textContent='Falha ao ler as cópias: '+sid(e.message||e)+'. Nenhum dado foi alterado.'}
