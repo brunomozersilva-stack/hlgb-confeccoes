@@ -130,6 +130,7 @@ function check(){
   // Keep the consolidated working view ABOVE the long list of individual receipts.
   // Move existing nodes only; never rebuild inputs, alter values or grant access.
   if(permitted10012())window.hlgbFactionAcertoUnified95102?.render?.();
+  if(active10020()&&!byId(HISTORY))window.hlgbRefreshSettlementHistory9654?.();
   const consolidated=permitted10012()?byId(CONSOLIDATED):null,history=permitted10012()?byId(HISTORY):null;
   let after=bar;
   for(const section of [consolidated,panel].filter(n=>n&&page.contains(n))){
