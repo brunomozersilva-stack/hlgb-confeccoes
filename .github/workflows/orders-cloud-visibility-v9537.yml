@@ -6,12 +6,18 @@ on:
       - 'release-orders-cloud-visibility-v9537.js'
       - 'app-stable3.html'
       - 'tests/orders-cloud-visibility-v9537.cjs'
+      - 'release-order-save-proof-v10022.js'
+      - 'tests/order-save-proof-v10022.cjs'
+      - 'app9240.html'
       - '.github/workflows/orders-cloud-visibility-v9537.yml'
   pull_request:
     paths:
       - 'release-orders-cloud-visibility-v9537.js'
       - 'app-stable3.html'
       - 'tests/orders-cloud-visibility-v9537.cjs'
+      - 'release-order-save-proof-v10022.js'
+      - 'tests/order-save-proof-v10022.cjs'
+      - 'app9240.html'
       - '.github/workflows/orders-cloud-visibility-v9537.yml'
 jobs:
   independent-orders-read:
@@ -23,5 +29,7 @@ jobs:
           node-version: '22'
       - run: node --check release-orders-cloud-visibility-v9537.js
       - run: node --test tests/orders-cloud-visibility-v9537.cjs
+      - run: node --check release-order-save-proof-v10022.js
+      - run: node --test tests/order-save-proof-v10022.cjs
       - run: |
           node -e "const fs=require('fs');const s=fs.readFileSync('app-stable3.html','utf8');if(!s.includes('release-orders-cloud-visibility-v9537.js'))process.exit(1)"
