@@ -327,20 +327,31 @@ function options9846(select,rows){
  select.value=rows.some(([value])=>value===old)?old:'';
  return true;
 }
-function refreshSelector9713(ctx){
+function refreshSelector9713(ctx,interactive=false){
  // Never clear a valid selection from a temporary filtered data projection.
  if(temporaryProjection9940()){deferQueue9940();return false}
  const current=assignmentModal9713();
  if(!ctx||!current||current.id!==ctx.id||current.dest!==ctx.dest)return false;
  const {id,service,dest,modal}=current;
+ const existing=Array.from(dest.options||dest.children||[]).filter(x=>sid(x.value));
+ const priorService=sid(service.value);
+ const hold=()=>{selectorEvidence9713={observed:true,classification:'catalog-refresh-pending',compatible:null,services:null,source:'local-observation',remoteConfirmed:false,at:new Date().toISOString()};const note=modal.querySelector('[data-hlgb-destination-status9713]');if(note)note.textContent='Catálogo em atualização. Opções preservadas; use Atualizar opções de destino se necessário. A confirmação ainda valida o cadastro atual.';return false};
  const rows=arr('production').filter(p=>sid(p?.id)===sid(id.value));
  const status=modal.querySelector('[data-hlgb-destination-status9713]');
  const report=(classification,compatible=null,services=null)=>{selectorEvidence9713={observed:true,classification,compatible,services,source:'local-observation',remoteConfirmed:false,at:new Date().toISOString()};if(status){const message=classification==='compatible'?(compatible+' destino(s) compatível(is) na consulta local.'):classification==='no-compatible'?'Nenhum destino compatível no cadastro carregado. Confira o tipo de serviço e os cadastros.':classification==='service-required'?'Selecione o tipo de serviço. As opções não serão preenchidas por suposição.':classification==='stale-production'?'Produção mudou ou não está mais disponível. Confira a fila antes de confirmar.':'Não foi possível verificar os cadastros nesta sessão.';if(status.textContent!==message)status.textContent=message}return classification==='compatible'};
  if(rows.length!==1||!isAwaiting(rows[0])||pendingAssignedByCut(rows[0])){const changed=options9846(dest,[['','Selecione']]);if(changed)try{window.updateCutAssignmentPreview?.()}catch(_){}return report('stale-production')}
- const unavailable=(services=null)=>{const changed=options9846(dest,[['','Selecione']]);if(changed)try{window.updateCutAssignmentPreview?.()}catch(_){}return report('catalog-unavailable',null,services)};
+ const unavailable=(services=null)=>{if(existing.length)return hold();const changed=options9846(dest,[['','Selecione']]);if(changed)try{window.updateCutAssignmentPreview?.()}catch(_){}return report('catalog-unavailable',null,services)};
  if(!['serviceTypes','productionLocations','factionMasters'].every(k=>Array.isArray(db?.[k]))||typeof window.hlgb916EligibleDestinations!=='function')return unavailable();
  const names=[...new Set(arr('serviceTypes').map(x=>sid(x?.name).trim()).filter(Boolean))],chosen=service.value,oldDest=dest.value;
  const known=names.some(n=>norm(n)===norm(chosen));
+ if(existing.length&&(!names.length||chosen&&!known))return hold();
+ // Native menus may not expose their expanded state. Background updates must not rebuild
+ // a populated destination list while the operator is choosing. Explicit refresh is allowed.
+ if(!interactive&&existing.length){
+  let fresh;try{fresh=window.hlgb916EligibleDestinations(priorService)}catch(_){return hold()}
+  if(!Array.isArray(fresh)||existing.some(x=>!fresh.some(d=>d&&d.type+':'+d.id===sid(x.value))))return hold();
+  return report('compatible',existing.length,names.length);
+ }
  // Preserve chosen service; if absent from refreshed catalogue do not substitute another.
  const serviceChanged=options9846(service,[['','Selecione'],...names.map(n=>[n,n])]);
  service.value=names.includes(chosen)?chosen:known?names.find(n=>norm(n)===norm(chosen)):'';
@@ -375,10 +386,10 @@ function decorateSelector9713(){
  if(ctx.modal.querySelector('[data-hlgb-destination-status9713]')){watchDestination9846(ctx);return true}
  const host=ctx.dest.parentElement;if(!host)return false;
  const status=document.createElement('div');status.className='sub';status.dataset.hlgbDestinationStatus9713='1';status.setAttribute('role','status');
- const retry=document.createElement('button');retry.type='button';retry.className='secondary';retry.textContent='Atualizar opções de destino';retry.onclick=()=>refreshSelector9713(ctx);
+ const retry=document.createElement('button');retry.type='button';retry.className='secondary';retry.textContent='Atualizar opções de destino';retry.onclick=()=>refreshSelector9713(ctx,true);
  host.appendChild(retry);host.appendChild(status);
- ctx.service.addEventListener('change',()=>refreshSelector9713(ctx));
- refreshSelector9713(ctx);stopDestinationWatch9846();watchDestination9846(ctx);return true;
+ ctx.service.addEventListener('change',()=>refreshSelector9713(ctx,true));
+ refreshSelector9713(ctx,true);stopDestinationWatch9846();watchDestination9846(ctx);return true;
 }
 // Infer only from this production's exact model, never another item in a mixed order.
 function modelService9966(p){
