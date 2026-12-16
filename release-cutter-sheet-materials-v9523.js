@@ -367,6 +367,27 @@ function printOrderSheets(o){
  if(!html){alert('Pedido sem modelo ou grade vinculada. Confira o cadastro do corte antes de imprimir.');return false}
  return showPrintHtml9523(html);
 }
+// Exact model projection of a shared cut, for printing only. Aggregate duplicate
+// color/size entries belonging to the same product; never duplicate the cut.
+function modelCutForPrint(o,c,pid){
+ if(!o||!c||!sid(pid)||sid(c.orderId)!==sid(o.id)||c.deleted_at||c.deletedAt||c.deleted===true||c.hiddenByModelSplitV1||c.modelSplitParentV1||/cancel|desmembrado/i.test(sid(c.status)))return null;
+ if(c.productId&&sid(c.productId)!==sid(pid))return null;
+ const matches=arr('products').filter(p=>sid(p.id)===sid(pid)&&!p.deleted_at&&!p.deletedAt&&p.deleted!==true);
+ if(matches.length!==1)return null;
+ const all=Array.isArray(c.actualCutGrade)&&c.actualCutGrade.length?c.actualCutGrade:Array.isArray(c.originalGrade)&&c.originalGrade.length?c.originalGrade:o.grade||[];
+ const ids=new Set(all.filter(g=>qty(g?.qty)>0).map(g=>sid(g.productId)).filter(Boolean));
+ const shared=!c.productId&&ids.size>1;
+ if(!c.productId&&!ids.has(sid(pid)))return null;
+ if(shared&&all.some(g=>qty(g?.qty)>0&&!g.productId))return null;
+ const grouped=source=>{const m=new Map();for(const g of source){if(!g||qty(g.qty)<=0||(!g.productId&&!c.productId)||g.productId&&sid(g.productId)!==sid(pid))continue;if(!Number.isSafeInteger(Number(g.qty))||!sid(g.color).trim()||!sid(g.size).trim())return null;const k=JSON.stringify([sid(g.color),sid(g.size)]);const row=m.get(k)||{productId:pid,color:sid(g.color),size:sid(g.size),qty:0};row.qty+=Number(g.qty);m.set(k,row)}return [...m.values()]};
+ const actual=grouped(all),planned=grouped(Array.isArray(c.originalGrade)&&c.originalGrade.length?c.originalGrade:o.grade||[]);
+ if(!actual?.length||!planned)return null;
+ if(shared&&sid(c.status).toLowerCase()==='finalizado'&&all.reduce((n,g)=>n+qty(g?.qty),0)!==Number(c.pieces))return null;
+ const view={...c,productId:pid,product:matches[0].name,pieces:actual.reduce((n,g)=>n+g.qty,0),originalGrade:planned.length?planned:actual,actualCutGrade:actual};
+ if(shared){delete view.cutWeightV9579;delete view.materialUsage;delete view.originalPieces;delete view.plannedPieces;view.sharedCutPrintOnly=true}
+ return view;
+}
+function printModelSheet(o,c,pid){const view=modelCutForPrint(o,c,pid);if(!view){alert('Não foi possível confirmar a grade deste modelo no corte.');return false}return printSheet(o,view)}
 function printSheet(o,c){return showPrintHtml9523(renderSheet(o,c))}
 // A ação nova fica disponível também nas linhas dos cortes tradicionais.
 function cutIdFromRow(tr){
@@ -445,6 +466,6 @@ ensurePrintRoute9523();
 try{if(typeof hlgbAfterLogin==='function')hlgbAfterLogin(()=>ensurePrintRoute9523(),0)}catch(_){}
 setTimeout(ensurePrintRoute9523,2500);
 setTimeout(ensurePrintRoute9523,6500);
-window.hlgbCutterSheetV9523={gradeOf,planMaterials,gradeMatrix,renderSheet,printSheet,sheetsForOrder,renderOrderSheets,printOrderSheets,previewOnPage9523,ensurePrintRoute9523,original:legacy,version:V};
+window.hlgbCutterSheetV9523={modelCutForPrint,printModelSheet,gradeOf,planMaterials,gradeMatrix,renderSheet,printSheet,sheetsForOrder,renderOrderSheets,printOrderSheets,previewOnPage9523,ensurePrintRoute9523,original:legacy,version:V};
 console.info('[HLGB] '+V+' folha com ficha técnica e preenchimento manual ativa');
 })();
