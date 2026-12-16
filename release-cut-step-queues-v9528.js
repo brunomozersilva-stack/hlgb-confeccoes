@@ -57,7 +57,10 @@ function pendingAssignedByCut(c,index=queueIndex9713()){
  if(!c||!c.cutId||!c.orderId||!c.productId)return false;
  const cut=index.cuts.get(sid(c.cutId));
  if(!activeRow9709(cut)||norm(cut.status)!=='finalizado'||(cut.productId&&sid(cut.productId)!==sid(c.productId)))return false;
- const actual=Number(cut.pieces||0);
+ const grade=Array.isArray(cut.actualCutGrade)?cut.actualCutGrade:[];
+ const modelRows=grade.filter(g=>sid(g?.productId)===sid(c.productId));
+ const modelTotal=modelRows.reduce((n,g)=>n+Number(g.qty),0);
+ const actual=cut.productId?Number(cut.pieces||0):grade.length&&grade.every(g=>sid(g?.productId)&&Number.isSafeInteger(Number(g.qty))&&Number(g.qty)>=0)&&grade.reduce((n,g)=>n+Number(g.qty),0)===Number(cut.pieces)?modelTotal:0;
  if(!(actual>0))return false;
  const total=index.assignedTotals.get(assignmentKey9943(c));
  return Number.isSafeInteger(actual)&&!!total&&total.valid&&total.qty===actual; // over-allocation or ambiguous ID never proves completion
@@ -127,7 +130,9 @@ function samePaint9940(element,key){const nodes=element?.__hlgbDestinationNodes9
 function productionCut9954(p,index=queueIndex9713()){
  if(!activeRow9709(p)||!sid(p.id)||index.prodById.get(sid(p.id))!==p)return null;
  const c=index.cuts.get(sid(p.cutId));
- if(!activeRow9709(c)||norm(c.status)!=='finalizado'||c.modelSplitParentV1||c.hiddenByModelSplitV1||!sid(c.productId)||!sid(c.orderId)||sid(c.productId)!==sid(p.productId)||sid(c.orderId)!==sid(p.orderId))return null;
+ if(!activeRow9709(c)||norm(c.status)!=='finalizado'||c.modelSplitParentV1||c.hiddenByModelSplitV1||!sid(p.productId)||!sid(c.orderId)||sid(c.orderId)!==sid(p.orderId))return null;
+ if(c.productId){if(sid(c.productId)!==sid(p.productId))return null}
+ else if(!window.hlgbCutterSheetV9523?.modelCutForPrint?.(index.orders.get(sid(c.orderId)),c,p.productId))return null;
  return c;
 }
 function allowPostCut9954(){return window.__HLGB_AUTH_READY===true&&typeof canOpenPage==='function'&&canOpenPage('corte')===true}
@@ -136,7 +141,8 @@ function addPostCutActions9954(host,productionId,cutId){
  const p=currentProduction({id:productionId}),c=productionCut9954(p);
  if(!c||sid(c.id)!==sid(cutId))return false;
  const api=window.hlgbCutOrganization;
- const defs=[['check','Checklist completo',api?.openFullCutChecklist9820],['print','Imprimir checklist do corte',api?.printCutChecklist9824],['weight','Registrar / consultar pesagem',window.hlgbCutWeight9579?.show]];
+ const shared=!c.productId;
+ const defs=shared?[['model-check','Checklist de materiais',()=>window.hlgbPrintModelMaterialChecklist10023?.(c.id,p.productId)],['model-sheet','Folha de corte',()=>{const idx=queueIndex9713(),fresh=idx.cuts.get(sid(c.id));return window.hlgbCutterSheetV9523?.printModelSheet?.(idx.orders.get(sid(c.orderId)),fresh,p.productId)}]]:[['check','Checklist completo',api?.openFullCutChecklist9820],['print','Imprimir checklist do corte',api?.printCutChecklist9824],['weight','Registrar / consultar pesagem',window.hlgbCutWeight9579?.show]];
  for(const [key,label,fn] of defs){
   if(typeof fn!=='function')continue;
   const existing=host.querySelector('[data-hlgb-post-cut9954="'+key+'"]');
@@ -152,7 +158,7 @@ function addPostCutActions9954(host,productionId,cutId){
   };
   host.appendChild(b);
  }
- if(typeof api?.addMaterialAction9937==='function'){
+ if(!shared&&typeof api?.addMaterialAction9937==='function'){
   api.addMaterialAction9937(host,c.id,()=>{const fresh=productionCut9954(currentProduction({id:productionId}));return host.isConnected&&allowPostCut9954()&&!!fresh&&sid(fresh.id)===sid(cutId)});
   const material=host.querySelector('[data-hlgb-material-action9937]');
   if(material)material.textContent='Pesagem por matéria-prima';
