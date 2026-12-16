@@ -286,7 +286,7 @@ function mountHistorySearch9652(host,options={}){
     el('summary',[g.date||'Sem data',g.orderNumber?'Pedido '+g.orderNumber:'Corte '+g.cutId,g.client,g.status,fmt(g.cutQuantity,'pç')].filter(Boolean).join(' · '),d).style.cursor='pointer';
     line(d,'Pedido',g.orderNumber||g.orderId||'Sem vínculo');line(d,'Cliente',g.client||'Não registrado');line(d,'Responsáveis',g.people.join(' · ')||'Não registrado');
     line(d,'Planejado',fmt(g.planned,'pç'));line(d,'Cortado',fmt(g.cutQuantity,'pç'));
-    if(g.grade.length)line(d,'Grade',g.grade.map(v=>[v.color,v.size,fmt(v.qty,'pç')].filter(Boolean).join(' ')).join(' · '));
+    if(g.grade.length){const matrix=el('div','',d);matrix.style.cssText='overflow-x:auto;max-width:100%;min-width:0';const api=window.hlgbCutterSheetV9523;if(typeof api?.gradeMatrix==='function')matrix.innerHTML=api.gradeMatrix(g.grade);else line(d,'Grade',g.grade.map(v=>[v.color,v.size,fmt(v.qty,'pç')].filter(Boolean).join(' ')).join(' · '));}
     el('h4','Pesagem e materiais',d);
     if(g.sharedMeasurement)el('p','Corte com grade de múltiplos modelos: peso e quantidade total não atribuídos individualmente. Consulte o registro de origem.',d);
     if(g.weights){line(d,'Peso total',fmt(g.weights.totalKg,'kg'));line(d,'Peso usado',fmt(g.weights.usedKg,'kg'));line(d,'Refugo',fmt(g.weights.wasteKg,'kg'));if(g.weights.note)line(d,'Observação',g.weights.note);
@@ -303,8 +303,13 @@ function mountHistorySearch9652(host,options={}){
     if(!g.events.length)el('p','Sem movimentações vinculadas por ID de corte.',d);
     if(scope.modules.includes('cuts')){
      const actions=el('div','',d);actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0';
-     const button=el('button','Imprimir checklist deste corte',actions);button.type='button';button.className='secondary';
-     button.onclick=()=>{const p=historySearchPermissions9652();if(!p.allowed||!p.modules.includes('cuts'))return;const found=arr('cuts').filter(c=>sid(c.id)===sid(g.cutId)&&!c.hiddenByModelSplitV1),orders=arr('orders').filter(o=>sid(o.id)===sid(g.orderId));if(found.length!==1||orders.length!==1||!p.ordersAllowed||typeof window.hlgbCutterSheetV9523?.printSheet!=='function'){el('p','Folha original indisponível nesta sessão; confira o registro do corte.',actions);return}window.hlgbCutterSheetV9523.printSheet(orders[0],found[0])};
+     const modelId=selected,cutId=sid(g.cutId),orderId=sid(g.orderId);
+     const resolve=()=>{const p=historySearchPermissions9652();if(!p.allowed||!p.ordersAllowed||!p.modules.includes('cuts'))return null;const found=arr('cuts').filter(c=>sid(c.id)===cutId&&!c.hiddenByModelSplitV1),orders=arr('orders').filter(o=>sid(o.id)===orderId);return found.length===1&&orders.length===1?{cut:found[0],order:orders[0]}:null};
+     const sheetButton=el('button','Imprimir folha de corte',actions);sheetButton.type='button';sheetButton.className='secondary';
+     sheetButton.onclick=()=>{const x=resolve(),api=window.hlgbCutterSheetV9523;if(!x||typeof api?.printModelSheet!=='function'){alert('Folha de corte indisponível. Confira a identificação do modelo.');return}api.printModelSheet(x.order,x.cut,modelId)};
+     const checkButton=el('button','Imprimir checklist de materiais',actions);checkButton.type='button';checkButton.className='primary';
+     checkButton.onclick=()=>{if(!resolve()||typeof window.hlgbPrintModelMaterialChecklist10023!=='function'){alert('Checklist indisponível nesta sessão.');return}window.hlgbPrintModelMaterialChecklist10023(cutId,modelId)};
+
     }
     if(scope.modules.includes('materialChecklists')){
      const checks=g.events.filter(e=>e.source==='materialChecklists');el('h4','Checklists registrados nesta remessa · '+checks.length,d);
