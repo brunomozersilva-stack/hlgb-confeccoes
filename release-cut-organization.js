@@ -85,6 +85,29 @@ function cutActionProof9820(c,idx){
  });
  return {cutId:sid(c.id),orderId:sid(order.id),productId:sid(product.id),orderNumber:sid(order.orderNumber||order.id),client:sid(order.client||order.clientName||''),model:sid(product.name||c.product),pieces,grade,materials,gradeSource:source===ordered?'pedido':source===c.actualCutGrade?'realizada':'corte',...(recovered?{recovered:true,sourceCutId:sid(parent.id)}:{}),canWrite:false};
 }
+// Material checklist for one model in a shared cut. Read-only: never use
+// a virtual cut for weighing, persistence, stock deduction or assignment.
+function modelMaterialProof10023(cutId,pid){
+ const idx=cutIndex9709(),c=idx.cuts.get(sid(cutId)),o=c&&idx.orders.get(sid(c.orderId));
+ if(!c||!o||!idx.products.get(sid(pid)))return null;
+ const view=window.hlgbCutterSheetV9523?.modelCutForPrint?.(o,c,pid);if(!view)return null;
+ const projected={...idx,cuts:new Map(idx.cuts)};projected.cuts.set(sid(cutId),view);
+ return cutActionProof9820(view,projected);
+}
+function printModelMaterialChecklist10023(cutId,pid){
+ if(!requiredCutAllowed9820())return false;
+ const v=modelMaterialProof10023(cutId,pid);if(!v){alert('Não foi possível confirmar a grade deste modelo.');return false}
+ const e=x=>sid(x).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+ const fmt=x=>x==null?'A conferir':Number(x).toLocaleString('pt-BR',{maximumFractionDigits:4});
+ const rows=v.materials.flatMap(m=>m.byColor.map(c=>'<tr><td>☐</td><td>'+e(m.name)+'</td><td>'+e(c.color)+'</td><td>'+e(c.pieces)+'</td><td>'+e(m.linkOK?fmt(c.amount):'A conferir')+'</td><td>'+e(m.unit)+'</td><td>'+e(c.rolls??'—')+'</td><td></td></tr>')).join('');
+ const warnings=v.materials.filter(m=>m.issues.length).map(m=>'<li>'+e(m.name+': '+m.issues.join('; '))+'</li>').join('');
+ const page='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Checklist de materiais — '+e(v.model)+'</title><style>@page{size:A4;margin:10mm}body{font:12px Arial;color:#222}h1{font-size:19px}h2{font-size:15px}table{width:100%;border-collapse:collapse;margin:8px 0;table-layout:auto}td,th{border:1px solid #999;padding:5px;overflow-wrap:anywhere}th{background:#eee}tr{break-inside:avoid}@media print{button{display:none}}</style></head><body><button onclick="window.print()">Imprimir / salvar PDF</button><h1>HLGB — Checklist de materiais</h1><h2>'+e(v.model)+'</h2><p>Pedido '+e(v.orderNumber)+' · '+e(v.client)+' · '+e(v.pieces)+' peças · Corte '+e(v.cutId)+'</p><h2>Grade por cor e tamanho</h2>'+cutChecklistMatrix9824(v)+'<h2>Materiais para separação por cor</h2>'+(rows?'<table><thead><tr><th>OK</th><th>Material</th><th>Cor</th><th>Peças</th><th>Qtd.</th><th>Un.</th><th>Rolos</th><th>Conferido</th></tr></thead><tbody>'+rows+'</tbody></table>':'<p>Ficha técnica sem materiais cadastrados. Não presumir consumo.</p>')+(warnings?'<h2>Pendências da ficha técnica</h2><ul>'+warnings+'</ul>':'')+'<p>Quantidades previstas para esta grade; confira fisicamente. Não representa baixa nem pesagem individual de corte conjunto.</p><p>Responsável: _____________________ Data: ____/____/____</p><p>Faltas / observações: __________________________________________</p></body></html>';
+ let popup;try{popup=window.open('','_blank')}catch(_){}
+ if(popup){try{popup.document.open();popup.document.write(page);popup.document.close();popup.focus?.();return true}catch(_){try{popup.close()}catch(_){}}}
+ return window.hlgbCutterSheetV9523?.previewOnPage9523?.(page)||false;
+}
+window.hlgbPrintModelMaterialChecklist10023=printModelMaterialChecklist10023;
+window.hlgbModelMaterialProof10023=modelMaterialProof10023;
 function requiredCutAllowed9820(){try{return window.__HLGB_AUTH_READY===true&&canOpenPage('corte')===true&&canOpenPage('pedidos')===true&&canOpenPage('produtos')===true}catch(_){return false}}
 // Same compact grade/material columns used by the existing Facção checklist.
 function cutChecklistMatrix9824(v){
