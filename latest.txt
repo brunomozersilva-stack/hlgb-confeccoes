@@ -1,0 +1,22 @@
+HLGB — Auditor noturno (código)
+Gerado: 2026-12-18T23:58:44.689Z
+Commit: 4b530e88872af26730bb01dfc1a8ac7cbf71acad
+Resultado: FAILED
+Testes: 125 | Aprovados: 123 | Falhas: 2
+Duração: 4766 ms
+
+Falhas:
+- audit-cut-organization-regression.cjs: failed (37 ms) — TypeError: bar.querySelector is not a function
+- audit-purchase-checkers-regression.cjs: failed (32 ms) — TypeError: document.createElement is not a function
+
+Mais lentos:
+- audit-queue-cut-regression.cjs: 74 ms
+- audit-cyrlene-penelope-cut-v9559.cjs: 73 ms
+- audit-launcher-recovery.cjs: 71 ms
+- audit-cut-model-grade-adjust-regression.cjs: 64 ms
+- audit-save-transport-v9320.cjs: 64 ms
+- audit-assistant-query-regression.cjs: 56 ms
+- audit-note-selection-behavior-regression.cjs: 56 ms
+- audit-cut-grade-matrix-v9421.cjs: 54 ms
+- audit-cut-view-regression.cjs: 52 ms
+- audit-nightly-failure-detail-regression.cjs: 51 ms

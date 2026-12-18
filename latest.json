@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "kind": "hlgb-nightly-code-audit",
+  "generatedAt": "2026-12-18T23:58:44.689Z",
+  "startedAt": "2026-12-18T23:58:39.923Z",
+  "source": "github-actions",
+  "repository": "brunomozersilva-stack/hlgb-confeccoes",
+  "commit": "4b530e88872af26730bb01dfc1a8ac7cbf71acad",
+  "runId": "50414442229",
+  "runNumber": "3076",
+  "summary": {
+    "status": "failed",
+    "tests": 125,
+    "passed": 123,
+    "failed": 2,
+    "durationMs": 4766
+  },
+  "failures": [
+    {
+      "test": "audit-cut-organization-regression.cjs",
+      "status": "failed",
+      "durationMs": 37,
+      "exitCode": 1,
+      "detail": "TypeError: bar.querySelector is not a function"
+    },
+    {
+      "test": "audit-purchase-checkers-regression.cjs",
+      "status": "failed",
+      "durationMs": 32,
+      "exitCode": 1,
+      "detail": "TypeError: document.createElement is not a function"
+    }
+  ],
+  "slowest": [
+    {
+      "test": "audit-queue-cut-regression.cjs",
+      "status": "passed",
+      "durationMs": 74
+    },
+    {
+      "test": "audit-cyrlene-penelope-cut-v9559.cjs",
+      "status": "passed",
+      "durationMs": 73
+    },
+    {
+      "test": "audit-launcher-recovery.cjs",
+      "status": "passed",
+      "durationMs": 71
+    },
+    {
+      "test": "audit-cut-model-grade-adjust-regression.cjs",
+      "status": "passed",
+      "durationMs": 64
+    },
+    {
+      "test": "audit-save-transport-v9320.cjs",
+      "status": "passed",
+      "durationMs": 64
+    },
+    {
+      "test": "audit-assistant-query-regression.cjs",
+      "status": "passed",
+      "durationMs": 56
+    },
+    {
+      "test": "audit-note-selection-behavior-regression.cjs",
+      "status": "passed",
+      "durationMs": 56
+    },
+    {
+      "test": "audit-cut-grade-matrix-v9421.cjs",
+      "status": "passed",
+      "durationMs": 54
+    },
+    {
+      "test": "audit-cut-view-regression.cjs",
+      "status": "passed",
+      "durationMs": 52
+    },
+    {
+      "test": "audit-nightly-failure-detail-regression.cjs",
+      "status": "passed",
+      "durationMs": 51
+    }
+  ]
+}
