@@ -26,12 +26,20 @@ const row=(id,legacy=false)=>({dataset:legacy?{}:{hlgbCutModelId:id},style:{disp
 const model=row('cut-48'),other=row('cut-49'),aggregate=row('cut-48',true);aggregate.dataset.hlgbSplitAggregateHidden='1';aggregate.style.display='none';
 const group1={dataset:{},style:{display:''},querySelectorAll:()=>[model]},group2={dataset:{},style:{display:''},querySelectorAll:()=>[other]};
 const root={closest:()=>({}),querySelectorAll:()=>[aggregate]},split={querySelectorAll:s=>s==='[data-hlgb-cut-model-id]'?[model,other]:[group1,group2]};
-const query={value:'Pedido #48'},count={textContent:''},toolbar={nextElementSibling:split};
+const toolbarButtons=[];
+const query={value:'Pedido #48'},count={textContent:''},toolbar={
+ nextElementSibling:split,
+ querySelector(sel){return toolbarButtons.find(b=>'#'+b.id===sel)||null},
+ appendChild(b){toolbarButtons.push(b)}
+};
+context.document.createElement=tag=>({tagName:tag.toUpperCase(),dataset:{},style:{},remove(){const i=toolbarButtons.indexOf(this);if(i>=0)toolbarButtons.splice(i,1)}});
 const dom={cutTable:root,hlgbCutSplitPanel:split,hlgbCutFilters:toolbar,hlgbCutSearch:query,hlgbCutFilterCount:count};
 context.document.getElementById=id=>dom[id]||null;
 const before=JSON.stringify(context.db);
 api.apply();assert.equal(model.style.display,'');assert.equal(other.style.display,'none');assert.equal(group2.style.display,'none');assert.equal(aggregate.style.display,'none');assert.match(count.textContent,/1 de 2/);
+const completedButton=toolbarButtons.find(b=>b.id==='hlgbCompletedChecklistButton10019');assert(completedButton,'completed checklist shortcut must be mounted');assert.equal(completedButton.textContent,'Checklists de cortes finalizados');assert.equal(typeof completedButton.onclick,'function');
 query.value='';api.apply();assert.equal(other.style.display,'');assert.equal(group2.style.display,'');assert.equal(aggregate.style.display,'none');assert.match(count.textContent,/2 de 2/);
+assert.equal(toolbarButtons.filter(b=>b.id==='hlgbCompletedChecklistButton10019').length,1);assert.strictEqual(toolbarButtons.find(b=>b.id==='hlgbCompletedChecklistButton10019'),completedButton);
 assert.equal(JSON.stringify(context.db),before);
 console.log('PASS model and legacy filter, normalized search and aggregate protection');
 
