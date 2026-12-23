@@ -7,7 +7,8 @@ if(window.hlgbPrinter3dCloud9517)return;
 const V='95.17',MODULES=['printer3dProducts','printer3dSales','printer3dSettings'],SECTIONS=['printer3dHome9400','printer3dProducts9400','printer3dSales9400','printer3dCatalog9400'];
 const state={version:V,status:'not-tested',verified:false,loading:false,lastAt:'',lastError:'',lastReason:'',remoteCounts:{},localCounts:{},missing:[],settingsMismatch:false,preservedPending:0,extraLocal:0,attempts:0};
 const sid=v=>String(v??''),copy=v=>{try{return structuredClone(v)}catch(_){return JSON.parse(JSON.stringify(v))}};
-let inflight=null,lastGood=0,started=false;
+let inflight=null,lastGood=0,started=false,loginTimer=null;
+function authReady(){return window.__HLGB_AUTH_READY===true}
 function dbRef(){try{if(typeof db!=='undefined'&&db)return db}catch(_){}return window.db||null}
 function snapsRef(){try{if(typeof hlgbRecordSnapshots!=='undefined'&&hlgbRecordSnapshots)return hlgbRecordSnapshots}catch(_){}return window.hlgbRecordSnapshots||null}
 function visible3d(){const id=document.querySelector('.page.active')?.id||'';return SECTIONS.includes(id)}
@@ -105,6 +106,9 @@ function mergeRows(rows,pending,idbVerified){
  return {counts:nextCounts,missing:nextMissing,preserved,extras,changed};
 }
 async function refresh(reason='manual',force=false){
+ // Boot/visibility callbacks may run before a session is established. Do not
+ // ask Auth to refresh a session or count an error until login has completed.
+ if(!authReady())return status();
  if(inflight)return inflight;
  if(!force&&state.verified&&Date.now()-lastGood<30000)return status();
  inflight=(async()=>{
@@ -147,12 +151,15 @@ function captureUnverifiedSaves(event){
 function install(){
  if(started)return;started=true;decorate();
  document.addEventListener('click',captureUnverifiedSaves,true);
- const start=()=>setTimeout(()=>{refresh('login',true).catch(()=>{})},600);
+ const start=()=>{
+  if(!authReady()||loginTimer!==null)return;
+  loginTimer=setTimeout(()=>{loginTimer=null;if(authReady())refresh('login',true).catch(()=>{})},600);
+ };
  if(typeof hlgbAfterLogin==='function')try{hlgbAfterLogin(start,0)}catch(_){}
  window.addEventListener('hlgb:authenticated',start);
  window.addEventListener('focus',()=>{if(visible3d()&&Date.now()-lastGood>45000)refresh('focus').catch(()=>{})});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&visible3d()&&Date.now()-lastGood>45000)refresh('visible').catch(()=>{})});
- [400,1700,4500].forEach(ms=>setTimeout(()=>{decorate();if(!state.verified&&!state.loading)refresh('settle-'+ms).catch(()=>{})},ms));
+ [400,1700,4500].forEach(ms=>setTimeout(()=>{decorate();if(authReady()&&loginTimer===null&&!state.verified&&!state.loading)refresh('settle-'+ms).catch(()=>{})},ms));
 }
 window.hlgbPrinter3dCloud9517={state,status,refresh,decorate,mergeRows,pendingLocal};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();

@@ -261,6 +261,22 @@ function runtimeBadge9994(){
  const actual=window.HLGB_RUNTIME_RELEASE_9994;if(!actual)return;
  let checking=false,lastCheck=0;
  const valid=v=>/^[0-9a-f]{40}$/i.test(v||'');
+ function mountLoginRevision(){
+  const login=document.getElementById('loginScreen');if(!login)return null;
+  // Legacy patches still update the old numeric label. Keep it for compatibility,
+  // but display the same deployment identity as the authenticated status badge.
+  const legacy=[...login.querySelectorAll('b,small')].find(n=>/^vers[aã]o\s+v/i.test((n.textContent||'').trim()));
+  if(!legacy||!legacy.parentElement)return null;
+  legacy.hidden=true;legacy.style.setProperty('display','none','important');
+  let label=document.getElementById('hlgbLoginRuntimeRelease9994');
+  if(!label){label=document.createElement('span');label.id='hlgbLoginRuntimeRelease9994';label.style.cssText='font-weight:700;color:inherit;overflow-wrap:anywhere';label.setAttribute('role','status');legacy.parentElement.appendChild(label)}
+  let text='Revisão não confirmada';
+  if(valid(actual.compiledRevision))text='Entrada: '+actual.compiledRevision.slice(0,12)+(valid(actual.assetRevision)&&actual.assetRevision!==actual.compiledRevision?' · atualização disponível':'');
+  else if(actual.verified&&valid(actual.revision))text='Revisão solicitada: '+actual.revision.slice(0,12);
+  if(label.textContent!==text)label.textContent=text;
+  label.title=actual.revision||actual.loader||'';
+  return label;
+ }
  function mount(){
   let n=document.getElementById('hlgbRuntimeRelease9994');if(n)return n;
   const shell=document.getElementById('appShell');if(!shell)return null;
@@ -286,7 +302,7 @@ function runtimeBadge9994(){
    if(state==='update-available'&&header){if(!notice){notice=document.createElement('button');notice.type='button';notice.id='hlgbUpdateNotice10002';notice.textContent='Nova versão disponível — atualizar';notice.style.cssText='background:#fff3d6;color:#663900;border:1px solid #bb8d45;font-size:12px;padding:7px 10px;margin:4px';notice.onclick=()=>update.click();header.appendChild(notice)}notice.hidden=false}else if(notice)notice.hidden=true;
   }catch(_){window.HLGB_RUNTIME_VERSION_CHECK_9995=Object.freeze({loadedRevision:actual.revision,publishedRevision:null,state:'unavailable',checkedAt:new Date().toISOString()})}finally{clearTimeout(timer);checking=false}
  }
- mount();window.addEventListener('hlgb:authenticated',()=>{mount();check()});window.addEventListener('focus',check);document.addEventListener('visibilitychange',check);
+ mountLoginRevision();mount();window.addEventListener('hlgb:authenticated',()=>{mount();check()});window.addEventListener('focus',check);document.addEventListener('visibilitychange',check);
  // One lightweight revision check every two minutes while a session is visible.
  // No cache/storage deletion or forced navigation in an active work session.
  setInterval(()=>{if(window.__HLGB_AUTH_READY===true)void check()},120000);
