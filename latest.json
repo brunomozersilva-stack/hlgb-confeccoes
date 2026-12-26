@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "kind": "hlgb-nightly-code-audit",
+  "generatedAt": "2026-12-26T00:44:09.938Z",
+  "startedAt": "2026-12-26T00:44:05.351Z",
+  "source": "github-actions",
+  "repository": "brunomozersilva-stack/hlgb-confeccoes",
+  "commit": "704d21812dc8fe8465fccebb583107ad4a01ea0f",
+  "runId": "51872619020",
+  "runNumber": "3088",
+  "summary": {
+    "status": "ok",
+    "tests": 126,
+    "passed": 126,
+    "failed": 0,
+    "durationMs": 4587
+  },
+  "failures": [],
+  "slowest": [
+    {
+      "test": "audit-queue-cut-regression.cjs",
+      "status": "passed",
+      "durationMs": 73
+    },
+    {
+      "test": "audit-cyrlene-penelope-cut-v9559.cjs",
+      "status": "passed",
+      "durationMs": 70
+    },
+    {
+      "test": "audit-launcher-recovery.cjs",
+      "status": "passed",
+      "durationMs": 68
+    },
+    {
+      "test": "audit-cut-model-grade-adjust-regression.cjs",
+      "status": "passed",
+      "durationMs": 62
+    },
+    {
+      "test": "audit-save-transport-v9320.cjs",
+      "status": "passed",
+      "durationMs": 62
+    },
+    {
+      "test": "audit-cut-organization-regression.cjs",
+      "status": "passed",
+      "durationMs": 57
+    },
+    {
+      "test": "audit-note-selection-behavior-regression.cjs",
+      "status": "passed",
+      "durationMs": 57
+    },
+    {
+      "test": "audit-cut-grade-matrix-v9421.cjs",
+      "status": "passed",
+      "durationMs": 53
+    },
+    {
+      "test": "audit-nightly-failure-detail-regression.cjs",
+      "status": "passed",
+      "durationMs": 53
+    },
+    {
+      "test": "audit-faction-payment-guard.cjs",
+      "status": "passed",
+      "durationMs": 52
+    }
+  ]
+}
